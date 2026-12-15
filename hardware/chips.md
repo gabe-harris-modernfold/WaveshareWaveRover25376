@@ -74,6 +74,14 @@ Key ratings were read from those datasheets.
 | ACC | **LD19** dTOF LiDAR | LDROBOT | 5 V (4.5–5.5 V), UART 230400, 12 m, 4500 Hz | [datasheet](datasheets/LD19_LDROBOT.pdf) · [protocol (LD06 = LD19)](datasheets/LD19_LD06-DevManual_LDROBOT.pdf) |
 | ACC | **ST3215** bus servo | Waveshare / Feetech | User manual (setup/usage) | [manual](datasheets/ST3215_Waveshare.pdf) |
 
+## Owned add-on: DFRobot SEN0628 ToF sensor
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| SEN0628 | n/a | **VL53L7CX** | STMicroelectronics | 8×8 multizone ToF, 940 nm VCSEL, 60° × 60° | AVDD 2.8/3.3 V, IOVDD 1.8/2.8/3.3 V, internal I²C 0x52 (8-bit), up to 350 cm, 60 Hz | [VL53L7CX](datasheets/VL53L7CX_ST.pdf) |
+| SEN0628 | n/a | **RP2040** | Raspberry Pi | Sensor-module MCU (host I²C 0x30–0x33 / UART 115200) | Dual Cortex-M0+, 3.3 V IO | [RP2040](datasheets/RP2040_RaspberryPi.pdf) |
+| SEN0628 | n/a | **TLV62569** | TI | 3.3 V buck from VCC (3.3–5 V) | n/a | (see [module schematic](datasheets/SEN0628_DFRobot_schematic.pdf)) |
+
 ## Not semiconductors / no datasheet
 
 | Item | Note |

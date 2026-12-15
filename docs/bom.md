@@ -104,6 +104,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 |---|---|---|---|
 | Battery-to-driver power | XH2.54 2P | XH2.54 2P | 1 |
 | Motor leads | N20 solder tabs | PH2.0 2P (or 6P) | 4 |
+| *(owned)* SEN0628 ToF → Pi header | PH2.0 4P (sensor) | 4 × 2.54 mm Dupont female (Pi pins 1/7/29/9 = 3V3/SDA/SCL/GND) | 1 |
 | *(upgrade)* encoder motor cable | ZH1.5 6P (motor) | PH2.0 6P (driver) | 2–4 |
 | OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
 | Antenna pigtail | IPEX1 | Antenna | 1 |
@@ -119,6 +120,12 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | LiDAR (optional) | LD19 (230400 baud) or STL-27L | LD19 |
 | Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
 | USB-C data cable | For flashing / USB serial | Short USB-A ↔ USB-C ×2 for Pi → ESP32 and Pi → LiDAR |
+
+## 4a. Owned add-ons (this unit)
+
+| Item | SKU | Qty | Price | Connector / cable | Mounted? | Notes |
+|---|---|---|---|---|---|---|
+| DFRobot Gravity 8×8 Matrix 3D ToF sensor (VL53L7CX + RP2040) | SEN0628 | 1 | $22 | **PH2.0-4P Gravity** (SDA/TX, SCL/RX, GND, VCC) cable in the box; Pi side needs PH2.0-4P → 4 × 2.54 mm female Dupont | No | Front safety sensor on the Zero's I²C bus 3 (GPIO4/5). See [sensors](subsystems/sensors/README.md#dfrobot-sen0628-88-matrix-tof-owned) |
 
 ## 5. Upgrade suggestions
 

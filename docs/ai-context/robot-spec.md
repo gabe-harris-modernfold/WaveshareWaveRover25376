@@ -55,6 +55,7 @@ Single source of truth for numbers. Every row cites its source:
 | Rated power | 1.5 W (implausible; ≈0.36 W max mechanical at 200 rpm) | WK, A | ⚠️ |
 | Gear ratio | ~1:150–1:200 | CR | ⚠️ |
 | Encoders | none | WK | ✅ |
+| Add-on sensor (owned) | DFRobot SEN0628 8×8 ToF (VL53L7CX), 60° FoV, 20–3500 mm, 15–60 Hz, I²C 0x30; front safety role | DFRobot product page | ✅ (not yet mounted) |
 | Shaft | N20 Ø3 mm D-cut (2.5 flat) × 10 mm; Ø4 boss (the wiki's "4×10") | N20 DXF | ✅ |
 | Encoder upgrade | DCGM-N20-12V-EN-200RPM: 1:150, ≥1.2 kg·cm, 1050 PPR, ZH1.5-6P, $6.99 | N20 wiki | ✅ |
 | Motor driver | TB6612FNG (VM ≤ 15 V, 1.2 A avg / 3.2 A peak per channel) | GD | ✅ |
