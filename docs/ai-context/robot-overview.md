@@ -3,7 +3,7 @@
 **What it is:** Waveshare's $90, 860 g, 194 × 168 × 100 mm, 2 mm-aluminium **4WD skid-steer** chassis (SKU 25376).
 Four GF12-N20 12 V gear motors (**no encoders**), driven open-loop by a TB6612FNG on an **ESP32 "General Driver for
 Robots"** board, powered by a **3S 18650 UPS Module**. Controlled by JSON (`{"T":1,"L":0.3,"R":0.3}`) over USB / UART at
-115200, HTTP over WiFi (AP `UGV` / `12345678` @ 192.168.4.1), or ESP-NOW. A Raspberry Pi or Jetson can sit on the
+115200, HTTP over WiFi (AP `UGV` / `12345678` @ 192.168.4.1), or ESP-NOW. This project uses a **Pi Zero 2 W thin node + off-robot server** ([architecture](../project/architecture.md)). A Raspberry Pi or Jetson can sit on the
 expansion plate and talk to the ESP32 over the 40-pin UART or USB.
 
 ## Subsystems

@@ -50,7 +50,9 @@ python local/cli.py --serial COM5 '{"T":130}'
 python local/teleop_keyboard.py --serial COM5          # or --http 192.168.4.1
 ```
 
-**ROS mode**, ROS 2 Humble/Jazzy on the host (see [docs/modes/ros-mode.md](docs/modes/ros-mode.md)):
+**Architecture:** Pi Zero 2 W thin node on the robot, deep processing on an off-robot server ([docs/project/architecture.md](docs/project/architecture.md)).
+
+**ROS mode**, ROS 2 Jazzy on the server (see [docs/modes/ros-mode.md](docs/modes/ros-mode.md)):
 
 ```bash
 cd ros && pip install -e ../core && colcon build --symlink-install && source install/setup.bash

@@ -1,5 +1,5 @@
 # Local mode defaults (override with CLI flags)
-serial_port: COM5          # Windows USB-C. Pi 5: /dev/rover (udev, USB) or /dev/ttyAMA0 (40-pin UART)
+serial_port: COM5          # Windows USB-C. Pi Zero 2 W: /dev/serial0 (40-pin UART)
 http_host: 192.168.4.1     # robot AP default
 keepalive_hz: 5
 kinematics:

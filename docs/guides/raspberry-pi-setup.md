@@ -1,135 +1,135 @@
-# Raspberry Pi host setup
+# Raspberry Pi Zero 2 W setup (on-robot thin node)
 
-The chosen host is a **Raspberry Pi 5** ([decision](../project/decisions.md)). Pi 4B notes are kept for reference. This guide covers mechanical fit, power,
-serial, I²C, LiDAR, OS / ROS choice, and the schematic-level gotchas specific to the General Driver for Robots.
-Sources: `hardware/schematics/General_Driver_for_Robots.md` (40-pin header, power tree), vendor wikis,
-the [community field review](../references/community-field-review.md).
+The on-robot host is a **Raspberry Pi Zero 2 W**. It handles I/O, safety and streaming only, and all deep processing
+runs on a server ([architecture](../project/architecture.md), [decision](../project/decisions.md)).
+Sources: `hardware/schematics/General_Driver_for_Robots.md` (40-pin header, power tree), Raspberry Pi product
+documentation, the [community field review](../references/community-field-review.md).
 
-## 1. Pi 4B vs Pi 5
+## 1. Zero 2 W at a glance
 
-| Item | Pi 4B | Pi 5 |
+| Item | Value | Consequence on the rover |
 |---|---|---|
-| Vendor-tested on the WAVE ROVER | ✅ | ✅ |
-| 40-pin UART device (GPIO 14/15) | `/dev/serial0` → `ttyS0` (mini-UART) or `ttyAMA0` (PL011 with `disable-bt`) | `/dev/ttyAMA0` (`dtparam=uart0=on`) |
-| OS for ROS 2 | Ubuntu 22.04 + Humble, or 24.04 + Jazzy | **Ubuntu 24.04 + Jazzy** (22.04 does not support Pi 5) |
-| SLAM / Nav2 headroom | Tight: use Cyclone DDS, low-rate maps | Comfortable |
-| Power draw (typ / peak) | ~3–6 W / ~7 W | ~4–8 W / ~12 W |
-| Power from the GPIO header | Fine | Fine, but USB ports are limited to 600 mA unless `usb_max_current_enable=1` (see §3) |
-| Mass | ~46 g | ~46 g (+ cooler) |
-
-**Chosen: Pi 5 (4 GB+).** A Pi 4B (4 GB) would only be adequate for teleop and local mode.
+| SoC / RAM | RP3A0 (BCM2710A1), 4 × Cortex-A53 @ 1 GHz / **512 MB** | Thin node only: no SLAM, no ROS build, no desktop |
+| Power | ≈ 0.6 W idle, ≈ 1.5 W typical, ≈ 3 W max (published figures; ⚠️ unmeasured here) | Host-on idle runtime ≈ 15 h vs ≈ 6 h for a Pi 4/5 |
+| Wi-Fi / BT | **2.4 GHz 802.11 b/g/n only**, BT 4.2. PCB antenna, no external antenna connector | Plan ~10–20 Mbit/s. See §6 for antenna placement |
+| USB | **1 × micro-USB OTG** (data) + 1 × micro-USB power-in | One USB device without a hub: use it for the LiDAR |
+| Camera | CSI-2 **22-pin mini** connector, hardware H.264 encoder (1080p30) | Needs a Zero camera cable (22 → 15 pin). Video encoding costs little CPU |
+| GPIO header | 40-pin footprint, **unpopulated** | Buy the **Zero 2 WH** (header fitted) or solder a 2 × 20 male header |
+| Size / holes | 65 × 30 mm, 4 × M2.5 on 58 × 23 mm | Different from the Pi 4/5's 58 × 49 pattern (see §2) |
+| UARTs on the header | One PL011 + one mini-UART, both on GPIO14/15 only | ESP32 takes the header UART. The LiDAR must use USB |
 
 ## 2. Mechanical
 
-- The Pi plugs **upside down** onto the driver board's 40-pin header (component side facing the driver board). The schematic header is mirrored to suit.
-- Standoffs: M2.5. Pi 4B standoffs are reported missing from the box, so buy a set (M2.5 × 11–12 mm brass is typical; **measure** the header stack height on your unit).
-- **Cooling clearance:** inverted, the SoC faces the driver board. Check the gap before fitting the Pi 5 Active Cooler; a low-profile heatsink may be needed. ⚠️ Not yet measured.
-- Pins 11–40 pass through the driver board to a second header (P2), so free Pi GPIO is still reachable.
+- The Zero plugs **upside down** onto the driver board's 40-pin header, like the larger Pis. Header pins point down into the driver board.
+- The driver board's standoffs are on the Pi 4/5 pattern (58 × 49). The Zero's two holes along the header edge should line up with the two header-side standoffs (both 58 mm apart along the header). ⚠️ Verify on hardware. The far side is held by the header itself. Use 2 × M2.5 standoffs at header height (measure, ~11–12 mm) and consider a small adhesive pad under the far edge.
+- No heatsink needed at thin-node loads; a small stick-on one is cheap insurance.
 
 ## 3. Power
 
-From the schematic: battery → reverse FET → switch → INA219 shunt → **MP8759 buck (~5.1 V, 5 A)** → ideal-diode FET → `5V` rail → Pi pins 2 and 4. Both USB-C ports also feed this rail through Schottky diodes.
-
 | Point | Detail |
 |---|---|
-| Budget | 5 A shared by the Pi, LiDAR (~0.2–0.3 A for LD19), PWM servo header and logic. A Pi 5 + LD19 + USB camera fits |
-| No Pi input protection | Header power bypasses the Pi's USB-C input path. Don't also plug a USB-C PSU into the Pi |
-| Pi 5 USB limit | Powered via the header there is no USB-PD negotiation, so the Pi 5 assumes a 3 A supply, caps USB at 600 mA total and warns at boot. The driver board's 5 A buck can supply more, so add `usb_max_current_enable=1` to `/boot/firmware/config.txt` (and optionally `PSU_MAX_CURRENT=5000` via `sudo rpi-eeprom-config --edit`). Keep total 5 V load (Pi + USB devices + LiDAR + servos) under 5 A |
-| Pi 5 undervoltage | The buck is ≈5.1 V at the board; header pins and connector add drop. Check `vcgencmd get_throttled` (want `0x0`) under load; ⚠️ unmeasured |
-| Pi 5 cooling | Inverted mount with the SoC facing the driver board: the Pi 5 throttles at 85 °C without cooling. Use the Active Cooler only if it clears (⚠️ measure), else a low-profile heatsink + `vcgencmd measure_temp` monitoring |
-| Power switch | The board's slide switch cuts the Pi too. **Shut the Pi down before switching off** (SD card corruption) |
-| USB back-feed | With the board switched off, a laptop on the ESP32 USB-C will try to power the Pi through the diode. Avoid |
-| Low battery | The pack drops out at ~9 V (UPS protection) with no warning to the Pi. Add a watchdog that runs `shutdown` when `T:1001.v` < ~10.2 V (pack ≈ 10.8 V after the ~0.65 V offset) |
-| Runtime | Pi 5 (~6 W) + motors (2.6–6.5 W) + board (~1 W) on a 3 × 3000 mAh pack (~33 Wh × 0.75): **≈ 1.8–2.6 h** idle-to-moderate driving (estimate) |
+| Source | Driver board MP8759 buck (~5.1 V, 5 A) → 40-pin pins 2/4. The Zero needs < 0.6 A, so there's plenty of margin for LiDAR (~0.3 A) and camera (~0.25 A) |
+| Don't double-feed | Never plug a supply into the Zero's PWR IN while the rover powers it through the header |
+| Power switch | The rover's slide switch also cuts the Zero. Shut it down first (`sudo poweroff`), or use a read-only root / overlay filesystem (`raspi-config` → Performance → Overlay FS) so hard power-off is safe |
+| USB back-feed | With the board off, a laptop on the ESP32 USB-C will back-feed the 5 V rail and the Zero. Avoid |
+| Low battery | The UPS cuts out at ~9 V with no warning. The rover node shuts down when `T:1001.v` < ~10.2 V |
 
-## 4. Serial link to the ESP32
+Runtime estimate (≈ 25 Wh usable, 1 W board, 4 W average motors when driving): **≈ 3.8 h driving, ≈ 15 h parked with the host on.**
 
-Two options. Both reach ESP32 UART0 at **115200**:
-
-On the Pi 5 the 40-pin UART is **`/dev/ttyAMA0`** (enable with `dtparam=uart0=on`); `/dev/ttyAMA10` is the separate debug connector.
-
-| Option | Device | Pros / cons |
-|---|---|---|
-| **A. 40-pin UART** (Pi pin 8 TXD → ESP32 RX, pin 10 RXD ← ESP32 TX) | Pi 4 `/dev/serial0`, Pi 5 `/dev/ttyAMA0` | No cable. Needs the console disabled. Reported garbling on some setups |
-| **B. USB** (Pi USB-A → driver USB-C #1, CP2102N) | `/dev/ttyUSB*` → udev `/dev/rover` | Most reliable per the community. Uses a USB port and a short cable |
-
-If both are connected, the Pi's TX wins over the CP2102's (1 kΩ series). Use one at a time.
-
-### Option A: enable the GPIO UART
+## 4. OS
 
 ```bash
-# Pi 4 / Pi 5 on Raspberry Pi OS or Ubuntu
-sudo raspi-config nonint do_serial_cons 1   # disable the login console on serial
-sudo raspi-config nonint do_serial_hw 0     # enable the UART hardware
-# Pi 4, optional: give the PL011 to GPIO14/15 (stable baud): add to /boot/firmware/config.txt
-#   dtoverlay=disable-bt
-# Pi 5: ensure /boot/firmware/config.txt has
-#   dtparam=uart0=on
-sudo systemctl mask serial-getty@ttyS0.service serial-getty@ttyAMA0.service
+# Raspberry Pi Imager: "Raspberry Pi OS Lite (64-bit)" (Bookworm), set hostname, user, Wi-Fi, enable SSH
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y python3-venv python3-serial git chrony
+# more swap headroom for 512 MB (zram)
+sudo apt install -y zram-tools && echo -e "ALGO=zstd\nPERCENT=50" | sudo tee /etc/default/zramswap
+```
+
+Install this repo's core library in a venv: `python3 -m venv ~/rover && ~/rover/bin/pip install -e core`.
+
+## 5. Serial link to the ESP32 (40-pin UART)
+
+Header pin 8 (TXD, GPIO14) → ESP32 RX; pin 10 (RXD, GPIO15) ← ESP32 TX. 115200 baud.
+By default Bluetooth owns the PL011, so free it (BT isn't needed):
+
+```bash
+sudo raspi-config nonint do_serial_cons 1      # no login console on serial
+sudo raspi-config nonint do_serial_hw 0        # enable UART
+echo -e "enable_uart=1\ndtoverlay=disable-bt" | sudo tee -a /boot/firmware/config.txt
+sudo systemctl disable --now hciuart
 sudo usermod -aG dialout $USER && sudo reboot
+# then /dev/serial0 → /dev/ttyAMA0 (PL011, stable baud)
+~/rover/bin/python local/cli.py --serial /dev/serial0 '{"T":143,"cmd":0}' '{"T":130}'   # expect a T:1001 line
 ```
 
-On Ubuntu, also remove `console=serial0,115200` from `/boot/firmware/cmdline.txt`.
+Don't connect USB-C #1 (ESP32 USB) to anything while the Zero uses the header UART: both drive the ESP32's RX.
 
-### Option B: udev names for USB serial
+## 6. Wi-Fi
 
-Both CP2102N bridges (ESP32 and LiDAR) share VID:PID `10c4:ea60`, so tell them apart by physical USB port.
-Install `tools/99-wave-rover.rules`, then edit the `KERNELS` paths to match yours
-(`udevadm info -a /dev/ttyUSB0 | grep KERNELS`).
+- 2.4 GHz only: put the robot's network on a 2.4 GHz SSID (or a dual-band AP with a 2.4 GHz band).
+- Disable power saving (big latency win): `sudo iw wlan0 set power_save off`, made permanent with a NetworkManager setting `wifi.powersave = 2`.
+- **Antenna:** the PCB antenna is at the Zero's end opposite the USB ports. Mounted upside down over the driver board and inside an aluminium chassis, range may suffer. ⚠️ Check signal (`iw wlan0 link`) at the far end of the work area. If weak, orient the antenna end toward the open side of the plate.
+- Use a static DHCP lease or mDNS (`<hostname>.local`) so the server finds the robot.
+- Don't use the ESP32's own `UGV` AP for the server link: put the Zero and server on the same LAN.
 
-### Test
+## 7. LiDAR (LD19) via USB OTG
+
+LD19 → driver-board LiDAR port (PH2.0 4P) → CP2102N #2 → driver **USB-C "LiDAR"** → **micro-USB OTG (USB-B) to USB-C cable** → Zero's "USB" port.
+It appears as `/dev/ttyUSB0` at 230400 baud. With the ESP32 on the header UART, it's the only CP2102N on USB, so a simple udev rule works:
+
+```
+# /etc/udev/rules.d/99-wave-rover.rules
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="lidar", MODE="0660", GROUP="dialout"
+```
+
+The rover node forwards raw LD19 packets to the server; the server decodes them into `LaserScan`.
+
+## 8. Camera (optional)
+
+Camera Module 3 (or v2) with a **Zero camera cable**. Hardware H.264 stream to the server:
 
 ```bash
-python local/cli.py --serial /dev/ttyAMA0 '{"T":143,"cmd":0}' '{"T":130}'   # Pi 5 GPIO UART
+rpicam-vid -t 0 --width 640 --height 480 --framerate 20 --codec h264 --inline --listen -o tcp://0.0.0.0:8554
 ```
 
-You should get a `{"T":1001,...}` line back.
+MediaMTX (RTSP/WebRTC) also runs comfortably on the Zero.
 
-## 5. I²C: important bus conflict
+## 9. I²C: important bus conflict
 
-The schematic wires the **Pi's GPIO2 / GPIO3 (SDA1 / SCL1, pins 3 / 5) directly onto the ESP32's I²C bus**
-(INA219 0x42, OLED 0x3C, and the IMU via the level shifter). The ESP32 firmware is always a master on that bus.
+The schematic wires the Pi's **GPIO2/3 (SDA1/SCL1)** directly onto the ESP32's I²C bus (INA219 0x42, OLED 0x3C,
+IMU). **Never enable `i2c-1` (`dtparam=i2c_arm=on`).** Two masters corrupt the bus. Read sensors through the ESP32.
+To read the UPS INA219 (0x41, true battery current), use a separate software bus on GPIO4/5 (pins 7/29):
+`dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=4,i2c_gpio_scl=5`, with the UPS level jumper at 3.3 V.
 
-- **Do not enable or use `i2c-1` (`dtparam=i2c_arm=on`) to talk to devices on it.** Two masters cause collisions and corrupt OLED/IMU/INA traffic. Leaving the Pi pins idle is fine (the Pi's onboard 1.8 kΩ pull-ups just parallel the board's 4.7 kΩ).
-- Get the robot's sensor data through the ESP32 (`T:1001`, `T:1002`) instead.
-- **To read the UPS Module 3S INA219 (0x41, true battery current)**, wire the UPS I²C header to a *separate* Pi I²C bus on pass-through pins:
-  - Pi 4: `dtoverlay=i2c3,pins_4_5` → SDA GPIO4 (pin 7) / SCL GPIO5 (pin 29), `/dev/i2c-3`.
-  - Pi 5 / any Pi: `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=4,i2c_gpio_scl=5`.
-  - Set the UPS header level jumper to **3.3 V**. Vendor script: `reference/vendor-code/UPS_Module_3S_demos/RaspberryPi/` (change its bus number and address to 0x41).
+## 10. Time sync
 
-## 6. LiDAR (LD19)
+The server is the time source: `chrony` on the Zero with `server <server-ip> iburst prefer`. Sensor messages are
+timestamped on the Zero.
 
-LD19 → driver-board LiDAR port (PH2.0 4P) → second CP2102N → **"LiDAR" USB-C** → Pi USB, at 230400 baud.
-The ESP32 never sees this data.
+## 11. Checklist
 
-```bash
-mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
-git clone https://github.com/ldrobotSensorTeam/ldlidar_stl_ros2.git
-cd .. && colcon build && source install/setup.bash
-ros2 launch ldlidar_stl_ros2 ld19.launch.py     # set port_name to /dev/lidar (udev)
-```
+- [ ] Zero 2 WH (or header soldered); fits on the header-side standoffs
+- [ ] Rover switch ON → Zero boots from the header 5 V (nothing on PWR IN)
+- [ ] `enable_uart=1`, `dtoverlay=disable-bt`, console off; `{"T":130}` returns `T:1001` on `/dev/serial0`
+- [ ] `i2c-1` left disabled
+- [ ] LiDAR on OTG → `/dev/lidar`
+- [ ] Wi-Fi power save off; signal checked across the work area; static IP / mDNS
+- [ ] chrony synced to the server
+- [ ] Rover node watchdog stops motors within 0.5 s of server loss; low-battery shutdown works
+- [ ] Overlay FS (or disciplined shutdown) to protect the SD card
 
-## 7. OS and ROS 2
+---
 
-Pi 5 is the target; the Pi 4B column is reference only.
+## Appendix: Pi 4B / Pi 5 (not selected)
 
-| Step | Pi 5 | Pi 4B |
+Kept for reference in case on-robot compute is needed later.
+
+| Item | Pi 4B | Pi 5 |
 |---|---|---|
-| OS | Ubuntu Server 24.04 (64-bit) | Ubuntu Server 22.04 or 24.04 |
-| ROS 2 | Jazzy (`ros-jazzy-ros-base`) | Humble or Jazzy |
-| DDS | `sudo apt install ros-$ROS_DISTRO-rmw-cyclonedds-cpp`, then `export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp` and `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (Jazzy) / `ROS_LOCALHOST_ONLY=1` (Humble) for on-robot only | same |
-| This repo | `pip install -e core`, `cd ros && colcon build`, `ros2 launch wave_rover_bringup bringup.launch.py port:=/dev/rover` | same |
-
-Local mode (no ROS) works on Raspberry Pi OS too: `pip install -e core && python local/teleop_keyboard.py --serial /dev/ttyAMA0`.
-
-## 8. Checklist
-
-- [ ] Standoffs fitted, header fully seated, cooler clearance checked
-- [ ] Rover switch ON → Pi boots from the driver-board 5 V (no separate PSU)
-- [ ] Serial console disabled; `dialout` group; `{"T":130}` returns `T:1001`
-- [ ] `i2c-1` left unused; UPS INA219 on a separate bus (optional)
-- [ ] udev `/dev/rover` and `/dev/lidar`
-- [ ] Low-battery shutdown watchdog installed
-- [ ] `usb_max_current_enable=1` set (+ optional `PSU_MAX_CURRENT=5000`)
-- [ ] `vcgencmd get_throttled` = `0x0` while driving; SoC temp < 80 °C
-- [ ] Cyclone DDS configured
+| Header UART | `/dev/serial0` (`ttyS0`, or `ttyAMA0` with `disable-bt`) | `/dev/ttyAMA0` (`dtparam=uart0=on`) |
+| Power | ~3 W idle / ~7 W max | ~3 W idle / ~8–9 W max (12 W with USB) |
+| Pi 5 header-power quirk | n/a | USB capped at 600 mA unless `usb_max_current_enable=1` / `PSU_MAX_CURRENT=5000` |
+| Cooling (inverted mount) | Heatsink | Check Active Cooler clearance; throttles at 85 °C |
+| OS for on-robot ROS 2 | Ubuntu 22.04/24.04 | Ubuntu 24.04 + Jazzy |
+| USB | 4 × USB-A (ESP32 + LiDAR by USB, udev by port path: `tools/99-wave-rover.rules`) | same |

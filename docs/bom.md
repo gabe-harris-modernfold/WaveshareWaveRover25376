@@ -92,7 +92,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 |---|---|---|---|
 | Charge in | **DC5521** female (5.5 × 2.1 mm) | 12.6 V 2 A charging | Supplied charger |
 | Battery out | **JST XH2.54** male 2P | Battery voltage (9–12.6 V) out | Driver board power in (XH2.54 2P ↔ XH2.54 2P cable) |
-| 5 V out | **USB Type-C** (source) | 5 V up to 5 A | Pi 5 / peripherals (Jetson overload reported) |
+| 5 V out | **USB Type-C** (source) | 5 V up to 5 A | Peripherals (Jetson overload reported). The Zero 2 W uses the driver board's header 5 V instead |
 | Pin header | 4 × 2, 2.54 mm | 5 V, 3V3, GND, SDA, SCL (NDC7002N level-shifted, 3.3 / 5 V jumper) | Pi I²C → UPS INA219 @ 0x41 |
 | Cells | 3 × 18650 holders | 3S pack | Flat-top unprotected cells, ~65 mm |
 | Switch | Push / slide button | Output on/off | n/a |
@@ -114,7 +114,8 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 |---|---|---|
 | 18650 cells | 3 ×, flat-top, unprotected, high-drain, ~65 mm long, matched | Panasonic NCR18650GA, Samsung 30Q, Molicel P28A |
 | microSD | FAT32, ≥ 8 GB | Any A1 card |
-| Host computer | **Raspberry Pi 5** 4 GB+ (project decision) | + M2.5 standoffs (~11–12 mm, measure), low-profile heatsink (inverted mount), 32 GB+ A2 microSD |
+| Host computer | **Raspberry Pi Zero 2 WH** (header pre-soldered; project decision, thin node) | + 2 × M2.5 standoffs (~11–12 mm, measure), 16–32 GB A1 microSD, **micro-USB OTG → USB-C cable** (LiDAR), optional Zero camera cable (22 → 15 pin) |
+| Offload server | TBD (any x86/ARM machine on the LAN; GPU if running vision/ML) | Runs ROS 2 Jazzy, SLAM, Nav2, perception. See [architecture](project/architecture.md) |
 | LiDAR (optional) | LD19 (230400 baud) or STL-27L | LD19 |
 | Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
 | USB-C data cable | For flashing / USB serial | Short USB-A ↔ USB-C ×2 for Pi → ESP32 and Pi → LiDAR |

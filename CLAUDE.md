@@ -6,6 +6,7 @@ the robot or changing code, load the context below.
 
 ## Read in this order
 
+1. `docs/project/architecture.md`: system split (Zero 2 W robot node + server).
 1. `docs/ai-context/robot-overview.md`: one-page summary and the ten facts that matter most.
 2. `docs/ai-context/robot-spec.md`: master spec table with sources (single source of truth for numbers).
 3. `docs/subsystems/<name>/README.md`: chassis, drivetrain, power, controller, sensors, communication, host-computer, firmware, payloads.
@@ -21,7 +22,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 
 ## Project decisions
 
-- **Host computer: Raspberry Pi 5** (Ubuntu 24.04 + ROS 2 Jazzy; no Jetson for now). See `docs/project/decisions.md` and `docs/guides/raspberry-pi-setup.md`.
+- **KEY ARCHITECTURE: thin robot, heavy server.** On-robot host = **Raspberry Pi Zero 2 W** (512 MB, 2.4 GHz Wi-Fi, one USB OTG): serial bridge to the ESP32, LiDAR/camera forwarding, link-loss watchdog. **All deep processing (SLAM, Nav2, vision, ML) runs on an off-robot server.** Never design for on-robot SLAM/ML. See `docs/project/architecture.md`, `docs/project/decisions.md`, `docs/guides/raspberry-pi-setup.md`. No Jetson.
 - The Pi's I²C-1 (GPIO2/3) is wired onto the ESP32's I²C bus. Never use `i2c-1` from the Pi; use the ESP32 feedback or a separate bus (i2c3 on GPIO4/5).
 
 ## Facts that are easy to get wrong

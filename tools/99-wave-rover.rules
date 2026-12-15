@@ -1,4 +1,7 @@
 # udev rules for the WAVE ROVER General Driver's two CP2102N bridges (both 10c4:ea60).
+# Pi Zero 2 W (project host): the ESP32 uses the 40-pin UART, so only the LiDAR CP2102N is on USB.
+# Use just:  SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", SYMLINK+="lidar"
+# The port-path rules below are for hosts with both bridges on USB (Pi 4/5, laptop).
 # Find your port paths with:  udevadm info -a -n /dev/ttyUSB0 | grep KERNELS
 # then replace the KERNELS values below. Install:
 #   sudo cp tools/99-wave-rover.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
