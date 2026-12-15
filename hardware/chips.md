@@ -80,11 +80,16 @@ Key ratings were read from those datasheets.
 |---|---|---|---|---|---|---|
 | SEN0628 | n/a | **VL53L7CX** | STMicroelectronics | 8×8 multizone ToF, 940 nm VCSEL, 60° × 60° | AVDD 2.8/3.3 V, IOVDD 1.8/2.8/3.3 V, internal I²C 0x52 (8-bit), up to 350 cm, 60 Hz | [VL53L7CX](datasheets/VL53L7CX_ST.pdf) |
 | SEN0628 | n/a | **RP2040** | Raspberry Pi | Sensor-module MCU (host I²C 0x30–0x33 / UART 115200) | Dual Cortex-M0+, 3.3 V IO | [RP2040](datasheets/RP2040_RaspberryPi.pdf) |
-| SEN0628 | n/a | **TLV62569** | TI | 3.3 V buck from VCC (3.3–5 V) | n/a | (see [module schematic](datasheets/SEN0628_DFRobot_schematic.pdf)) |
+| SEN0628 | U6 | **TLV62569DBVR** | TI | 3.25 V buck from VCC (3.3–5 V) | n/a | (see [transcription](schematics/SEN0628_DFRobot.md)) |
+| SEN0628 | U2 | **W25Q16JVUXIQ** | Winbond | 2 MB QSPI flash (firmware) | 3.3 V | n/a |
+| SEN0628 | U1 | **2N7002KD** | various | Dual N-FET I²C/UART level shifter | n/a | n/a |
+| SEN0628 | Q1 / Q2 | **AO3401** + **BCM857BS** | AOS / Nexperia-Diodes | Ideal diode VIN → VCC | n/a | n/a |
+| SEN0628 | D1 | **SS24** | various | USB VBUS Schottky | 40 V, 2 A | n/a |
+| SEN0628 | U7 | Unmarked 6-pin (D, C, VCC, RST, GND) | ? | 2-wire device on RP2040 IO6/IO7, likely an auth/ID chip ⚠️ | n/a | n/a |
 
 ## Owned add-on: AMG8833 thermal IR breakout (generic GY-AMG8833-style; pins VIN/GND/SCL/SDA/INT/AD0)
 
-Only the Grid-EYE is confirmed from the listing photo. The support parts below are from the Adafruit reference and are ⚠️ unverified on this board (check the back).
+Brand: Teyleten Robot. The back-side photo shows a SOT-23-5 regulator, a SOT-23-6 dual N-MOSFET level shifter and a 4 × 10k pull-up array, matching the Adafruit topology. Exact part numbers ⚠️ not legible; the rows below are the Adafruit equivalents.
 
 | Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
 |---|---|---|---|---|---|---|

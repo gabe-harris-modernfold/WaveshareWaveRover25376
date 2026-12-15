@@ -53,12 +53,15 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 | Rate | 15 – 60 Hz, continuous | product page |
 | Supply | 3.3 – 5 V (onboard TLV62569 buck → 3V3), **< 80 mA** (≈ 0.3–0.4 W) | product page, schematic |
 | Interfaces | I²C (**0x30 / 0x31 / 0x32 / 0x33**, selectable), UART 115200 fixed, USB-C (firmware update, "USB flash drive" mode) | product page |
-| Mode switch | Physical I²C/UART switch. **Power-cycle after changing it** | wiki |
-| Connector | **PH2.0-4P Gravity**: 1 = SDA/TX, 2 = SCL/RX, 3 = GND, 4 = VCC | schematic J1 |
+| Mode / address switch | 3-way DIP K2: **1 = I2C/UART, 2 = A0, 3 = A1**. A0/A1: 00 → 0x30, 01 → 0x31, 10 → 0x32, 11 → 0x33. **Power-cycle after changing** | board drawing, wiki |
+| Connector | **PH2.0-4P Gravity**: 1 = D/T (SDA/TX), 2 = C/R (SCL/RX), 3 = GND, 4 = VCC | schematic J1, silkscreen |
+| Size / mounting | **42 × 27.5 × 11.5 mm**; **6 × Ø3.1 (M3)** holes: 35 mm apart (2 pairs, 15 mm vertical spacing) + 2 tab holes 15 mm apart | DFRobot drawing |
+| Level shifting | 2N7002KD with **10k pull-ups to VIN** on the connector side → **power VIN from 3.3 V on the Pi** (5 V would put 5 V on Pi GPIO) | schematic |
 | Data | 64 × uint16 distances, row-major (`buf[i*8+j]`), via `getAllData()`; units assumed mm ⚠️ | wiki example |
 | Internal | VL53L7CX on the RP2040's own I²C (0x52 8-bit). Not visible to the host | VL53L7CX DS, schematic |
 | In the box | PH2.0-4P cable, aluminium mounting + support brackets, M3 thumb screws ×4, M3 sensor screws ×2, M3 × 35 brass spacers ×2 | product page |
-| Not published | Dimensions, weight, bracket hole pattern, operating temperature | ⚠️ measure |
+| Not published | Weight, bracket hole pattern, operating temperature | ⚠️ measure |
+| Full transcription | [hardware/schematics/SEN0628_DFRobot.md](../../../hardware/schematics/SEN0628_DFRobot.md) | n/a |
 
 ### Integration on this robot (Zero 2 W thin node)
 
@@ -86,7 +89,8 @@ Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board,
 | vs Adafruit | No 3Vo output pin. **AD0 (address select) is broken out** instead of a solder jumper |
 | Silkscreen | "AMG8831 ☐ / AMG8833 ☐" variant tick-boxes (neither visibly ticked). The sensor can marking reads "P 33…", consistent with AMG8833 ⚠️ |
 | Mounting | 2 × plated holes (diagonal corners), ~M3 ⚠️ measure |
-| Regulator / level shifter | Not visible from the front. ⚠️ Check the back. Powering VIN at **3.3 V** is safe either way |
+| Brand / listing | **Teyleten Robot** "AMG8833 8*8 IR Infrared Temperature Thermal Imager Array … Module I2C 3-5V" (Amazon) |
+| Back side (listing photo) | **SOT-23-5 regulator** (marking not legible), **SOT-23-6 dual MOSFET** (I²C level shifter, BSS138/2N7002-type ⚠️), **"103" 4 × 10k resistor array** (I²C pull-ups, both sides), 2 × "103" 10k, 1 × "220" 22 Ω, ceramic caps. So it's regulated and level-shifted, **3–5 V supply**. Powering at 3.3 V keeps the host-side pull-ups at 3.3 V |
 | AD0 default | ⚠️ Unknown (floating or pulled). **Tie AD0 to 3.3 V → 0x69** (project choice), or to GND → 0x68. Don't leave it floating |
 
 Reference design (for the parts this board likely shares), the **Adafruit AMG8833 breakout**:
