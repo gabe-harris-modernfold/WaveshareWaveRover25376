@@ -30,6 +30,14 @@ Waveshare does sell the **same-size N20 with a Hall encoder**, which is the natu
 | Price | (part of rover) | $6.99 (tiers: $6.59 for 1–9, $6.39 for 10–49) |
 | Base model (from the STEP filename) | n/a | `GM12-N20-BBR-298-10D` |
 
+## Stock motor in the vendor rover STL
+
+The rover STL models the stock motor as an open gear train: 2 mm front plate, 5.1 mm gap with two Ø3.8 posts and
+three gear spindles, 4 mm rear plate (gearbox 11.1 mm overall, against 9.03 mm on the encoder motor's drawing),
+then a 15 mm can and 2.8 mm end cap. Gearbox face at |y| = 44.6 mm from the centre line, axis at axle height.
+Modelled in [`cad/wave_rover_cad/drivetrain.py`](../../../cad/wave_rover_cad/drivetrain.py)
+(`--set drivetrain.encoder=true` adds the Hall encoder).
+
 ## Mechanical dimensions (DCGM-N20 drawing, mm)
 
 Same N20 frame as the stock motor. Source: `geometry/motor-n20/DCGM-N20-12V-EN-200RPM.dxf` / `.pdf` / `.step` and

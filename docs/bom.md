@@ -10,8 +10,8 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 
 | # | Assembly | Qty | Part / spec | Notes | Status |
 |---|---|---|---|---|---|
-| 1 | Chassis body | 1 | 2 mm 5052 aluminium, 194 × 168 × 100 mm, chassis height 33.7 mm | Drawings in `geometry/chassis/` | ✅ |
-| 2 | Top cover | 1 | Clear acrylic | Reported breakable | ⚠️ |
+| 1 | Chassis body | 1 | 2 mm 5052 aluminium, 194 × 168 × 100 mm, ground clearance 33.7 mm | Drawings in `geometry/chassis/` | ✅ |
+| 2 | Top window | 1 | Tinted acrylic, 2 mm, flush in the deck opening over the driver board; 6 countersunk M2.5 holes and the 40-pin header slot. Outline in `cad/wave_rover_cad/outlines.py` | Reported breakable | ✅ size (STL); ⚠️ fragile |
 | 3 | Expansion mounting plate (EP) | 1 | Aluminium plate with Pi / Jetson / LiDAR / pan-tilt holes | `geometry/mounting-plate/` | ✅ |
 | 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, N20 frame 12 × 10 mm, 34 mm long, Ø3 mm D-shaft × 10 | Stall 0.45 A / 0.7 kg·cm. No Waveshare product page | ✅ |
 | 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Press-fit on the motor shaft | ✅ |
@@ -158,3 +158,4 @@ Ranked by impact for ROS / autonomy use.
 | 13 | **Low CG mounting** | RoArm-M2 / tall masts tip the rover | Mount heavy items low and central; limit acceleration |
 | 14 | **Move up a platform** | For Jetson + depth camera + Nav2 | UGV02 / UGV Rover (DCGM-370 encoder motors, ROS Driver board) |
 | 15 | **Per-motor current sensing** | No encoders, so motor current is the only wheel-load signal (stall, jam, slip) | 4 × INA219 breakout (0.1 Ω shunt, ~$3–5 each) in each motor's M+ lead via PH2.0 2P pass-through pigtails; Pi I²C bus 3 or ESP32 bus at 0x40/0x44/0x45/0x48. See [current-sensing.md](subsystems/drivetrain/current-sensing.md) |
+| 16 | **Motor shrouds** | The stock N20 gear train is open, right beside the tyre: dust and hair get into the gears | Printed PETG hood (also the motor bracket, replaces the stock clamp) + belly clip per motor, 4 × M2 × 8 screws each. See [motor-shroud.md](subsystems/drivetrain/motor-shroud.md) |

@@ -7,8 +7,8 @@ subsystem doc, then delete the row.
 |---|---|---|---|
 | 1 | Motor no-load rpm on this unit (66 vs 200) and gear ratio | Speed model | Elevate, `T:1` 0.5, measure rpm |
 | 2 | Real `max_wheel_speed` and deadband on target floors | Kinematics params | Timed runs ([drivetrain calibration](../subsystems/drivetrain/README.md#calibration-procedure-to-do-on-your-unit)) |
-| 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified) |
-| 4 | Ground clearance; plate height; IMU pose in `base_link` | URDF, Nav2 footprint | Measure |
+| 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified), 0.1299 m (wheel centres in the vendor STL, see [`cad/`](../../cad/README.md)) |
+| 4 | Expansion-plate height; IMU pose in `base_link` (ground clearance is 33.7 mm, vendor drawing + STL) | URDF, Nav2 footprint | Measure |
 | 5 | `T:1002` accel/gyro units (mg? m/s²? °/s? rad/s?) | ROS IMU scaling | Log at rest (az ≈ 1 g) and during a known rotation |
 | 6 | Is the BMP280 populated on this board? | Extra sensor | `i2cdetect` / inspect |
 | 7 | USB bridge on your revision (schematic: CP2102N; one community report says CH340) | udev rules | `lsusb` |

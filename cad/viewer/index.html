@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WAVE ROVER: exploded view</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light; --ink: #1d2126; --muted: #5d6670; --panel: rgba(255,255,255,0.92); --line: #d5d9de; }
+  html, body { margin: 0; height: 100%; background: #eef0f2; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  #app { position: fixed; inset: 0; }
+  .panel { position: fixed; top: 16px; left: 16px; width: 270px; padding: 14px 16px; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); }
+  h1 { font-size: 15px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  input[type=range] { width: 100%; margin: 4px 0 0; }
+  .row { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  button { font: inherit; font-size: 12px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  button:hover { background: #f3f5f7; }
+  button.on { background: #1d2126; color: #fff; border-color: #1d2126; }
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 12px; font-size: 12px; }
+  .groups label { margin: 0; justify-content: flex-start; gap: 6px; color: var(--ink); }
+  #tip { position: fixed; pointer-events: none; padding: 3px 7px; font-size: 12px; background: #1d2126; color: #fff;
+         border-radius: 4px; display: none; white-space: nowrap; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="status">Loading model…</div>
+<div class="panel">
+  <h1>WAVE ROVER</h1>
+  <div class="sub">Parametric CadQuery model, exploded along each part's assembly direction.</div>
+  <label for="explode"><span>Explode</span><span id="ev">1.0×</span></label>
+  <input id="explode" type="range" min="0" max="3" step="0.01" value="1">
+  <div class="row">
+    <button data-f="0">Assembled</button>
+    <button data-f="1" class="on">Slightly</button>
+    <button data-f="2.5">Fully</button>
+    <button id="spin">Spin</button>
+  </div>
+  <div class="row">
+    <button data-v="iso">Iso</button><button data-v="rear">Rear</button><button data-v="side">Side</button>
+    <button data-v="top">Top</button><button data-v="under">Under</button>
+  </div>
+  <div class="groups" id="groups"></div>
+</div>
+<div id="tip"></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+
+const app = document.getElementById("app");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef0f2);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.005, 10);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 0.06, 0);
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(0.4, 0.8, 0.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -0.3, right: 0.3, top: 0.3, bottom: -0.3, near: 0.1, far: 2 });
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.6));
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({ opacity: 0.18 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+const VIEWS = {   // camera direction (Y up; model x forward = +x, left = -z)
+  iso: [0.62, 0.42, -0.66], rear: [-0.62, 0.42, 0.66], side: [0, 0.08, -1], top: [0.001, 1, 0], under: [0.35, -0.75, -0.55],
+};
+function setView(k) {
+  const d = new THREE.Vector3(...VIEWS[k]).normalize();
+  camera.position.copy(controls.target).addScaledVector(d, 0.62);
+}
+setView("iso");
+
+const parts = [];   // { obj, base, offset, group, name }
+let factor = 1, target = 1;
+const [meta, gltf] = await Promise.all([
+  fetch("explode.json").then(r => r.json()),
+  new GLTFLoader().loadAsync("model.glb"),
+]);
+document.getElementById("status").remove();
+
+const metal = new Set(["chassis"]);
+gltf.scene.traverse(o => {
+  if (!o.isMesh) return;
+  const name = meta[o.name] ? o.name : o.parent && meta[o.parent.name] ? o.parent.name : null;
+  if (!name) return;
+  const m = meta[name];
+  const [r, g, b, a] = m.color;
+  const shiny = name.includes("motor") || name.endsWith("_nut") || name === "dc_jack";
+  o.material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(r, g, b), transparent: a < 1, opacity: a, depthWrite: a >= 1,
+    metalness: metal.has(m.group) ? 0.55 : shiny ? 0.8 : 0.0,
+    roughness: metal.has(m.group) ? 0.45 : shiny ? 0.3 : 0.75,
+  });
+  // the GLB carries no normals: rebuild them, smooth on curved faces and sharp at edges over 30°
+  if (!o.geometry.attributes.normal) o.geometry = toCreasedNormals(o.geometry, THREE.MathUtils.degToRad(30));
+  o.castShadow = o.receiveShadow = true;
+  o.userData.part = name;
+  const holder = name === o.name ? o : o.parent;
+  if (!parts.find(p => p.obj === holder))
+    parts.push({ obj: holder, base: holder.position.clone(), offset: new THREE.Vector3(...m.offset), group: m.group, name });
+});
+scene.add(gltf.scene);
+
+// lift the ground to the model's lowest point when assembled (tyres touch it)
+const box = new THREE.Box3().setFromObject(gltf.scene);
+ground.position.y = box.min.y;
+
+// group toggles
+const groups = [...new Set(parts.map(p => p.group))];
+const gdiv = document.getElementById("groups");
+for (const g of groups) {
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" checked> ${g}`;
+  l.querySelector("input").onchange = e => parts.filter(p => p.group === g).forEach(p => (p.obj.visible = e.target.checked));
+  gdiv.appendChild(l);
+}
+
+// explode controls
+const slider = document.getElementById("explode"), ev = document.getElementById("ev");
+const btns = [...document.querySelectorAll("[data-f]")];
+function setTarget(f, fromSlider) {
+  target = f;
+  if (!fromSlider) slider.value = f;
+  ev.textContent = `${(+f).toFixed(1)}×`;
+  btns.forEach(b => b.classList.toggle("on", +b.dataset.f === +f));
+}
+slider.oninput = () => setTarget(+slider.value, true);
+btns.forEach(b => (b.onclick = () => setTarget(+b.dataset.f)));
+document.querySelectorAll("[data-v]").forEach(b => (b.onclick = () => setView(b.dataset.v)));
+const spin = document.getElementById("spin");
+spin.onclick = () => { controls.autoRotate = !controls.autoRotate; spin.classList.toggle("on", controls.autoRotate); };
+
+// hover: part name
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = document.getElementById("tip");
+renderer.domElement.addEventListener("pointermove", e => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(gltf.scene.children, true).find(h => h.object.visible && h.object.userData.part);
+  if (hit) {
+    tip.textContent = hit.object.userData.part.replaceAll("_", " ");
+    Object.assign(tip.style, { display: "block", left: e.clientX + 12 + "px", top: e.clientY + 12 + "px" });
+  } else tip.style.display = "none";
+});
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  factor += (target - factor) * 0.12;
+  for (const p of parts) p.obj.position.copy(p.base).addScaledVector(p.offset, factor);
+  controls.update();
+  ground.visible = camera.position.y > ground.position.y + 0.002;   // seen from below, the shadow plane would veil the model
+  renderer.render(scene, camera);
+});
+window.__viewer = { parts: () => parts.length, setTarget, setView };
+</script>
+</body>
+</html>

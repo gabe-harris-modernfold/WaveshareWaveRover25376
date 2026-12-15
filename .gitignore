@@ -23,3 +23,6 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# CAD build outputs (python cad/build.py)
+cad/out/

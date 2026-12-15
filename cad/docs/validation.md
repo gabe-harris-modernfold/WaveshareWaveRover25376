@@ -1,0 +1,95 @@
+# Validation against the vendor files
+
+Run: `python cad/validate.py` (default parameters, vendor STEP boards present), 2026-12-15. Exit code 0.
+
+The vendor STL's body sits 0.1 mm higher and its axles 0.1 mm lower than the model's. That is a choice made to
+remove a clash in the vendor model (see [Vendor-model defects](#vendor-model-defects)), so `validate.py` shifts the
+vendor bodies by the same amounts before comparing shapes.
+
+## 1. Surface distance, both directions
+
+Points are sampled on one surface, and the distance to the other surface is measured (mm). vendor → model finds
+material the model is missing. model → vendor finds material the vendor part does not have (this direction caught
+the invented motor tabs of the first version).
+
+| Group | vendor → model p50 / p90 / p99 | model → vendor p50 / p90 / p99 | Limit (p90) | Result |
+|---|---|---|---|---|
+| Sheet metal and top window (deck, end caps, nose legs, skirts, walls, tub web, acrylic) | 0.00 / 0.02 / 0.03 | 0.00 / 0.02 / 0.18 | 0.25 both ways | OK |
+| Bottom plate | 0.00 / 0.00 / 0.06 | 0.00 / 0.00 / 0.05 | 0.25 both ways | OK |
+| Tyres | 1.24 / 2.87 / 4.19 | 0.72 / 7.49 / 10.37 | 3.0 vendor → model | OK |
+| Rims | 1.15 / 2.86 / 6.30 | 1.24 / 5.12 / 9.82 | 4.0 vendor → model | OK |
+
+The sheet-metal p99 values come from bend-relief and corner fillets of 0.4 to 1 mm on the vendor part. The model
+leaves out fillets smaller than 0.6 mm. Tyres and rims are simplified (block tread, straight spokes, no inner
+detail), so only vendor → model is graded for them.
+
+## 2. Holes and cut-outs
+
+Each aluminium panel is sectioned at mid-thickness on the same plane in the vendor STL and in the model. Every
+opening then comes out as a closed loop. Circles are least-squares fitted, and other cut-outs are compared by
+centre and minimum-rectangle size. A loop counts only if a ray through it along the panel normal meets no
+material, which drops the vendor mesh's internal faces. Tolerance: 0.15 mm on position and size.
+
+| Panel | Openings | Result |
+|---|---|---|
+| Deck and top window | Deck 4 × Ø3.2, 4 × Ø2.05; acrylic window 6 × Ø2.6 countersunk to Ø4.6, header slot 51.41 × 5.44 | OK |
+| Tub web (under the deck) | 4 × Ø2.4, 6 × Ø2.6 | OK |
+| Side walls (each) | 2 dog-bone slots, 2 × 45° nose slots | OK |
+| Bottom plate | 24 × Ø2.29, 4 wall-tab slots 22.2 × 2.4 | OK |
+| Nose legs (each) | 2 × Ø2.39, 2 wall cross-sections | OK |
+| Flanges (each) | 2 slots 8.4 × 3.2 | OK |
+| Rear slope | Ø7.98, Ø11.98, 3 × D 6.6/5.88 | OK |
+| Front slope | none | OK |
+
+**78 features matched. Worst position error 0.026 mm, worst size error 0.010 mm.** Regenerate the vendor table with
+`python cad/tools/measure_vendor.py`.
+
+## 3. Envelope against the vendor dimension drawing
+
+| Check | Model | Drawing | Result |
+|---|---|---|---|
+| Overall length incl. antenna | 194.93 | 194.0 ± 1.5 | OK |
+| Body length (over the nose bend radii) | 183.08 | 183.0 | OK |
+| Overall width over the tyres | 172.40 | 172.4 (RaspRover drawing; product page says 168) | OK |
+| Overall height | 99.63 | 100.0 | OK |
+| Deck height | 88.44 | 88.50 | OK |
+| Ground clearance | 33.70 | 33.70 | OK |
+| Bottom plate width at the motors | 81.60 | 81.60 | OK |
+
+## 4. Interference, all pairs
+
+Every pair of parts whose bounding boxes overlap is intersected: 245 pairs. Sheet metal, motors, clamps, wheels,
+boards, header, rear panel and antenna share no volume. Parts that should touch do so face to face:
+- motor on the bottom plate;
+- flange on nose leg;
+- wall edges on the end-cap inside faces;
+- web between the walls.
+
+**Remaining: UPS module × the four motor clamps (136 mm³ each).** The vendor STL has no UPS module. Its position
+(`electronics.ups_x`, cells down on the bottom plate) is an estimate (⚠️). The clear length between the clamps is
+72.6 mm, while the UPS holder is about 77 mm, so the real module must sit higher, offset or elsewhere. Measure it on the
+robot and update `electronics` in `params.py`.
+
+## Vendor-model defects
+
+The vendor STL contradicts itself in a few places. The model keeps the parts apart instead of copying these.
+
+| Where | Vendor STL | Model |
+|---|---|---|
+| Motors on the bottom plate | Axle 40.6 − 5 = 35.6, plate top 35.8: the gearboxes are 0.2 mm into the plate | Motor sits on the plate. Clearance 33.7 (= drawing), tyre OD 81.4 (STL 81.2), so axle 40.7 |
+| Wall top corners | Reach x = ±69.2 at z 84.5 to 86.3, 2 mm² into each end-cap bend | Wall edge follows the end-cap inside face |
+| Bottom-plate flange | Lies 0.01 mm inside the nose leg | Flange top on the leg's outer face: the nose is placed from the plate (flat length 128.0), body 183.08 |
+| Top window | Fused into the deck: the acrylic and the aluminium are one body, with the window edge as internal faces | Separate acrylic part in the deck opening, 0.1 mm clearance per side (⚠️ design choice) |
+| Motor clamp | Lip 0.6 mm past the wall's inside face, 0.09 off-centre in the motor window | Lip only in the window, centred |
+
+## Parameter robustness
+
+Built with `wheels.track=125`, `wheels.wheelbase=102`, `chassis.deck_height=95`, `drivetrain.encoder=true`,
+`payload.expansion_plate=true`, `payload.pi_zero=true`, `electronics.use_vendor_step=false`. All 79 parts are valid
+solids. The all-pairs interference check finds no overlap.
+- The motors move with the track, since the wheel sits on the shaft.
+- The bottom-plate ears stop at the flange bend.
+- The nose grows with the deck (body 189.64).
+
+Limits: the wheelbase fits up to about 103 mm. Beyond that the motor clamps and wall tabs reach the bottom-plate
+flange bends, so the plate itself would have to be longer (`chassis.bottom_flat_length`).

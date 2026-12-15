@@ -29,19 +29,23 @@ Single source of truth for numbers. Every row cites its source:
 | Item | Value | Src | Status |
 |---|---|---|---|
 | Outline L × W × H | 194 × 168 × 100 mm | PP | ✅ |
-| Chassis height | 33.70 mm | PP | ✅ |
+| Ground clearance (ground → tub underside) | 33.70 mm (vendor drawing), 33.8 mm (vendor STL). The product page calls this "chassis height" | DWG, STL | ✅ |
+| Deck height (ground → deck top) | 88.5 mm (drawing 88.50, STL 88.54) | DWG, STL | ✅ |
 | Upper surface area | 17 551 mm² | PP | ✅ |
 | Mass | 860 g (without cells) | PP | ✅ |
 | Body | 2 mm 5052 aluminium alloy | PP | ✅ |
 | Tyres | 80 mm dia × 42.5 mm wide, nylon hub, rubber tyre | PP | ✅ |
 | Track width (wheel centres) | 0.125 m (firmware `TRACK_WIDTH`, mainType 1) | FW | ✅ |
+| Track width in vendor CAD | 129.9 mm (STL wheel centres ±64.95; 172.4 over the tyres, RaspRover drawing 172.4) | STL | ⚠️ differs from firmware; verify on unit |
 | Wheelbase (axle centres) | 97.0 mm (hub centres in chassis DXF, drawing 1:1) | DXF | ✅ verify on unit |
-| Ground clearance | not published | n/a | ❓ |
 | Payload | 0.8 kg | PP | ✅ (marginal for turning, see drivetrain) |
 | Climb / step | 22° slope / 40 mm vertical | PP | ⚠️ lightly loaded only (A) |
 | Turning radius | 0 m (in-place rotation, skid steer) | PP | ✅ |
 | Suspension | shock-absorbing (type not specified) | PP | ❓ |
 | Mounting | plate for Pi 4B/5/Zero, Jetson Nano/Orin Nano, LD19/STL-27L LiDAR, pan-tilt | PP, WK | ✅ |
+| Body construction | Upper shell (deck with an opening for the 2 mm tinted acrylic top window, 45° end caps, nose legs), two side skirts, two side walls joined by a top web under the deck, flat bottom plate with ears (81.6 wide) and 45° flanges screwed to the nose legs | photos, STL | ✅ |
+| Case holes | Deck: 4 × Ø3.2, 4 × Ø2.05. Top window: 6 × Ø2.6 countersunk to Ø4.6 (driver board 49 × 58) and the header slot. Full table: [`geometry/dimensions.md`](../../geometry/dimensions.md#aluminium-case-holes) | STL, DXF | ✅ |
+| Parametric CAD model | CadQuery, every dimension sourced: [`cad/`](../../cad/README.md). Holes within 0.03 mm of the vendor STL | STL, DXF, DWG | ✅ |
 
 ## Drivetrain
 

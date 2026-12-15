@@ -23,9 +23,13 @@ Measured values extracted from these files: [dimensions.md](dimensions.md).
 |---|---|
 | `base_footprint` | Ground projection of the chassis centre |
 | `base_link` | Chassis centre at axle height (z = wheel radius 0.040 m above ground). x forward, y left, z up |
-| `<pos>_wheel` | Wheel centres at (±0.0485, ±0.0625, 0) |
+| `<pos>_wheel` | Wheel centres at (±0.0485, ±0.0625, 0) with the firmware track; the vendor STL has ±0.06495 |
 | `imu_link` | Driver-board IMU (offset TBD) |
 | `laser` | LiDAR on the expansion plate (offset TBD) |
+
+## Parametric model
+
+A CadQuery model rebuilt from these files, with every dimension as a parameter: [`cad/`](../cad/README.md).
 
 ## Viewing
 

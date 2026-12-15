@@ -18,7 +18,7 @@ the robot or changing code, load the context below.
 
 Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with datasheet), `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
-`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
+`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/drivetrain/motor-shroud.md` (printed PETG motor shroud / bracket, `cad/shroud.py`), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 
 ## Project decisions
 
@@ -33,7 +33,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - Firmware heartbeat: motors stop after `HEART_BEAT_DELAY` = 3000 ms without a motion command (`T:136` changes it).
 - Feedback `T:1001` `L`/`R` are **not usable** on WAVE ROVER: per v0.9 source they are overwritten every loop from unattached encoders (probably ≈ 0, unverified on hardware). `r`/`p`/`y` are degrees.
 - Never send `T:136` with a value ≤ 0: the firmware does not validate it, and a negative value disables the motion failsafe.
-- Geometry: track 0.125 m (firmware), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g.
+- Geometry: track 0.125 m (firmware; the vendor STL has 0.1299 m), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g. The product page's "chassis height 33.7 mm" is ground clearance; the deck is 88.5 mm up.
 - Realistic top speed ≈ 0.85 m/s (the 1.25 m/s claim is unsupported). Motor table says 66 rpm but the name says 200 rpm; 200 matches measurements.
 - Module type for the gimbal is `T:4 cmd:2` (firmware); the WAVE ROVER wiki wrongly says 3.
 - IMU: QMI8658C + AK09918C, Mahony fusion. Yaw is unreliable (the filter's integral term resets every call, dt is fixed at 0.048 s, magnetometer calibration is commented out).
@@ -46,6 +46,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - `core/wave_rover/rover.py`: high-level `Rover` API with keep-alive.
 - `core/wave_rover/kinematics.py`: twist (v, ω) → `T:1` wheel commands.
 - `local/`: local-mode CLI and keyboard teleop.
+- `cad/`: parametric CadQuery model (`params.py` holds every dimension with its source; `build.py` exports STEP/STL/GLB/URDF meshes; `validate.py` checks against the vendor STL).
 - `ros/src/wave_rover_driver`: ROS 2 node wrapping `core`. `wave_rover_description`: URDF. `wave_rover_bringup`: launch.
 
 ## Conventions
