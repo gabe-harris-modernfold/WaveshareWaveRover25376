@@ -10,7 +10,7 @@ def generate_launch_description():
     drv = os.path.join(get_package_share_directory("wave_rover_driver"), "launch", "driver.launch.py")
     desc = os.path.join(get_package_share_directory("wave_rover_description"), "launch", "description.launch.py")
     return LaunchDescription([
-        DeclareLaunchArgument("port", default_value="/dev/ttyUSB0"),
+        DeclareLaunchArgument("port", default_value="/dev/rover"),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(desc)),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(drv),
                                  launch_arguments={"port": LaunchConfiguration("port")}.items()),

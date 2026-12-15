@@ -1,6 +1,6 @@
 wave_rover:
   ros__parameters:
-    port: /dev/ttyUSB0          # USB-C (CP2102). Pi 40-pin: /dev/serial0 (Pi 4) or /dev/ttyAMA0 (Pi 5)
+    port: /dev/rover            # udev symlink (tools/99-wave-rover.rules). Pi 40-pin: /dev/serial0 (Pi 4) or /dev/ttyAMA0 (Pi 5)
     baud: 115200
     cmd_timeout_s: 0.5
     keepalive_hz: 5.0

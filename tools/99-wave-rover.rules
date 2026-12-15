@@ -1,0 +1,8 @@
+# udev rules for the WAVE ROVER General Driver's two CP2102N bridges (both 10c4:ea60).
+# Find your port paths with:  udevadm info -a -n /dev/ttyUSB0 | grep KERNELS
+# then replace the KERNELS values below. Install:
+#   sudo cp tools/99-wave-rover.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+# ESP32 (driver-board USB-C #1, "USB")
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", KERNELS=="1-1.1:1.0", SYMLINK+="rover", MODE="0660", GROUP="dialout"
+# LiDAR passthrough (driver-board USB-C #2, "LiDAR")
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", KERNELS=="1-1.2:1.0", SYMLINK+="lidar", MODE="0660", GROUP="dialout"

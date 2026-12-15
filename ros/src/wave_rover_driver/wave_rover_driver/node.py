@@ -36,7 +36,7 @@ class WaveRoverNode(Node):
     def __init__(self):
         super().__init__("wave_rover")
         p = self.declare_parameter
-        port = p("port", "/dev/ttyUSB0").value
+        port = p("port", "/dev/rover").value
         baud = p("baud", 115200).value
         self.cmd_timeout = p("cmd_timeout_s", 0.5).value
         self.imu_frame = p("imu_frame", "imu_link").value

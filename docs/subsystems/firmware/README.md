@@ -40,3 +40,20 @@ See [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before building, edi
 - Uploading a tutorial sketch replaces the rover firmware (web UI gone). Re-flash the factory image.
 - ESP32 core 3.x breaks the build (`ledcSetup` / `ledcAttachPin` removed). Pin core **2.0.11**.
 - One community driver uses 1 000 000 baud. Stock firmware is 115200.
+
+## Defects found by source review (v0.9 and upstream)
+
+Found by reading `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` and cross-checked against upstream
+`ugv_base_general` on 2026-12-15. Line numbers below are for v0.9. None of these has been reproduced
+on hardware yet. Context and upstream status: [contribution plan §4](../../plans/open-source-contribution-plan.md#4-defects-found-that-are-worth-fixing-in-public).
+
+| # | Defect | Where (v0.9) | Effect | Host-side mitigation |
+|---|---|---|---|---|
+| F1 | `T:136` value not validated; signed `int` compared with unsigned elapsed time | `movtion_module.h:394,405` | Negative value disables the motion failsafe; `0` stops between commands | Only send 200..3000 |
+| F2 | Heartbeat checked only in `loop()` | `movtion_module.h:393` | Blocking missions or `delay()` postpone the stop | Avoid missions while driving |
+| F3 | Serial receive `String` has no length cap; parse errors are silent | `uart_ctrl.h:493-515` | Heap growth without a newline; no error reply | Always terminate with `\n`; keep lines < 256 B |
+| F4 | ESP-NOW mode 1 parses into the shared `jsonCmdReceive` from the WiFi task | `esp_now_ctrl.h:159-161` | Race with serial commands (*inferred*) | Don't drive over serial and ESP-NOW at once |
+| F5 | `T:1` not clamped before `×512` into the 8-bit LEDC | `movtion_module.h:319-320` | Values > 0.5 exceed full duty | Clamp to ±0.5 on the host (`core` does) |
+| F6 | `T:1001` `L`/`R` overwritten every loop from unattached encoders | `WAVE_ROVER_V0.9.ino:248,252`, `movtion_module.h:432` | Feedback speed is meaningless | Ignore `L`/`R` |
+| F7 | Mahony integral reset each call; fixed dt; mag calibration disabled | `IMU.cpp:59,130-131` | Yaw drift | Fuse raw gyro on the host |
+| F8 | Committed WiFi credentials | `data/wifiConfig.json` | Leaks vendor network | Edit before building |

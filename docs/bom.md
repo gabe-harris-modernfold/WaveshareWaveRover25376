@@ -114,10 +114,10 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 |---|---|---|
 | 18650 cells | 3 ×, flat-top, unprotected, high-drain, ~65 mm long, matched | Panasonic NCR18650GA, Samsung 30Q, Molicel P28A |
 | microSD | FAT32, ≥ 8 GB | Any A1 card |
-| Host computer (optional) | Pi 4B / 5 / Zero 2 W, Jetson Orin Nano | Pi 5 4 GB for ROS 2 |
+| Host computer | **Raspberry Pi** (project decision), Pi 5 4 GB+ recommended, Pi 4B OK | + M2.5 standoffs (~11–12 mm, measure), low-profile heatsink (inverted mount), 32 GB+ A2 microSD |
 | LiDAR (optional) | LD19 (230400 baud) or STL-27L | LD19 |
 | Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
-| USB-C data cable | For flashing / USB serial | n/a |
+| USB-C data cable | For flashing / USB serial | Short USB-A ↔ USB-C ×2 for Pi → ESP32 and Pi → LiDAR |
 
 ## 5. Upgrade suggestions
 

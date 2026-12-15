@@ -14,7 +14,7 @@ Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_
 
 | T | Name | Fields | Notes |
 |---|---|---|---|
-| 1001 | FEEDBACK_BASE_INFO | `L`, `R`, `r`, `p`, `y`, `temp`, `v` (+ arm `x,y,z,b,s,e,t,torB,torS,torE,torH` if module 1; `pan`,`tilt` if module 2) | On WR, `L`/`R` = **commanded PWM** (−255..255), not measured speed. `r`/`p`/`y` in degrees (Mahony fusion). `v` = INA219 load voltage (V). Sent continuously when `T:131 cmd:1`, or once on `T:130` |
+| 1001 | FEEDBACK_BASE_INFO | `L`, `R`, `r`, `p`, `y`, `temp`, `v` (+ arm `x,y,z,b,s,e,t,torB,torS,torE,torH` if module 1; `pan`,`tilt` if module 2) | On WR, `L`/`R` are **not usable** (probably ≈ 0, *unverified*). `leftCtrl()` sets them to the commanded PWM (`movtion_module.h:235`), but `getLeftSpeed()`/`getRightSpeed()` run every loop (`WAVE_ROVER_V0.9.ino:248,252`) and overwrite them from encoders that are never attached (`initEncoders()` commented out, `movtion_module.h:432`). Never use them as speed. `r`/`p`/`y` in degrees (Mahony fusion). `v` = INA219 load voltage (V). Sent continuously when `T:131 cmd:1`, or once on `T:130` |
 | 1002 | FEEDBACK_IMU_DATA | `r`,`p`,`y`, `ax`,`ay`,`az`, `gx`,`gy`,`gz`, `mx`,`my`,`mz`, `temp` | Reply to `T:126`. Accel/gyro scaling depends on compile flags (probably mg and °/s, unverified). Mag is raw int16 |
 | 1003 | CMD_ESP_NOW_RECV | `mac`, `megs` | ESP-NOW message received |
 | 1004 | CMD_ESP_NOW_SEND | `mac`, `status`, `megs` | status: 0 failed, 1 ok, 2 init error, 3 bad MAC, 4 add-peer failed, 5 peer added, 6 peer deleted, 7 send error, 8 sent |
@@ -32,7 +32,7 @@ Example from a real unit, as seen in community logs:
 | 11 | CMD_PWM_INPUT | `{"T":11,"L":164,"R":164}` | ±255 raw PWM | Debug |
 | 13 | CMD_ROS_CTRL | `{"T":13,"X":0.1,"Z":0.3}` | X m/s, Z rad/s | Works **open loop**: `L = X − Z·0.125/2` then same path as T:1. X = 0.5 gives full PWM. Not a true m/s command |
 | 2 | CMD_SET_MOTOR_PID | `{"T":2,"P":20,"I":2000,"D":0,"L":255}` | PID gains (defaults P 20, I 2000) | No effect (no encoders) |
-| 136 | CMD_HEART_BEAT_SET | `{"T":136,"cmd":3000}` | Heartbeat ms | Motion stops after this long with no motion command |
+| 136 | CMD_HEART_BEAT_SET | `{"T":136,"cmd":3000}` | Heartbeat ms | Motion stops after this long with no motion command. Only T:1, T:11 and T:13 reset it. **Unvalidated:** `HEART_BEAT_DELAY` is a signed `int` compared with an unsigned `millis()` difference (`movtion_module.h:394,405`), so a negative value such as `-1` effectively **disables the failsafe** and `0` stops motion between commands. Hosts should only send 200..3000 |
 | 138 | CMD_SET_SPD_RATE | `{"T":138,"L":1,"R":1}` | Per-side multiplier | Trim veer, e.g. `L:0.98` if the left side is fast |
 | 139 | CMD_GET_SPD_RATE | `{"T":139}` | n/a | Returns the rates |
 | 140 | CMD_SAVE_SPD_RATE | `{"T":140}` | n/a | Persist the rates |

@@ -31,7 +31,8 @@ heartbeat             →  no motion command for HEART_BEAT_DELAY (3000 ms) ⇒ 
 ```
 
 - `T:138` per-side trims (`spd_rate`) correct veer. Save them with `T:140`.
-- Firmware feedback `T:1001.L/R` echo the commanded PWM.
+- Firmware feedback `T:1001.L/R` is **not** usable as commanded or measured speed on WAVE ROVER (probably ≈ 0, *unverified*; see [json-command-set](../communication/json-command-set.md)). Track commanded PWM on the host.
+- The heartbeat check runs only from `loop()`, so blocking commands (missions, `delay()` in arm commands) postpone it.
 
 ## Physical limits (analysis from the field review)
 

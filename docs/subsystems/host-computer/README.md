@@ -1,5 +1,7 @@
 # Host computer
 
+> **Project decision (2026-12-15): Raspberry Pi only.** Full setup in [Raspberry Pi setup](../../guides/raspberry-pi-setup.md). Jetson rows below are reference only.
+
 | Host | Status | Notes |
 |---|---|---|
 | Raspberry Pi 4B | Vendor-tested | Mounts upside down on the 40-pin header. `/dev/serial0` |

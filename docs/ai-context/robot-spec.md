@@ -62,7 +62,7 @@ Single source of truth for numbers. Every row cites its source:
 | Speed claimed / realistic | 1.25 m/s claimed; ~0.8–0.85 m/s realistic | PP, CR | ⚠️ |
 | T:1 scaling | PWM = value × 512 × spd_rate, so 0.5 → 255 (full) | FW | ✅ |
 | Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) | CR | ⚠️ |
-| Heartbeat stop | 3000 ms default, settable with `T:136` | FW | ✅ |
+| Heartbeat stop | 3000 ms default, settable with `T:136`. Unvalidated: values ≤ 0 break it (see firmware defects F1) | FW | ✅ |
 
 ## Power
 
@@ -104,4 +104,5 @@ Single source of truth for numbers. Every row cites its source:
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
+| `T:1001` `L`/`R` on WAVE ROVER | Overwritten each loop from unattached encoders, so probably ≈ 0; not commanded PWM | FW | ⚠️ confirm by capture |
 | Servo bus | UART1 1 Mbaud on GPIO 18/19 | FW | ✅ |

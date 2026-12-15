@@ -19,17 +19,23 @@ Deep references: `hardware/schematics/*.md` (schematic transcriptions), `geometr
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
 `ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 
+## Project decisions
+
+- **Host computer: Raspberry Pi only** (no Jetson for now). See `docs/project/decisions.md` and `docs/guides/raspberry-pi-setup.md`.
+- The Pi's I²C-1 (GPIO2/3) is wired onto the ESP32's I²C bus. Never use `i2c-1` from the Pi; use the ESP32 feedback or a separate bus (i2c3 on GPIO4/5).
+
 ## Facts that are easy to get wrong
 
 - **No wheel encoders.** Speed control is open-loop PWM. No wheel odometry.
 - `{"T":1,"L":l,"R":r}`: the firmware computes PWM = l × 512 (×trim), so ±0.5 = ±100 %. **Not m/s.**
 - `{"T":13,"X":v,"Z":w}` *does* work on the WAVE ROVER, but open-loop: it converts with track 0.125 m into the same ×512 PWM path.
 - Firmware heartbeat: motors stop after `HEART_BEAT_DELAY` = 3000 ms without a motion command (`T:136` changes it).
-- Feedback `T:1001` `L`/`R` are the commanded PWM, not measured speed. `r`/`p`/`y` are degrees.
+- Feedback `T:1001` `L`/`R` are **not usable** on WAVE ROVER: per v0.9 source they are overwritten every loop from unattached encoders (probably ≈ 0, unverified on hardware). `r`/`p`/`y` are degrees.
+- Never send `T:136` with a value ≤ 0: the firmware does not validate it, and a negative value disables the motion failsafe.
 - Geometry: track 0.125 m (firmware), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g.
 - Realistic top speed ≈ 0.85 m/s (the 1.25 m/s claim is unsupported). Motor table says 66 rpm but the name says 200 rpm; 200 matches measurements.
 - Module type for the gimbal is `T:4 cmd:2` (firmware); the WAVE ROVER wiki wrongly says 3.
-- IMU: QMI8658C + AK09918C, Mahony fusion. Yaw is unreliable.
+- IMU: QMI8658C + AK09918C, Mahony fusion. Yaw is unreliable (the filter's integral term resets every call, dt is fixed at 0.048 s, magnetometer calibration is commented out).
 - ESP32 Arduino core must be **2.0.11** (core 3.x breaks the LEDC calls).
 
 ## Code map
