@@ -108,3 +108,23 @@ Source: https://www.waveshare.com/dcgm-n20-12v-en-200rpm.htm and the wiki
 | `dcgm-n20-12v-en-200rpm-2.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-2.jpg) |
 | `dcgm-n20-12v-en-200rpm-3.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-3.jpg) |
 | `dcgm-n20-12v-en-200rpm-4.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-4.jpg) |
+
+## amg8833
+
+Source: Adafruit AMG8833 breakout reference design (https://learn.adafruit.com/adafruit-amg8833-8x8-thermal-camera-sensor/downloads). The owned board is a generic Amazon clone.
+
+| File | Preview |
+|---|---|
+| `adafruit-amg8833-schematic.png` | ![](amg8833/adafruit-amg8833-schematic.png) |
+| `adafruit-amg8833-dimensions.png` | ![](amg8833/adafruit-amg8833-dimensions.png) |
+| `adafruit-amg8833-stemma-schematic.png` | ![](amg8833/adafruit-amg8833-stemma-schematic.png) |
+| `adafruit-amg8833-stemma-fab-print.png` | ![](amg8833/adafruit-amg8833-stemma-fab-print.png) |
+
+## as7341
+
+Source: Adafruit AS7341 breakout reference design (https://learn.adafruit.com/adafruit-as7341-10-channel-light-color-sensor-breakout/downloads). The owned board is a generic Amazon clone.
+
+| File | Preview |
+|---|---|
+| `adafruit-as7341-schematic.png` | ![](as7341/adafruit-as7341-schematic.png) |
+| `adafruit-as7341-fab-print.png` | ![](as7341/adafruit-as7341-fab-print.png) |

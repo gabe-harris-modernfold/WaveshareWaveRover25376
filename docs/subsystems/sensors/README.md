@@ -9,6 +9,8 @@
 | INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
 | BMP280 barometer | ⚠️ Footprint; fitted status unknown | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | Zero 2 W software I²C bus 3 (GPIO4/5), 0x30 | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
+| **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, generic) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (0x68 alt) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
+| **AS7341 11-channel spectral breakout** (Amazon, generic) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
 | 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
@@ -70,6 +72,66 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 | Role on the Zero (local) | **Safety stop:** block forward motion if the nearest valid zone is < ~0.25 m (speed-scaled), **even if the server is unreachable** | Architecture rule: safety stays on the robot |
 | Role on the server | Forward the 64 zones as a `PointCloud2` / `Range` grid to Nav2's costmap (obstacles above or below the LiDAR plane) | Complements a 2-D LiDAR |
 | Driver | DFRobot_MatrixLidar (Python, I²C) on the Zero; ROS driver: none known, write a thin publisher on the server side | Library on GitHub |
+
+## AMG8833 Grid-EYE 8×8 thermal IR (owned)
+
+Generic breakout bought on Amazon. ⚠️ The exact listing, brand and pin order aren't recorded yet (Amazon blocks automated
+fetching). The reference below is the **Adafruit AMG8833 breakout** (open design, which most clones copy):
+[schematic](../../images/amg8833/adafruit-amg8833-schematic.png) ·
+[dimensions](../../images/amg8833/adafruit-amg8833-dimensions.png) ·
+[STEMMA schematic](../../images/amg8833/adafruit-amg8833-stemma-schematic.png) /
+[fab print](../../images/amg8833/adafruit-amg8833-stemma-fab-print.png) ·
+[Grid-EYE spec](../../../hardware/datasheets/AMG8833_GridEYE_Panasonic.pdf) ·
+[Adafruit guide](https://learn.adafruit.com/adafruit-amg8833-8x8-thermal-camera-sensor) ·
+libraries [Adafruit_CircuitPython_AMG88xx](https://github.com/adafruit/Adafruit_CircuitPython_AMG88xx) (runs on the Pi via Blinka) /
+[Adafruit_AMG88xx](https://github.com/adafruit/Adafruit_AMG88xx) · PCB files [Adafruit-AMG8833-Breakout-PCB](https://github.com/adafruit/Adafruit-AMG8833-Breakout-PCB)
+
+| Item | Value | Source |
+|---|---|---|
+| Sensor | Panasonic **AMG8833** Grid-EYE (thermopile array, 3.3 V, high-gain) | Grid-EYE spec |
+| Pixels / FoV | 8 × 8 = 64; 60° H × 60° V | spec |
+| Object temperature range / accuracy | 0 – 80 °C, typ. ±2.5 °C (high gain) | spec |
+| Resolution | 0.25 °C per pixel LSB; thermistor 0.0625 °C | spec |
+| Human detection distance | up to ~5 m (rated) | spec |
+| Frame rate | 10 fps or 1 fps | spec |
+| Sensor supply / current | 3.3 V ± 0.3 V; typ. 4.5 mA normal, 0.2 mA sleep | spec |
+| SCL/SDA/AD_SELECT abs max | −0.3 to 6.5 V (sensor pins) | spec |
+| I²C address | **0x69** with AD_SELECT high (Adafruit default), **0x68** with AD_SELECT low | spec / Adafruit |
+| Breakout (Adafruit ref.) | MIC5225-3.3 LDO (VIN 3–5 V → 3.3 V, 3Vo out ≤ 100 mA); BSS138 I²C level shifters; 10 k pull-ups; ADDR solder jumper | schematic |
+| Pins (Adafruit ref.) | VIN, 3Vo, GND, SCL, SDA, INT (3 V logic, open-drain) | Adafruit pinouts |
+| Data | 64 × 12-bit pixels (128 bytes/frame) + thermistor | spec |
+
+## AS7341 11-channel spectral sensor (owned)
+
+Generic breakout bought on Amazon. ⚠️ Listing, brand and pin order aren't recorded yet. Reference: **Adafruit AS7341
+breakout (#4698)**: [schematic](../../images/as7341/adafruit-as7341-schematic.png) ·
+[fab print](../../images/as7341/adafruit-as7341-fab-print.png) ·
+[datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf) ·
+[Adafruit guide](https://learn.adafruit.com/adafruit-as7341-10-channel-light-color-sensor-breakout) ·
+library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_CircuitPython_AS7341) · PCB files [Adafruit-AS7341-PCB](https://github.com/adafruit/Adafruit-AS7341-PCB)
+
+| Item | Value | Source |
+|---|---|---|
+| Sensor | ams-OSRAM **AS7341** multi-spectral sensor | datasheet |
+| Channels | 8 visible (F1–F8, ≈ 415 – 680 nm) + Clear + NIR + flicker = 11 | datasheet |
+| Features | 50/60 Hz flicker detection flags; flicker buffer up to 2 kHz; LED driver pin (LDR); GPIO trigger | datasheet |
+| Sensor supply | **1.8 V** (VDD abs max 2.2 V), max 300 µA active, < 5 µA sleep | datasheet |
+| Operating temperature | −30 to 85 °C | datasheet |
+| I²C address | **0x39** (fixed) | datasheet |
+| Breakout (Adafruit ref.) | **AP7312** dual LDO (3.3 V + 1.8 V); BSS138 shifting to the 1.8 V bus; 10 k pull-ups; green power LED; **onboard white illumination LED** (EAHC2835WD6) driven by the AS7341 LDR pin | schematic |
+| Pins (Adafruit ref.) | VIN (3–5 V), GND, SCL, SDA, GPIO, INT + 2 × STEMMA QT | Adafruit pinouts / schematic |
+
+### Integration of both (Zero 2 W thin node)
+
+| Item | Choice |
+|---|---|
+| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with SEN0628 (0x30) and UPS INA219 (0x41). Addresses 0x30 / 0x39 / 0x41 / 0x69 don't clash. **Never `i2c-1`** |
+| Power | VIN from Pi **3.3 V** (pin 1/17) so the boards' pull-ups and shifters sit at 3.3 V. Total < 100 mA for all add-ons |
+| Bus load | SEN0628 ≈ 2 KB/s + AMG8833 ≈ 1.3 KB/s (10 fps) + AS7341 small: fits a 100 kHz bit-banged bus (~10 KB/s), but run the AMG8833 at ≤ 10 fps and don't raise the ToF to 60 Hz on the same bus. If it gets tight, add a second `i2c-gpio` bus on two other free pins |
+| Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
+| Processing | Zero reads and forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
+| AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
+| AS7341 mount | **Downward under the front edge** with its white LED on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
 
 ## Optional (mount on the expansion plate)
 

@@ -82,6 +82,23 @@ Key ratings were read from those datasheets.
 | SEN0628 | n/a | **RP2040** | Raspberry Pi | Sensor-module MCU (host I²C 0x30–0x33 / UART 115200) | Dual Cortex-M0+, 3.3 V IO | [RP2040](datasheets/RP2040_RaspberryPi.pdf) |
 | SEN0628 | n/a | **TLV62569** | TI | 3.3 V buck from VCC (3.3–5 V) | n/a | (see [module schematic](datasheets/SEN0628_DFRobot_schematic.pdf)) |
 
+## Owned add-on: AMG8833 thermal IR breakout (generic; Adafruit reference design)
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| AMG8833 | U1 | **AMG8833** Grid-EYE | Panasonic | 8×8 thermopile array, 60° FoV | 3.3 V ± 0.3 V, 4.5 mA, 0–80 °C ±2.5 °C, 10 fps, I²C 0x68/0x69 | [Grid-EYE spec](datasheets/AMG8833_GridEYE_Panasonic.pdf) |
+| AMG8833 | U2 | MIC5225-3.3 (Adafruit ref.; clones vary ⚠️) | Microchip | 3.3 V LDO | n/a | n/a |
+| AMG8833 | Q1, Q2 | BSS138 (Adafruit ref.) | various | I²C level shift | n/a | n/a |
+
+## Owned add-on: AS7341 spectral breakout (generic; Adafruit reference design)
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| AS7341 | U1 | **AS7341** | ams-OSRAM | 11-channel spectral sensor (F1–F8, Clear, NIR, flicker) | **VDD 1.8 V (abs max 2.2 V)**, 300 µA, I²C 0x39 | [AS7341](datasheets/AS7341_amsOSRAM.pdf) |
+| AS7341 | U2 | AP7312-3.3/1.8 (Adafruit ref.; clones vary ⚠️) | Diodes Inc. | Dual LDO 3.3 V + 1.8 V | n/a | n/a |
+| AS7341 | Q | BSS138 ×2 (Adafruit ref.) | various | I²C shift to 1.8 V | n/a | n/a |
+| AS7341 | LED | EAHC2835WD6 white LED | Everlight | Illumination, driven by the LDR pin | n/a | n/a |
+
 ## Not semiconductors / no datasheet
 
 | Item | Note |

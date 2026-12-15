@@ -105,6 +105,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | Battery-to-driver power | XH2.54 2P | XH2.54 2P | 1 |
 | Motor leads | N20 solder tabs | PH2.0 2P (or 6P) | 4 |
 | *(owned)* SEN0628 ToF → Pi header | PH2.0 4P (sensor) | 4 × 2.54 mm Dupont female (Pi pins 1/7/29/9 = 3V3/SDA/SCL/GND) | 1 |
+| *(owned)* AMG8833 / AS7341 → Pi header | 2.54 mm pin header (or JST-SH 4P STEMMA QT) | Dupont female to Pi pins 1 (3V3) / 7 (SDA) / 29 (SCL) / 9 (GND); a small 4-way I²C splitter or a perfboard bus for the 3 add-ons | 1 set |
 | *(upgrade)* encoder motor cable | ZH1.5 6P (motor) | PH2.0 6P (driver) | 2–4 |
 | OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
 | Antenna pigtail | IPEX1 | Antenna | 1 |
@@ -126,6 +127,8 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | Item | SKU | Qty | Price | Connector / cable | Mounted? | Notes |
 |---|---|---|---|---|---|---|
 | DFRobot Gravity 8×8 Matrix 3D ToF sensor (VL53L7CX + RP2040) | SEN0628 | 1 | $22 | **PH2.0-4P Gravity** (SDA/TX, SCL/RX, GND, VCC) cable in the box; Pi side needs PH2.0-4P → 4 × 2.54 mm female Dupont | No | Front safety sensor on the Zero's I²C bus 3 (GPIO4/5). See [sensors](subsystems/sensors/README.md#dfrobot-sen0628-88-matrix-tof-owned) |
+| AMG8833 Grid-EYE 8×8 thermal IR breakout (generic, Amazon) | n/a | 1 | ⚠️ record | Pin header VIN/3Vo/GND/SCL/SDA/INT (Adafruit ref.; ⚠️ verify clone order) → Dupont to Pi header | No | Zero I²C bus 3, 0x69. See [sensors](subsystems/sensors/README.md#amg8833-grid-eye-88-thermal-ir-owned) |
+| AS7341 11-channel spectral breakout (generic, Amazon) | n/a | 1 | ⚠️ record | Pin header VIN/GND/SCL/SDA/GPIO/INT (+ STEMMA QT/JST-SH 4P on Adafruit ref.) → Dupont to Pi header | No | Zero I²C bus 3, 0x39. See [sensors](subsystems/sensors/README.md#as7341-11-channel-spectral-sensor-owned) |
 
 ## 5. Upgrade suggestions
 

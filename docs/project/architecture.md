@@ -14,7 +14,8 @@
 │  • serial ↔ network bridge                                      │  telemetry, IMU     ──▶ │  • vision / ML, mapping, planning      │
 │  • LD19 LiDAR reader (USB OTG → CP2102N #2, 230400)             │  LiDAR scans        ──▶ │  • RViz / Foxglove / web UI, logging   │
 │  • camera H.264 hardware encode (CSI)                           │
-│  • SEN0628 8×8 ToF front safety stop (I²C bus 3)                │  video (H.264)      ──▶ │                                        │
+│  • SEN0628 8×8 ToF front safety stop (I²C bus 3)                │
+│  • AMG8833 thermal + AS7341 spectral: read & forward (bus 3)    │  video (H.264)      ──▶ │                                        │
 │  • link-loss watchdog → stop motors                             │                         │                                        │
 │  • low-battery shutdown                                         │                         │                                        │
 └─────────────────────────────────────────────────────────────────┘                         └────────────────────────────────────────┘
