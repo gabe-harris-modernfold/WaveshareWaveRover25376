@@ -209,6 +209,8 @@ Library: [DFRobot_C4001](https://github.com/dfrobot/DFRobot_C4001).
 
 ![HUSKYLENS 2](../../images/huskylens2/front-render.jpg)
 
+**Complete capability reference (all 22 algorithms, the protocol, MCP/LLM, streaming, custom models, settings, and how each works at 20 cm): [huskylens2.md](huskylens2.md).**
+
 A self-contained AI camera. All inference runs on its own 6 TOPS NPU, so it fits the thin-robot rule: the Zero only reads
 small result packets (boxes, IDs, keypoints) and forwards them. Nothing heavy runs on the Zero.
 
@@ -226,12 +228,12 @@ CAD: `geometry/huskylens2/` (STEP and the bracket guide). Renders: `docs/images/
 | Screen | 2.4" IPS capacitive touch, 640 × 480, fully laminated | Product page |
 | Other I/O | Function button "A", RGB LED, 2 × fill LEDs, MEMS microphone, 1 W speaker | Product page, renders |
 | Wireless | None built in. Optional slot-in 2.4 GHz Wi-Fi 6 module **TEL0191** ($7.90) | Product page |
-| Algorithms | 20+ built in: face recognition, object recognition (80 classes), object tracking, colour, classification (1000 classes), self-learning classifier, instance segmentation, hand (21 keypoints), pose (17 keypoints), licence plate, OCR, **line tracking**, emotion, eye gaze, orientation, **AprilTag**, QR, barcode, fall detection. The protocol also lists depth detection (ID 20) and auto-drive (21, 22). Up to 3 algorithms combined | Wiki, protocol |
+| Algorithms | 22 built in (IDs 1–22), plus custom models at IDs 128–255. See [huskylens2.md](huskylens2.md). Built in: face recognition, object recognition (80 classes), object tracking, colour, classification (1000 classes), self-learning classifier, instance segmentation, hand (21 keypoints), pose (17 keypoints), licence plate, OCR, **line tracking**, emotion, eye gaze, orientation, **AprilTag**, QR, barcode, fall detection. The protocol also lists depth detection (ID 20) and auto-drive (21, 22). Up to 3 algorithms combined | Wiki, protocol |
 | Custom models | YOLO (detection, classification, segmentation) → ONNX → DFRobot package generator (Windows) → install on the device | Wiki |
 | LLM / MCP | MCP server for LLM clients; "Xiaozhi" voice agent with wake phrase "Hi Husky" (**needs online binding, so a cloud dependency**) | Product page, wiki, protocol 0x33–0x36 |
 | Video out | USB-C (RNDIS network) or Wi-Fi module: **RTSP / WebRTC stream** | Wiki |
-| Data interface | **Gravity PH2.0-4P, I²C or UART** (selected in the device menu ⚠️). Pinout from the silkscreen: **+, −, SCL/RX, SDA/TX** | Renders (`bottom-ports-render.jpg`) |
-| I²C address | **0x50** (fixed). The host writes and reads 32-byte blocks at register 0 | Library `ProtocolV2.h`, `smbus2/dfrobot_huskylensv2.py` |
+| Data interface | **Gravity PH2.0-4P, I²C or UART**, selected in System Settings → Protocol Type: **I²C (default)**, UART 9600 or 115200. Interface LED: blue = I²C, green = UART. Pinout from the silkscreen: **+, −, SCL/RX, SDA/TX** | Renders (`bottom-ports-render.jpg`) |
+| I²C address | **0x50** (fixed, factory default). The host writes and reads 32-byte blocks at register 0 | Library `ProtocolV2.h`, `smbus2/dfrobot_huskylensv2.py` |
 | UART | **115200** baud (library default) | Library |
 | Protocol | Frame `0x55 0xAA CMD LEN DATA CHK`. KNOCK 0x00, GET_RESULT 0x01, SET_ALGORITHM 0x0A, LEARN 0x22, PHOTO 0x20, RECORD 0x2E. Firmware **≥ 1.4.2** needed by the library | Protocol V0.4 |
 | Supply | 3.3–5 V, **1.5–3 W** (0.3–0.6 A at 5 V; about 0.9 A at 3.3 V) | Product page |
