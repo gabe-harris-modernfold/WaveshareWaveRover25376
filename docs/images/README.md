@@ -127,5 +127,7 @@ Source: Adafruit AS7341 breakout reference design (https://learn.adafruit.com/ad
 
 | File | Preview |
 |---|---|
+| `owned-board-amazon-listing.webp` (**the owned board**) | ![](as7341/owned-board-amazon-listing.webp) |
+| `owned-board-amazon-specs-dimensions.webp` (owned board: bands, 3.3–5 V, 15 × 19.7 mm drawing) | ![](as7341/owned-board-amazon-specs-dimensions.webp) |
 | `adafruit-as7341-schematic.png` | ![](as7341/adafruit-as7341-schematic.png) |
 | `adafruit-as7341-fab-print.png` | ![](as7341/adafruit-as7341-fab-print.png) |

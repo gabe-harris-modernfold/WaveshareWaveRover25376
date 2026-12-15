@@ -92,14 +92,16 @@ Only the Grid-EYE is confirmed from the listing photo. The support parts below a
 | AMG8833 | U2 | MIC5225-3.3 (Adafruit ref.; clones vary ⚠️) | Microchip | 3.3 V LDO | n/a | n/a |
 | AMG8833 | Q1, Q2 | BSS138 (Adafruit ref.) | various | I²C level shift | n/a | n/a |
 
-## Owned add-on: AS7341 spectral breakout (generic; Adafruit reference design)
+## Owned add-on: AS7341 spectral breakout (generic 15 × 19.7 mm board; pins SDA/SCL/VCC/GND + GPIO/INT; 2 white LEDs)
+
+Only the AS7341 and the 2 white LEDs are confirmed from the listing images. The regulator and level-shifter rows are from the Adafruit reference and are ⚠️ unverified on this board.
 
 | Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
 |---|---|---|---|---|---|---|
 | AS7341 | U1 | **AS7341** | ams-OSRAM | 11-channel spectral sensor (F1–F8, Clear, NIR, flicker) | **VDD 1.8 V (abs max 2.2 V)**, 300 µA, I²C 0x39 | [AS7341](datasheets/AS7341_amsOSRAM.pdf) |
 | AS7341 | U2 | AP7312-3.3/1.8 (Adafruit ref.; clones vary ⚠️) | Diodes Inc. | Dual LDO 3.3 V + 1.8 V | n/a | n/a |
 | AS7341 | Q | BSS138 ×2 (Adafruit ref.) | various | I²C shift to 1.8 V | n/a | n/a |
-| AS7341 | LED | EAHC2835WD6 white LED | Everlight | Illumination, driven by the LDR pin | n/a | n/a |
+| AS7341 | LED | White LED (Adafruit: 1 × EAHC2835WD6; **owned board: 2 × white LEDs**, part unknown) | n/a | Illumination | n/a | n/a |
 
 ## Not semiconductors / no datasheet
 

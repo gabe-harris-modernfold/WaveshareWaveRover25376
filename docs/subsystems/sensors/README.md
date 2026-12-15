@@ -10,7 +10,7 @@
 | BMP280 barometer | ⚠️ Footprint; fitted status unknown | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | Zero 2 W software I²C bus 3 (GPIO4/5), 0x30 | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
-| **AS7341 11-channel spectral breakout** (Amazon, generic) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
+| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
 | 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
@@ -116,8 +116,24 @@ libraries [Adafruit_CircuitPython_AMG88xx](https://github.com/adafruit/Adafruit_
 
 ## AS7341 11-channel spectral sensor (owned)
 
-Generic breakout bought on Amazon. ⚠️ Listing, brand and pin order aren't recorded yet. Reference: **Adafruit AS7341
-breakout (#4698)**: [schematic](../../images/as7341/adafruit-as7341-schematic.png) ·
+Generic breakout bought on Amazon: a compact blue board, **not** the Adafruit layout.
+[Listing photo](../../images/as7341/owned-board-amazon-listing.webp) ·
+[specs + dimension drawing](../../images/as7341/owned-board-amazon-specs-dimensions.webp) (from the user, 2026-12-15).
+
+**Owned board (from the listing images):**
+
+| Item | Value |
+|---|---|
+| Main header | **4 pins, 2.54 mm: SDA, SCL, VCC, GND** (in that order) |
+| Side header | **2 pins: GPIO, INT** (separate 2-pin strip supplied) |
+| Supply | **"Work Voltage DC 3.3–5 V"**, so an onboard regulator (1.8 V) and I²C level shifting are implied. Parts ⚠️ not visible |
+| Illumination | **2 × white LEDs** flanking the sensor (Adafruit has 1). Drive method (AS7341 LDR pin vs always-on) ⚠️ unverified |
+| Size | **15 × 19.7 mm** |
+| Mounting | **1 hole**, centred left-right (7.5 mm from the side edges), **11.2 mm from the header edge** (≈ 8.5 mm from the far edge, derived from the drawing). Diameter ⚠️ measure (≈ M2–M2.5 by eye) |
+| Filter bands (listing) | F1 405–425, F2 435–455, F3 470–490, F4 505–525, F5 545–565, F6 580–600, F7 620–640, F8 670–690 nm, + Clear, NIR (~910 nm peak), Flicker |
+| Listing demo | A PC tool reading spectra over a serial port at 115200. That's a vendor demo through an MCU, **not** a UART on this board (the board is I²C only) |
+
+Reference design for the likely-shared parts, the **Adafruit AS7341 breakout (#4698)**: [schematic](../../images/as7341/adafruit-as7341-schematic.png) ·
 [fab print](../../images/as7341/adafruit-as7341-fab-print.png) ·
 [datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf) ·
 [Adafruit guide](https://learn.adafruit.com/adafruit-as7341-10-channel-light-color-sensor-breakout) ·
@@ -132,7 +148,7 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 | Operating temperature | −30 to 85 °C | datasheet |
 | I²C address | **0x39** (fixed) | datasheet |
 | Breakout (Adafruit ref.) | **AP7312** dual LDO (3.3 V + 1.8 V); BSS138 shifting to the 1.8 V bus; 10 k pull-ups; green power LED; **onboard white illumination LED** (EAHC2835WD6) driven by the AS7341 LDR pin | schematic |
-| Pins (Adafruit ref.) | VIN (3–5 V), GND, SCL, SDA, GPIO, INT + 2 × STEMMA QT | Adafruit pinouts / schematic |
+| Pins (Adafruit ref.) | VIN (3–5 V), GND, SCL, SDA, GPIO, INT + 2 × STEMMA QT. **Owned board: SDA, SCL, VCC, GND + GPIO, INT; no STEMMA QT** | Adafruit pinouts / listing |
 
 ### Integration of both (Zero 2 W thin node)
 
@@ -144,7 +160,7 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 | Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
 | Processing | Zero reads and forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
 | AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
-| AS7341 mount | **Downward under the front edge** with its white LED on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
+| AS7341 mount | Single centre hole (11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
 
 ## Optional (mount on the expansion plate)
 
