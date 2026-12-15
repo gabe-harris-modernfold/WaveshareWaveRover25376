@@ -127,7 +127,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | Item | SKU | Qty | Price | Connector / cable | Mounted? | Notes |
 |---|---|---|---|---|---|---|
 | DFRobot Gravity 8×8 Matrix 3D ToF sensor (VL53L7CX + RP2040) | SEN0628 | 1 | $22 | **PH2.0-4P Gravity** (SDA/TX, SCL/RX, GND, VCC) cable in the box; Pi side needs PH2.0-4P → 4 × 2.54 mm female Dupont | No | Front safety sensor on the Zero's I²C bus 3 (GPIO4/5). See [sensors](subsystems/sensors/README.md#dfrobot-sen0628-88-matrix-tof-owned) |
-| AMG8833 Grid-EYE 8×8 thermal IR breakout (generic, Amazon) | n/a | 1 | ⚠️ record | Pin header VIN/3Vo/GND/SCL/SDA/INT (Adafruit ref.; ⚠️ verify clone order) → Dupont to Pi header | No | Zero I²C bus 3, 0x69. See [sensors](subsystems/sensors/README.md#amg8833-grid-eye-88-thermal-ir-owned) |
+| AMG8833 Grid-EYE 8×8 thermal IR breakout (generic GY-AMG8833-style, Amazon) | n/a | 1 | ⚠️ record | **6-pin 2.54 mm header: VIN, GND, SCL, SDA, INT, AD0** (from listing photo) → Dupont to Pi: VIN→pin 1 (3V3), GND→9, SCL→29, SDA→7, AD0→3V3 (0x69), INT optional | No | Zero I²C bus 3, 0x69. See [sensors](subsystems/sensors/README.md#amg8833-grid-eye-88-thermal-ir-owned) |
 | AS7341 11-channel spectral breakout (generic, Amazon) | n/a | 1 | ⚠️ record | Pin header VIN/GND/SCL/SDA/GPIO/INT (+ STEMMA QT/JST-SH 4P on Adafruit ref.) → Dupont to Pi header | No | Zero I²C bus 3, 0x39. See [sensors](subsystems/sensors/README.md#as7341-11-channel-spectral-sensor-owned) |
 
 ## 5. Upgrade suggestions

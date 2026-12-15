@@ -9,7 +9,7 @@
 | INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
 | BMP280 barometer | ⚠️ Footprint; fitted status unknown | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | Zero 2 W software I²C bus 3 (GPIO4/5), 0x30 | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
-| **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, generic) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (0x68 alt) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
+| **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
 | 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
@@ -75,8 +75,21 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
-Generic breakout bought on Amazon. ⚠️ The exact listing, brand and pin order aren't recorded yet (Amazon blocks automated
-fetching). The reference below is the **Adafruit AMG8833 breakout** (open design, which most clones copy):
+Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board, **not** the Adafruit layout.
+[Listing photo](../../images/amg8833/owned-board-amazon-listing.webp) (from the user, 2026-12-15).
+
+**Owned board (from the listing photo):**
+
+| Item | Value |
+|---|---|
+| Header | **6 pins, 2.54 mm**, single row (loose header supplied): **VIN, GND, SCL, SDA, INT, AD0** (in that order along the edge) |
+| vs Adafruit | No 3Vo output pin. **AD0 (address select) is broken out** instead of a solder jumper |
+| Silkscreen | "AMG8831 ☐ / AMG8833 ☐" variant tick-boxes (neither visibly ticked). The sensor can marking reads "P 33…", consistent with AMG8833 ⚠️ |
+| Mounting | 2 × plated holes (diagonal corners), ~M3 ⚠️ measure |
+| Regulator / level shifter | Not visible from the front. ⚠️ Check the back. Powering VIN at **3.3 V** is safe either way |
+| AD0 default | ⚠️ Unknown (floating or pulled). **Tie AD0 to 3.3 V → 0x69** (project choice), or to GND → 0x68. Don't leave it floating |
+
+Reference design (for the parts this board likely shares), the **Adafruit AMG8833 breakout**:
 [schematic](../../images/amg8833/adafruit-amg8833-schematic.png) ·
 [dimensions](../../images/amg8833/adafruit-amg8833-dimensions.png) ·
 [STEMMA schematic](../../images/amg8833/adafruit-amg8833-stemma-schematic.png) /
@@ -98,7 +111,7 @@ libraries [Adafruit_CircuitPython_AMG88xx](https://github.com/adafruit/Adafruit_
 | SCL/SDA/AD_SELECT abs max | −0.3 to 6.5 V (sensor pins) | spec |
 | I²C address | **0x69** with AD_SELECT high (Adafruit default), **0x68** with AD_SELECT low | spec / Adafruit |
 | Breakout (Adafruit ref.) | MIC5225-3.3 LDO (VIN 3–5 V → 3.3 V, 3Vo out ≤ 100 mA); BSS138 I²C level shifters; 10 k pull-ups; ADDR solder jumper | schematic |
-| Pins (Adafruit ref.) | VIN, 3Vo, GND, SCL, SDA, INT (3 V logic, open-drain) | Adafruit pinouts |
+| Pins (Adafruit ref.) | VIN, 3Vo, GND, SCL, SDA, INT (3 V logic, open-drain). **Owned board differs: VIN, GND, SCL, SDA, INT, AD0** | Adafruit pinouts / listing photo |
 | Data | 64 × 12-bit pixels (128 bytes/frame) + thermistor | spec |
 
 ## AS7341 11-channel spectral sensor (owned)

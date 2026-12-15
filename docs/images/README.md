@@ -115,6 +115,7 @@ Source: Adafruit AMG8833 breakout reference design (https://learn.adafruit.com/a
 
 | File | Preview |
 |---|---|
+| `owned-board-amazon-listing.webp` (**the owned board**, listing photo) | ![](amg8833/owned-board-amazon-listing.webp) |
 | `adafruit-amg8833-schematic.png` | ![](amg8833/adafruit-amg8833-schematic.png) |
 | `adafruit-amg8833-dimensions.png` | ![](amg8833/adafruit-amg8833-dimensions.png) |
 | `adafruit-amg8833-stemma-schematic.png` | ![](amg8833/adafruit-amg8833-stemma-schematic.png) |

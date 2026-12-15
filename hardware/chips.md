@@ -82,7 +82,9 @@ Key ratings were read from those datasheets.
 | SEN0628 | n/a | **RP2040** | Raspberry Pi | Sensor-module MCU (host I²C 0x30–0x33 / UART 115200) | Dual Cortex-M0+, 3.3 V IO | [RP2040](datasheets/RP2040_RaspberryPi.pdf) |
 | SEN0628 | n/a | **TLV62569** | TI | 3.3 V buck from VCC (3.3–5 V) | n/a | (see [module schematic](datasheets/SEN0628_DFRobot_schematic.pdf)) |
 
-## Owned add-on: AMG8833 thermal IR breakout (generic; Adafruit reference design)
+## Owned add-on: AMG8833 thermal IR breakout (generic GY-AMG8833-style; pins VIN/GND/SCL/SDA/INT/AD0)
+
+Only the Grid-EYE is confirmed from the listing photo. The support parts below are from the Adafruit reference and are ⚠️ unverified on this board (check the back).
 
 | Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
 |---|---|---|---|---|---|---|
