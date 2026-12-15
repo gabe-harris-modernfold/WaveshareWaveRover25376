@@ -17,6 +17,7 @@
 │  • SEN0628 8×8 ToF front safety stop (I²C bus 3)                │
 │  • AMG8833 thermal + AS7341 spectral: read & forward (bus 3)    │
 │  • C4001 radars: SEN0610 (bus 3) / SEN0609 OUT → GPIO17         │  video (H.264)      ──▶ │                                        │
+│  • HUSKYLENS 2: on-device AI results (I²C bus 3, 0x50)          │  detections         ──▶ │                                        │
 │  • link-loss watchdog → stop motors                             │                         │                                        │
 │  • low-battery shutdown                                         │                         │                                        │
 └─────────────────────────────────────────────────────────────────┘                         └────────────────────────────────────────┘

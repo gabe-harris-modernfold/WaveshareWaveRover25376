@@ -13,6 +13,7 @@
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15), not yet mounted** | Same, wider 100° × 80° beam | Zero I²C bus 3, **0x2A** (0x2B alt) | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
+| **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
 | 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
@@ -160,7 +161,7 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 
 | Item | Choice |
 |---|---|
-| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with SEN0628 (0x30) and UPS INA219 (0x41). Addresses 0x30 / 0x39 / 0x41 / 0x69 don't clash. **Never `i2c-1`** |
+| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with SEN0628 (0x30) and UPS INA219 (0x41). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
 | Power | VIN from Pi **3.3 V** (pin 1/17) so the boards' pull-ups and shifters sit at 3.3 V. Total < 100 mA for all add-ons |
 | Bus load | SEN0628 ≈ 2 KB/s + AMG8833 ≈ 1.3 KB/s (10 fps) + AS7341 small: fits a 100 kHz bit-banged bus (~10 KB/s), but run the AMG8833 at ≤ 10 fps and don't raise the ToF to 60 Hz on the same bus. If it gets tight, add a second `i2c-gpio` bus on two other free pins |
 | Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
@@ -203,6 +204,53 @@ Library: [DFRobot_C4001](https://github.com/dfrobot/DFRobot_C4001).
 | **SEN0609 wiring** | No free UART on the Zero (header UART = ESP32, USB = LiDAR). Configure it once from a PC (USB-UART, settings saved in flash), then use only **OUT → Zero GPIO17 (pin 11)** as a presence bit. VIN 3.3 V so OUT stays at 3.3 V logic ⚠️ verify level. Full UART data would need a USB hub + USB-UART adapter |
 | Two radars together | Both are 24 GHz FMCW. Mounting them side by side facing the same way may cause mutual interference ⚠️. Point them in different directions (e.g. SEN0610 forward, SEN0609 rear) or run one |
 | Processing | Zero forwards presence, distance and speed. Logic (alerts, fusion with thermal) on the server |
+
+## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
+
+![HUSKYLENS 2](../../images/huskylens2/front-render.jpg)
+
+A self-contained AI camera. All inference runs on its own 6 TOPS NPU, so it fits the thin-robot rule: the Zero only reads
+small result packets (boxes, IDs, keypoints) and forwards them. Nothing heavy runs on the Zero.
+
+Sources: [DFRobot product-2995](https://www.dfrobot.com/product-2995.html), [wiki SEN0638](https://wiki.dfrobot.com/sen0638/),
+[DFRobot_HuskylensV2](https://github.com/DFRobot/DFRobot_HuskylensV2) (MIT; Arduino, PinPong and Raspberry Pi `smbus2`/pyserial libraries).
+Protocol: [HUSKYLENS2_Protocol_V0.4.md](../../../hardware/datasheets/HUSKYLENS2_Protocol_V0.4.md).
+CAD: `geometry/huskylens2/` (STEP and the bracket guide). Renders: `docs/images/huskylens2/`.
+
+| Item | Value | Source |
+|---|---|---|
+| SKU / price | **SEN0638** (eMMC version), $89.90. SEN0638-TF is the TF-card version; KIT0222 is the Plus kit with a Wi-Fi 6 module and wide-angle camera | DFRobot |
+| SoC | **Kendryte K230**, dual-core 1.6 GHz RISC-V, **6 TOPS** NPU | Product page |
+| Memory | 1 GB LPDDR4, 8 GB eMMC, plus a microSD slot | Product page |
+| Camera | **GalaxyCore GC2093**, 2 MP, 1/2.9", 60 fps. Swappable modules: microscope (SEN0683), manual focus 1–150 cm (SEN0728), 850 nm IR night vision (SEN0729). FOV is not published ⚠️ | Product page |
+| Screen | 2.4" IPS capacitive touch, 640 × 480, fully laminated | Product page |
+| Other I/O | Function button "A", RGB LED, 2 × fill LEDs, MEMS microphone, 1 W speaker | Product page, renders |
+| Wireless | None built in. Optional slot-in 2.4 GHz Wi-Fi 6 module **TEL0191** ($7.90) | Product page |
+| Algorithms | 20+ built in: face recognition, object recognition (80 classes), object tracking, colour, classification (1000 classes), self-learning classifier, instance segmentation, hand (21 keypoints), pose (17 keypoints), licence plate, OCR, **line tracking**, emotion, eye gaze, orientation, **AprilTag**, QR, barcode, fall detection. The protocol also lists depth detection (ID 20) and auto-drive (21, 22). Up to 3 algorithms combined | Wiki, protocol |
+| Custom models | YOLO (detection, classification, segmentation) → ONNX → DFRobot package generator (Windows) → install on the device | Wiki |
+| LLM / MCP | MCP server for LLM clients; "Xiaozhi" voice agent with wake phrase "Hi Husky" (**needs online binding, so a cloud dependency**) | Product page, wiki, protocol 0x33–0x36 |
+| Video out | USB-C (RNDIS network) or Wi-Fi module: **RTSP / WebRTC stream** | Wiki |
+| Data interface | **Gravity PH2.0-4P, I²C or UART** (selected in the device menu ⚠️). Pinout from the silkscreen: **+, −, SCL/RX, SDA/TX** | Renders (`bottom-ports-render.jpg`) |
+| I²C address | **0x50** (fixed). The host writes and reads 32-byte blocks at register 0 | Library `ProtocolV2.h`, `smbus2/dfrobot_huskylensv2.py` |
+| UART | **115200** baud (library default) | Library |
+| Protocol | Frame `0x55 0xAA CMD LEN DATA CHK`. KNOCK 0x00, GET_RESULT 0x01, SET_ALGORITHM 0x0A, LEARN 0x22, PHOTO 0x20, RECORD 0x2E. Firmware **≥ 1.4.2** needed by the library | Protocol V0.4 |
+| Supply | 3.3–5 V, **1.5–3 W** (0.3–0.6 A at 5 V; about 0.9 A at 3.3 V) | Product page |
+| Size / weight | **70 × 58 × 19 mm**, 90 g. Bottom tab with 2 holes; mounting bracket, raising bracket and M3 × 6 screws and nuts in the box | Product page, bracket guide |
+| In the box | Power adapter board (PWR IN USB-C + Gravity), Gravity-4P 30 cm cable, dual PH2.0-4P 20 cm cable, brackets, screws | Bracket guide |
+| Not published | Schematic, current profile, FOV, hole spacing, I²C logic level when powered at 5 V | ⚠️ measure |
+
+### Integration on this robot (Zero 2 W thin node)
+
+| Decision | Choice | Why |
+|---|---|---|
+| Bus | **Zero software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) at **0x50** | No clash with 0x2A, 0x30, 0x39, 0x41 or 0x69. The Zero's UART is taken by the ESP32 and its USB OTG by the LiDAR, so I²C is the only interface left. **Never `i2c-1`** |
+| Power | **5 V, not the Pi's 3.3 V rail** (up to 3 W). Feed the adapter board's USB-C PWR IN, or Gravity +, from the 5 V rail (Pi pin 2/4, General Driver MP8759, 5 A) | The 3.3 V rail can't supply about 0.9 A |
+| Logic level ⚠️ | Before connecting SDA/SCL to the Pi, power the HUSKYLENS 2 at 5 V and **measure the idle SDA/SCL voltage**. 3.3 V: connect directly (GND, SCL, SDA only). Close to 5 V: fit a BSS138 level shifter | The K230 is a 3.3 V part, but the pull-up rail on the Gravity side isn't published |
+| Mount | Front of the expansion plate on the included bracket, facing forward. Height and tilt TBD ⚠️. Alternative: on the pan-tilt for look-around | Line tracking and AprilTag want a downward tilt; people/object tracking wants level |
+| Bus load | Poll results at 5–10 Hz. Software I²C is slow and bus 3 also carries the SEN0628 64-zone frames, so give the safety ToF priority | i2c-gpio is bit-banged (about 100 kHz or less) |
+| Role on the Zero | Read results, timestamp them, forward to the server. **No safety decisions** (the ToF does that) | Vision is not a safety sensor |
+| Role on the server | Detections → ROS topics (e.g. `vision_msgs/Detection2DArray`). AprilTags for docking and relocalisation; person following; line following | Planning stays on the server |
+| Video | Optional: the TEL0191 Wi-Fi module streams RTSP **straight to the server**, bypassing the Zero. This could replace the Pi CSI camera. Budget about 2–4 Mbit/s of 2.4 GHz airtime | Keeps the Zero's CPU free |
 
 ## Optional (mount on the expansion plate)
 

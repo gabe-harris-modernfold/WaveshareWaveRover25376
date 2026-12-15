@@ -114,6 +114,16 @@ Only the AS7341 and the 2 white LEDs are confirmed from the listing images. The 
 |---|---|---|---|---|---|---|
 | SEN0609 / SEN0610 | n/a | 24 GHz FMCW radar SoC (QFN, **not named** by DFRobot) ⚠️ | ? | Presence, distance and speed radar with integrated patch antennas | 3.3/5 V module supply | [SEN0609 module datasheet + protocol](datasheets/SEN0609_C4001_25m_DFRobot_datasheet.pdf), [dimensions](datasheets/SEN0609_C4001_25m_DFRobot_dimension.pdf). SEN0610: none published |
 
+## Owned add-on (part of the robot): DFRobot HUSKYLENS 2 (SEN0638)
+
+No schematic is published. Parts are from the product page. See [sensors](../docs/subsystems/sensors/README.md#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot).
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| HUSKYLENS 2 | n/a | **K230** | Canaan Kendryte | Dual-core RISC-V SoC, 1.6 GHz, 6 TOPS KPU | 1 GB LPDDR4, 8 GB eMMC | n/a (no public PDF found) |
+| HUSKYLENS 2 | n/a | GC2093 | GalaxyCore | 2 MP 1/2.9" image sensor, 60 fps | n/a | n/a |
+| HUSKYLENS 2 | n/a | Protocol | DFRobot | I²C 0x50 / UART 115200, `0x55 0xAA` frames | n/a | [HUSKYLENS2_Protocol_V0.4.md](datasheets/HUSKYLENS2_Protocol_V0.4.md) |
+
 ## Owned add-on: UNIHIKER K10 (DFR0992) + DFR1216 expansion board
 
 See [unihiker-k10.md](../docs/subsystems/payloads/unihiker-k10.md). Sources: [K10 schematic](datasheets/UNIHIKER_K10_DFR0992_schematic.pdf), [DFR1216 schematic](datasheets/DFR1216_UNIHIKER_expansion_schematic.pdf).

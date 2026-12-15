@@ -131,3 +131,14 @@ Source: Adafruit AS7341 breakout reference design (https://learn.adafruit.com/ad
 | `owned-board-amazon-specs-dimensions.webp` (owned board: bands, 3.3–5 V, 15 × 19.7 mm drawing) | ![](as7341/owned-board-amazon-specs-dimensions.webp) |
 | `adafruit-as7341-schematic.png` | ![](as7341/adafruit-as7341-schematic.png) |
 | `adafruit-as7341-fab-print.png` | ![](as7341/adafruit-as7341-fab-print.png) |
+
+## `huskylens2/` (DFRobot HUSKYLENS 2, SEN0638, owned, part of the robot)
+
+Vendor renders from the DFRobot wiki SVG/render pack, resized.
+
+| File | Preview |
+|---|---|
+| `front-render.jpg` (camera side: button A, mic/RGB, LEDs, bottom mounting tab) | ![](huskylens2/front-render.jpg) |
+| `bottom-ports-render.jpg` (**Gravity pinout silkscreen: I²C + − SCL SDA / UART + − Rx Tx**, USB-C POWER) | ![](huskylens2/bottom-ports-render.jpg) |
+| `screen-render.jpg` (2.4" touch screen side) | ![](huskylens2/screen-render.jpg) |
+| `iso-render.jpg` (isometric: TF card slot on the side) | ![](huskylens2/iso-render.jpg) |

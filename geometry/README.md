@@ -13,6 +13,7 @@ Run `git lfs install` before cloning.
 | `rasprover-reference/` | `RaspRover_PI4B_AI_Kit.*`, `RaspRover_PT_PI4B_AI_Kit.*` (`.step`, `.f3z` Fusion 360, `.dxf`, `.pdf`) | Same chassis with Pi kit and optional pan-tilt. Best full-assembly reference |
 | `unihiker-k10/` | `UNIHIKER_K10_DFR0992.step`, `.stl` | UNIHIKER K10, 51.6 × 83 × 11 mm (owned add-on) |
 | `dfr1216-expansion/` | `DFR1216_dimension.pdf`, `DFR1216_layout.pdf` | K10 expansion board, 88 × 65 mm, 4 × M3 on 80 × 48 mm (owned add-on) |
+| `huskylens2/` | `HUSKYLENS2_SEN0638_V1.0.step`, `HUSKYLENS2_bracket_installation_guide.pdf` | HUSKYLENS 2, 70 × 58 × 19 mm (part of the robot) |
 
 Measured values extracted from these files: [dimensions.md](dimensions.md).
 
