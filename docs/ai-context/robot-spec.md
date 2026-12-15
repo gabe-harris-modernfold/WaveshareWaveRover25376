@@ -59,6 +59,8 @@ Single source of truth for numbers. Every row cites its source:
 | Add-on sensor (owned) | AS7341 11-ch spectral breakout (generic), 1.8 V sensor, I²C 0x39 | ams-OSRAM DS, Adafruit ref. | ✅ part / ⚠️ board (not yet mounted) |
 | Add-on sensor (available) | DFRobot SEN0609 C4001 24 GHz radar, 25 m, 100° × 40°, UART + OUT | DFRobot product/datasheet | ✅ (not yet mounted) |
 | Add-on sensor (available) | DFRobot SEN0610 C4001 24 GHz radar, 12 m, 100° × 80°, I²C 0x2A/0x2B + UART | DFRobot product/wiki | ✅ (not yet mounted) |
+| Add-on computer (owned) | DFRobot UNIHIKER K10 (ESP32-S3 N16R8, 2.8" ILI9341 LCD, GC2145 2 MP camera, mics, speaker), 51.6 × 83 × 11 mm | DFRobot / UNIHIKER wiki, schematic V1.0 | ✅ (role undecided, not mounted) |
+| Add-on expansion (owned) | DFRobot DFR1216 for K10: APM32F103 at I²C 0x33, 4 × DC motor (YX-75V18, about 5 V rail ⚠️), 6 × servo, 1 × 18650, TP4056 charger, TPS61023 5 V/1.5 A boost; 88 × 65 mm | DFR1216 schematic V1.0 | ✅ (role undecided) |
 | Add-on sensor (owned) | DFRobot SEN0628 8×8 ToF (VL53L7CX), 60° FoV, 20–3500 mm, 15–60 Hz, I²C 0x30; front safety role | DFRobot product page | ✅ (not yet mounted) |
 | Shaft | N20 Ø3 mm D-cut (2.5 flat) × 10 mm; Ø4 boss (the wiki's "4×10") | N20 DXF | ✅ |
 | Encoder upgrade | DCGM-N20-12V-EN-200RPM: 1:150, ≥1.2 kg·cm, 1050 PPR, ZH1.5-6P, $6.99 | N20 wiki | ✅ |

@@ -66,3 +66,4 @@
 | Link option A vs B | Default A. Confirm when implementing |
 | Wi-Fi infrastructure (AP vs ESP32's own AP) | TBD. Zero and server on the same LAN. The ESP32 AP is not suitable for the server |
 | Measured link latency / dropout behaviour | ⚠️ unmeasured |
+| Role of the owned UNIHIKER K10 + DFR1216 | TBD. Recommended: handheld ESP-NOW remote and e-stop (link-independent). Alternative: robot HMI/face. See [K10](../subsystems/payloads/unihiker-k10.md) |

@@ -10,5 +10,6 @@
 | LD19 / STL-27L LiDAR | LiDAR port → LiDAR USB-C → host | See [sensors](../sensors/README.md) |
 | Camera | Host USB / CSI | n/a |
 | 4G/5G module | Host | Mentioned for RaspRover |
+| UNIHIKER K10 + DFR1216 (owned) | Wi-Fi / ESP-NOW, or UART on K10 P0/P1 (never the rover's I²C) | Role undecided. See [unihiker-k10.md](unihiker-k10.md) |
 
 The WAVE ROVER wiki gives `T:4` gimbal as `cmd:3`. Firmware source and the RaspRover docs use **2**. Trust the source.

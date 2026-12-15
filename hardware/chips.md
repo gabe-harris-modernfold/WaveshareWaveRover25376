@@ -114,6 +114,35 @@ Only the AS7341 and the 2 white LEDs are confirmed from the listing images. The 
 |---|---|---|---|---|---|---|
 | SEN0609 / SEN0610 | n/a | 24 GHz FMCW radar SoC (QFN, **not named** by DFRobot) ⚠️ | ? | Presence, distance and speed radar with integrated patch antennas | 3.3/5 V module supply | [SEN0609 module datasheet + protocol](datasheets/SEN0609_C4001_25m_DFRobot_datasheet.pdf), [dimensions](datasheets/SEN0609_C4001_25m_DFRobot_dimension.pdf). SEN0610: none published |
 
+## Owned add-on: UNIHIKER K10 (DFR0992) + DFR1216 expansion board
+
+See [unihiker-k10.md](../docs/subsystems/payloads/unihiker-k10.md). Sources: [K10 schematic](datasheets/UNIHIKER_K10_DFR0992_schematic.pdf), [DFR1216 schematic](datasheets/DFR1216_UNIHIKER_expansion_schematic.pdf).
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| K10 | U4 | **ESP32-S3-WROOM-1 N16R8** | Espressif | MCU, Wi-Fi, BLE | 16 MB flash, 8 MB PSRAM, 240 MHz | [ESP32-S3-WROOM-1](datasheets/ESP32-S3-WROOM-1_Espressif.pdf) |
+| K10 | U5 | XL9535QF24 | Xinlong | 16-bit I²C I/O expander | 0x20; edge P2–P6, P8–P15, keys, LCD backlight, camera reset | n/a |
+| K10 | Z2 | ILI9341 | Ilitek | 240 × 320 TFT controller (SPI) | n/a | [ILI9341](datasheets/ILI9341_Ilitek.pdf) |
+| K10 | M1 | GC2145 | GalaxyCore | 2 MP camera sensor, DVP | SCCB on the shared I²C | n/a |
+| K10 | U6 / U7 | BL8555-28PRA / AP7343Q-18W5 | Belling / Diodes | Camera LDOs 2.8 V / 1.8 V | n/a | n/a |
+| K10 | U8 | ES7243E | Everest | Stereo audio ADC (I²S) | I²C 0x15 ⚠️ | n/a |
+| K10 | U9, U10 | MSM381ACT001 | Memsensing | Analog MEMS microphones | n/a | n/a |
+| K10 | U11 | NS4168 | Nsiway | I²S class-D amplifier | 2 W speaker | n/a |
+| K10 | U1 | AHT20 | Aosong | Temperature/humidity | 0x38 | [AHT20](datasheets/AHT20_Aosong.pdf) |
+| K10 | U2 | LTR-303ALS-01 | Lite-On | Ambient light | 0x29 | n/a |
+| K10 | U3 | SC7A20H | Silan | 3-axis accelerometer | 0x19 | n/a |
+| K10 | U15 | GT30L24A3W | Genitop | Font ROM (SPI) | n/a | n/a |
+| K10 | RGB1–3 | WS2812 | Worldsemi | RGB LEDs | n/a | n/a |
+| DFR1216 | U6 | **APM32F103RBT6** | Geehy | Coprocessor (STM32F103 equivalent): motors, servos, IR, SR04, GPIO | I²C 0x33, 8 MHz crystal, SWD | n/a |
+| DFR1216 | U1–U4 | YX-75V18 | Youxin | Single H-bridge per motor | Rating unknown ⚠️; +VM about 5 V | n/a |
+| DFR1216 | U7 | TP4056 | NanJing Top Power | 1S Li-ion charger | about 550 mA | [TP4056](datasheets/TP4056_NanJing_Top_Power.pdf) |
+| DFR1216 | U8 | TPS61023DRLR | TI | Boost to 5.00 V | 1.5 A rated output | [TPS61023](datasheets/TPS61023_TI.pdf) |
+| DFR1216 | U10 | TLV62569DBV | TI | Buck to 3.25 V | 1.5 A rated | (same family as SEN0628) |
+| DFR1216 | Q2–Q7 | BCM857BS, AO3401 | Nexperia, AOS | Power path / 5 V I²C switching | n/a | n/a |
+| DFR1216 | D1, D3–D6 | SS34, SBR3A40SA, 1N5819W | various | Schottky power-path diodes | n/a | n/a |
+| DFR1216 | IR1 | H638T-TR2 | n/a | IR receiver | n/a | n/a |
+| DFR1216 | RGB0/1 | WS2812 | Worldsemi | RGB LEDs | n/a | n/a |
+
 ## Not semiconductors / no datasheet
 
 | Item | Note |
