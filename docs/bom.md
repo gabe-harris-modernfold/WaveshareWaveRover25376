@@ -157,3 +157,4 @@ Ranked by impact for ROS / autonomy use.
 | 12 | **Wheel retention** | Wheels loosen on the D-shaft | Thread-locker or set-screw hubs |
 | 13 | **Low CG mounting** | RoArm-M2 / tall masts tip the rover | Mount heavy items low and central; limit acceleration |
 | 14 | **Move up a platform** | For Jetson + depth camera + Nav2 | UGV02 / UGV Rover (DCGM-370 encoder motors, ROS Driver board) |
+| 15 | **Per-motor current sensing** | No encoders, so motor current is the only wheel-load signal (stall, jam, slip) | 4 × INA219 breakout (0.1 Ω shunt, ~$3–5 each) in each motor's M+ lead via PH2.0 2P pass-through pigtails; Pi I²C bus 3 or ESP32 bus at 0x40/0x44/0x45/0x48. See [current-sensing.md](subsystems/drivetrain/current-sensing.md) |

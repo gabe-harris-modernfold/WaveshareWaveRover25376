@@ -7,6 +7,7 @@
 | QMI8658C + AK09918C 9-axis IMU | ✅ Stock, fitted | Attitude, gyro for heading fusion (server) | ESP32 I²C → `T:1002` | [below](#9-axis-imu-qmi8658c--ak09918c) |
 | INA219 (driver board, 0x42) | ✅ Stock, fitted | Pack voltage | ESP32 I²C → `T:1001.v` | [power](../power/README.md#ina219-driver-board) |
 | INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
+| INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | Zero I²C bus 3 (or ESP32 bus), 0x40/0x44/0x45/0x48 | [current-sensing](../drivetrain/current-sensing.md) |
 | BMP280 barometer | ⚠️ Footprint; fitted status unknown | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | Zero 2 W software I²C bus 3 (GPIO4/5), 0x30 | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |

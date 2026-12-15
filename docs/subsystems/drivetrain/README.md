@@ -1,6 +1,7 @@
 # Drivetrain
 
-Motor details, the encoder upgrade and dimensions: [motors.md](motors.md).
+Motor details, the encoder upgrade and dimensions: [motors.md](motors.md). Per-motor current sensing (planned):
+[current-sensing.md](current-sensing.md).
 
 **Layout:** 4WD skid steer. TB6612FNG channel A drives the left motors, channel B the right (two motors
 per channel). No encoders. Speed control is open-loop PWM.

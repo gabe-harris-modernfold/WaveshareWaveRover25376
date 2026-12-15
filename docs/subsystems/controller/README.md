@@ -180,6 +180,7 @@ but unused. Ranked by value for the [thin-robot / server architecture](../../pro
 | 7 | **ESP-NOW** (`T:300`–`T:305`) | Available | Independent handheld e-stop / remote that works with Wi-Fi or server down | Spare ESP32 board (~$5) |
 | 8 | **Second CP2102N (LiDAR port)** | Receive-only LiDAR → USB-C #2; LiDAR TX also on P3 pin 6 | LiDAR into the Zero 2 W's single OTG port; optional jumper to an ESP32 input for close-range stops (vendor warns of CPU load) | Cable / jumper |
 | 9 | **Power headroom** | MP8759 5 V / 5 A buck | Zero 2 W (~0.5–1.5 A) + LiDAR + camera + sensors fit with margin | n/a |
+| 10 | **Per-motor current** (added hardware) | TB6612 has no current sense; driver INA219 (0x42) excludes the motors | Stall/jam and slip detection, a load signal for the reflex layer | 4 × INA219 in the motor leads, see [current-sensing.md](../drivetrain/current-sensing.md) |
 
 ### Limits
 

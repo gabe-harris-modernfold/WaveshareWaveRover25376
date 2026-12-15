@@ -1,0 +1,127 @@
+# Per-motor current sensing (upgrade plan)
+
+Status: **planned, not built or tested.** Nothing here has been measured on hardware yet (⚠️).
+
+## Why
+
+There are no wheel encoders, so motor current is the only signal the robot has for wheel load. Per-motor current gives:
+
+- **Stall / jam detection.** A motor pinned at stall (≈ 0.45 A) is pushing an obstacle the sensors missed, or a wheel is jammed.
+- **Slip detection.** Both motors on one side get the same PWM. If one draws much less current, that wheel is unloaded or slipping.
+- **Terrain hints.** Carpet and ramps raise the current; hard floor lowers it.
+- **Energy budget.** Measured motor power, for better battery-life estimates.
+- **A load signal for the reflex layer** in custom firmware (controller [section 11](../controller/README.md#11-spare-capacity-and-upgrade-paths)).
+
+## Why the stock board can't do it
+
+| Fact | Source |
+|---|---|
+| The TB6612FNG has no current-sense output | [chips.md](../../../hardware/chips.md), TB6612FNG datasheet |
+| Each TB6612 channel drives **two motors in parallel** (A = left pair, B = right pair), on one PH2.0 2P port and one PH2.0 6P port per channel | [drivetrain](README.md), [BOM](../../bom.md) connectors; which motor sits on which port is open question 9 |
+| The driver INA219 (0x42, 0.01 Ω) sits only in the 5 V-buck branch: **its current excludes the motors** | [robot-spec](../../ai-context/robot-spec.md) |
+| The UPS INA219 (0x41, 0.1 Ω) measures the **total** battery current, motors included | [robot-spec](../../ai-context/robot-spec.md) |
+
+So a per-motor reading needs a sensor **in each motor's own lead**, after the point where the channel splits to its two motors.
+
+## Recommended design: 4 × INA219, one in each motor's M+ lead
+
+```
+TB6612 AO1 ──┬── [shunt INA219 #1] ── M+ motor FL ── M− ──┐
+             └── [shunt INA219 #2] ── M+ motor RL ── M− ──┴── TB6612 AO2
+TB6612 BO1 ──┬── [shunt INA219 #3] ── M+ motor FR ── M− ──┐
+             └── [shunt INA219 #4] ── M+ motor RR ── M− ──┴── TB6612 BO2
+```
+
+### Part
+
+Generic INA219 breakout (CJMCU-219 / Adafruit 904 style, usually a **0.1 Ω R100 shunt**, A0/A1 address jumpers), about $3–5 each.
+INA219 datasheet: [`hardware/datasheets/`](../../../hardware/datasheets/) (same chip as the stock monitors).
+
+### Why it works on an H-bridge lead
+
+| Concern | Answer |
+|---|---|
+| Lead voltage swings between 0 V and the pack (9–12.6 V) | INA219 common-mode range is 0–26 V |
+| Current reverses when the motor reverses | INA219 shunt measurement is bidirectional (signed); the sign gives direction |
+| PWM chopping | Stock firmware drives PWMA/PWMB at **100 kHz, 8-bit** (`ugv_config.h:264` `freq = 100000`, `ANALOG_WRITE_BITS = 8`), with IN1/IN2 held static (`movtion_module.h`). In the PWM-low phase the TB6612 is in **short brake**, so the motor current keeps flowing through the motor lead and the shunt. The inline shunt sees the true motor current (smoothed by the motor inductance), not the pulsed supply current. Use INA219 averaging (≥ 8 samples, e.g. 12-bit × 32 = 17 ms) to remove residual ripple ⚠️ |
+| Bus-voltage reading | Meaningless here (it reads the switching lead voltage). Read only the shunt/current register |
+| Loss | 0.1 Ω × 0.45 A stall = 45 mV, 20 mW. Negligible against 9–12.6 V |
+
+### Configuration
+
+| Setting | Value | Gives |
+|---|---|---|
+| Shunt | 0.1 Ω (as fitted) | |
+| PGA | ÷2, ±80 mV | ±0.8 A full scale. ±40 mV (±0.4 A) would clip at stall (0.45 A) |
+| ADC | 12-bit, 32-sample average | ~17 ms per reading, 10 µV LSB → **0.1 mA** resolution |
+| Calibration | `Cal = 0.04096 / (Current_LSB × R_shunt)` (datasheet) | e.g. Current_LSB 25 µA → Cal 16384 |
+
+Expected readings: ≈ 55 mA rated per motor, 0.45 A stall ([robot-spec](../../ai-context/robot-spec.md)).
+
+### Addresses
+
+Choose four free INA219 addresses with the A0/A1 jumpers, e.g. **0x40, 0x44, 0x45, 0x48** (0x40–0x4F available).
+Never 0x41 (UPS INA219 on Pi bus 3) or 0x42 (driver INA219 on the ESP32 bus).
+
+### Which bus
+
+| Option | Use when | Notes |
+|---|---|---|
+| **Pi Zero 2 W software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) | Monitoring and logging on the server; no firmware change | Power the modules from **3.3 V**. Bus 3 is already busy (0x2A/0x30/0x39/0x41/0x50/0x69, open question 17); poll the four INA219s at **10–20 Hz** and keep the SEN0628 ToF first in priority. **Never `i2c-1`** |
+| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x3C, 0x42, 0x6B, 0x77: the 0x40/0x44/0x45/0x48 set does not clash. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
+
+Recommended: start on **Pi bus 3** (zero firmware work). Move to the ESP32 bus when the reflex layer is written.
+
+### Wiring and cables
+
+- Make four short **PH2.0 2P pass-through pigtails** (plug ↔ socket) with the shunt (VIN+ → VIN−) in the M+ wire.
+  On the motor that uses the **6P** port, cut only the M+ wire of the 6P cable.
+- Common ground: the INA219 GND goes to the robot ground (same as the I²C host). The motor wires never connect to it directly.
+- Keep the shunt wiring short and twisted with M−; route the I²C away from the motor leads.
+
+## Alternatives
+
+| Option | Verdict |
+|---|---|
+| **INA3221** 3-channel module (±163.8 mV, signed, 0x40–0x43) | Two boards cover four motors. Fewer modules; breakouts less common. Same reasoning as above |
+| **Per side only** (2 × INA219, one per channel before the split) | Half the hardware, but cannot say which wheel of a pair is stuck |
+| **ACS712 / ACS723 Hall sensors** | Not recommended: 0.1–0.4 V/A with tens of mA noise is too coarse for 55–450 mA, and they need analog inputs the ESP32 no longer has free |
+| **Shunt + ADS1115** | No common low side per motor on an H-bridge, so it needs differential channels and level care. INA219 is simpler |
+| **No hardware: UPS INA219 (0x41) − driver INA219 (0x42)** | Available today from the Pi. Gives a **rough total for all four motors**, not per motor; the 0x42 branch excludes servo/IO loads only approximately ⚠️ |
+
+## Software sketch (Pi bus 3)
+
+```python
+from smbus2 import SMBus
+
+MOTORS = {"FL": 0x40, "RL": 0x44, "FR": 0x45, "RR": 0x48}   # assign after wiring
+CAL, CURRENT_LSB = 16384, 25e-6                            # 0.1 ohm, 25 uA LSB
+# BRNG 32 V | PG /2 (±80 mV) | BADC 12-bit | SADC 12-bit x32 avg (17 ms) | MODE shunt continuous
+CONFIG = (1 << 13) | (0b01 << 11) | (0b0011 << 7) | (0b1101 << 3) | 0b101   # = 0x29ED
+
+def wr(bus, a, reg, v):
+    bus.write_i2c_block_data(a, reg, [(v >> 8) & 0xFF, v & 0xFF])
+
+def rd(bus, a, reg):
+    hi, lo = bus.read_i2c_block_data(a, reg, 2)
+    v = (hi << 8) | lo
+    return v - 0x10000 if v & 0x8000 else v
+
+with SMBus(3) as bus:
+    for a in MOTORS.values():
+        wr(bus, a, 0x00, CONFIG)
+        wr(bus, a, 0x05, CAL)
+    amps = {m: rd(bus, a, 0x04) * CURRENT_LSB for m, a in MOTORS.items()}
+```
+
+Derived signals to publish (local mode / ROS `diagnostic_msgs` or a `Float32MultiArray`):
+
+- `stall[m]`: |I| > 0.35 A for > 300 ms while the commanded PWM is non-zero ⚠️ thresholds to tune.
+- `imbalance_left / imbalance_right`: (I_front − I_rear) / mean, same side, same PWM.
+- `motor_power_W`: I × pack voltage × |duty| (pack voltage from `T:1001.v`) ⚠️ approximate.
+
+## Open items
+
+- Which port carries the second motor of each pair (open question 9) decides where the pigtails go.
+- Verify that readings are clean at 100 kHz PWM and in short brake (open question 18).
+- Choose thresholds from logged data on the target floors.
