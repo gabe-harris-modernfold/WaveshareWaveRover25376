@@ -1,5 +1,7 @@
 # Drivetrain
 
+Motor details, the encoder upgrade and dimensions: [motors.md](motors.md).
+
 **Layout:** 4WD skid steer. TB6612FNG channel A drives the left motors, channel B the right (two motors
 per channel). No encoders. Speed control is open-loop PWM.
 
@@ -15,8 +17,8 @@ per channel). No encoders. Speed control is open-loop PWM.
 | Rated output power | 1.5 W | Implausible; max mechanical ≈ 0.36 W at 200 rpm |
 | No-load speed | 66 ±10 % rpm (table) vs 200 rpm (model name) | 200 rpm → 0.84 m/s, 66 rpm → 0.28 m/s. Community measures ~0.85 m/s, so **200 rpm** is consistent |
 | Gear ratio | not published | ~1:150–1:200 |
-| Size / shaft | 34 × 12 mm / 4 × 10 mm D-shaft | Wheels press directly onto the shaft |
-| Encoder | none | Upgrade: DCGM-N20-12V-EN-200RPM |
+| Size / shaft | 34 × 12 mm / wiki "4 × 10 mm" | N20 frame: gearbox 12 × 10, shaft **Ø3 D-cut** (2.5 flat) × 10, Ø4 boss ([motors.md](motors.md)) |
+| Encoder | none | Upgrade: DCGM-N20-12V-EN-200RPM ([motors.md](motors.md)) |
 
 **Claimed 1.25 m/s needs ~298 rpm at the wheel.** It is not supported by either motor figure. Use 0.8–0.85 m/s.
 

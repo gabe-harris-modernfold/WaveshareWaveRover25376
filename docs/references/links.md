@@ -15,7 +15,8 @@ Every vendor file listed here is also stored in the repo (column **In repo**), e
 | RaspRover wiki | https://www.waveshare.com/wiki/RaspRover |
 | RaspRover JSON command set | https://www.waveshare.com/wiki/08_Sub-controller_JSON_Command_Set |
 | Arduino IDE setup | https://www.waveshare.com/wiki/How_To_Install_Arduino_IDE |
-| Encoder N20 motor (upgrade) | https://www.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM |
+| Encoder N20 motor (upgrade) wiki / product | https://www.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM · https://www.waveshare.com/dcgm-n20-12v-en-200rpm.htm |
+| Stock N20 (no encoder) | no Waveshare page (404) |
 | LD19 LiDAR | https://www.waveshare.com/dtof-lidar-ld19.htm |
 | ST3215 servo | https://www.waveshare.com/st3215-servo.htm |
 | Support | https://service.waveshare.com (9:00–18:00 GMT+8, Mon–Fri) |
@@ -42,6 +43,7 @@ Every vendor file listed here is also stored in the repo (column **In repo**), e
 | General Arduino libraries | https://files.waveshare.com/wiki/common/General-Libraries.zip | no |
 | CP210x driver | https://files.waveshare.com/wiki/common/CP210x_USB_TO_UART.zip | no |
 | LD desktop (LiDAR test) | https://files.waveshare.com/upload/a/a5/Ld_desktop_V2.3.12.zip | no |
+| N20 encoder motor 3D / DXF / PDF / demo | https://files.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM/DCGM-N20-12V-EN-200RPM-3D.zip · https://files.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM/DCGM-N20-DXF-2D.zip · https://files.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM/DCGM-N20-PDF-2D.zip · https://files.waveshare.com/wiki/DCGM-N20-12V-EN-200RPM/SpeedLoopCtrl.rar | `geometry/motor-n20/`, `reference/vendor-code/DCGM-N20_SpeedLoopCtrl/` |
 | TB6612FNG datasheet | https://cdn.sparkfun.com/datasheets/Robotics/TB6612FNG.pdf | no |
 
 ## Source code repositories

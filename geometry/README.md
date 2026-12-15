@@ -9,6 +9,7 @@ Run `git lfs install` before cloning.
 | `mounting-plate/` | `WAVE_ROVER-EP_mounting_plate.dxf` / `.pdf` | Expansion plate (A4 sheet, mm) |
 | `driver-board/` | `General_Driver_for_Robots.dxf`, `_dimensions.pdf`, `.step` | 65 × 65 mm board |
 | `ups-module/` | `UPS_Module_3S.dxf`, `.step` | 60 × 93 mm board |
+| `motor-n20/` | `DCGM-N20-12V-EN-200RPM.dxf` / `.pdf`, `_GM12-N20-BBR-298-10D.step` | N20 encoder motor (same frame as stock) |
 | `rasprover-reference/` | `RaspRover_PI4B_AI_Kit.*`, `RaspRover_PT_PI4B_AI_Kit.*` (`.step`, `.f3z` Fusion 360, `.dxf`, `.pdf`) | Same chassis with Pi kit and optional pan-tilt. Best full-assembly reference |
 
 Measured values extracted from these files: [dimensions.md](dimensions.md).

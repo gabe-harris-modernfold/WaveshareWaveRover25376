@@ -94,3 +94,17 @@ Source: https://www.waveshare.com/ups-module-3s.htm
 | `ups-module-3s-5.jpg` | ![](ups-module-3s/ups-module-3s-5.jpg) |
 | `ups-module-3s-6.jpg` | ![](ups-module-3s/ups-module-3s-6.jpg) |
 | `ups-module-3s-7.jpg` | ![](ups-module-3s/ups-module-3s-7.jpg) |
+
+## dcgm-n20-12v-en-200rpm
+
+Source: https://www.waveshare.com/dcgm-n20-12v-en-200rpm.htm and the wiki
+
+| File | Preview |
+|---|---|
+| `DCGM-N20-12V-EN-200RPM.jpg` | ![](dcgm-n20-12v-en-200rpm/DCGM-N20-12V-EN-200RPM.jpg) |
+| `DCGM-N20-12V-EN-200RPM-details-size.jpg` | ![](dcgm-n20-12v-en-200rpm/DCGM-N20-12V-EN-200RPM-details-size.jpg) |
+| `DCGM-N20-Work.jpg` | ![](dcgm-n20-12v-en-200rpm/DCGM-N20-Work.jpg) |
+| `dcgm-n20-12v-en-200rpm-1.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-1.jpg) |
+| `dcgm-n20-12v-en-200rpm-2.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-2.jpg) |
+| `dcgm-n20-12v-en-200rpm-3.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-3.jpg) |
+| `dcgm-n20-12v-en-200rpm-4.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-4.jpg) |

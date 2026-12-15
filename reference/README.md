@@ -5,6 +5,7 @@ Unmodified vendor code, kept for AI context and as a baseline. Do not edit it: c
 | Path | Origin | What |
 |---|---|---|
 | `vendor-code/WAVE_ROVER_V0.9_firmware/` | `WAVE_ROVER_demo.zip` | **Stock ESP32 firmware v0.9** (Arduino) + prebuilt `.bin` (elf/map removed). GPL-3.0 (Waveshare `ugv_base_general` lineage) |
+| `vendor-code/DCGM-N20_SpeedLoopCtrl/` | `SpeedLoopCtrl.rar` | Encoder N20 PID speed-loop demo |
 | `vendor-code/9DOF_IMU_demo/` | `9DOF_Demo.zip` | QMI8658 / AK09918 driver + Mahony demo |
 | `vendor-code/INA219_demo/` | `INA219.zip` | INA219 demo sketch |
 | `vendor-code/python_demos/` | `Serial_simple_ctrl.zip`, `Http_simple_ctrl.zip` | Minimal JSON control over serial / HTTP |

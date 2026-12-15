@@ -13,7 +13,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | 1 | Chassis body | 1 | 2 mm 5052 aluminium, 194 × 168 × 100 mm, chassis height 33.7 mm | Drawings in `geometry/chassis/` | ✅ |
 | 2 | Top cover | 1 | Clear acrylic | Reported breakable | ⚠️ |
 | 3 | Expansion mounting plate (EP) | 1 | Aluminium plate with Pi / Jetson / LiDAR / pan-tilt holes | `geometry/mounting-plate/` | ✅ |
-| 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, 34 × 12 mm body, 4 × 10 mm D-shaft | Stall 0.45 A / 0.7 kg·cm | ✅ |
+| 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, N20 frame 12 × 10 mm, 34 mm long, Ø3 mm D-shaft × 10 | Stall 0.45 A / 0.7 kg·cm. No Waveshare product page | ✅ |
 | 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Press-fit on the motor shaft | ✅ |
 | 6 | Suspension | 4 | Shock-absorbing motor mounts (type unpublished) | n/a | ❓ |
 | 7 | Driver board | 1 | Waveshare **General Driver for Robots**, ESP32-WROOM-32UE, 65 × 65 mm | See [controller](subsystems/controller/README.md) | ✅ |
@@ -104,6 +104,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 |---|---|---|---|
 | Battery-to-driver power | XH2.54 2P | XH2.54 2P | 1 |
 | Motor leads | N20 solder tabs | PH2.0 2P (or 6P) | 4 |
+| *(upgrade)* encoder motor cable | ZH1.5 6P (motor) | PH2.0 6P (driver) | 2–4 |
 | OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
 | Antenna pigtail | IPEX1 | Antenna | 1 |
 
@@ -124,7 +125,7 @@ Ranked by impact for ROS / autonomy use.
 
 | Priority | Upgrade | Why | Parts / notes |
 |---|---|---|---|
-| 1 | **Wheel encoders** | No odometry is the #1 community complaint | Waveshare DCGM-N20-12V-EN-200RPM (1:150, 7 PPR × 150 = 1050 CPR, stall ≥ 1.2 kg·cm) on the PH2.0 6P ports. Only 2 encoder inputs, so encode one wheel per side. Firmware: set `mainType` 3 behaviour / PID or use linorobot2 micro-ROS |
+| 1 | **Wheel encoders** | No odometry is the #1 community complaint | Waveshare **DCGM-N20-12V-EN-200RPM** (SKU 26377, $6.99): 1:150, 1050 PPR, stall ≥ 1.2 kg·cm, **ZH1.5-6P** connector, so you need a **ZH1.5-6P ↔ PH2.0-6P** cable for the driver's encoder ports. Only 2 encoder inputs. Firmware: PID mode or linorobot2. See [motors.md](subsystems/drivetrain/motors.md) |
 | 2 | **Higher-torque motors** | Stall torque (0.7 kg·cm) limits turning under payload | N20 12 V 100–150 rpm at a higher ratio (≥ 1.5 kg·cm). Trades speed for torque. Keep TB6612 stall current ≤ 1.2 A avg per channel (2 motors) |
 | 3 | **Separate host power** | UPS 5 V rail latches off with Jetson | Feed the host from the BAT rail through a dedicated buck: Pololu D36V50F5 (5 V 5.5 A) or a Jetson 9–20 V input directly |
 | 4 | **LiDAR odometry / SLAM** | Replaces missing wheel odometry | LD19 + rf2o_laser_odometry + slam_toolbox, Cyclone DDS |

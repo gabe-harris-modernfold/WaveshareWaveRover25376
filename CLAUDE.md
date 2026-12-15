@@ -17,7 +17,7 @@ the robot or changing code, load the context below.
 
 Deep references: `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
-`ugv_config.h`), `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
+`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 
 ## Facts that are easy to get wrong
 
