@@ -163,3 +163,38 @@ Per the schematic, the LiDAR port is **receive-only**: LiDAR TX goes to the seco
 - An upside-down Jetson adapter can hold the ESP32 boot pin wrong (community).
 - Uploading the bare tutorial sketches overwrites the rover firmware. Re-flash the factory image to restore the web UI.
 - `uartCmdEcho` defaults on: every command is echoed. Turn it off with `{"T":143,"cmd":0}`.
+
+## 11. Spare capacity and upgrade paths
+
+With stock firmware the board only does open-loop PWM, IMU, battery voltage and OLED. Much of the hardware is wired
+but unused. Ranked by value for the [thin-robot / server architecture](../../project/architecture.md).
+
+| # | Capability | State today | What it unlocks | Cost / effort |
+|---|---|---|---|---|
+| 1 | **Wheel encoders** | Inputs wired (A: GPIO 34/35, B: GPIO 16/27 via PH2.0 6P). Firmware has ESP32Encoder + PID + `T:2`, but `initEncoders()` is commented out and `mainType 1` forces open loop | Closed-loop speed (`T:13` in real m/s), wheel odometry for server SLAM, usable `T:1001` `L`/`R` | 2–4 × DCGM-N20 encoder motors (~$7 each, straight 1:1 cable, see [motors.md](../drivetrain/motors.md)) + firmware change |
+| 2 | **Reflex safety layer** (custom firmware) | ESP32 dual-core 240 MHz, mostly idle | Link-independent: ToF obstacle stop, IMU tilt/stuck stop, low-battery motor cut, validated heartbeat (fixes `T:136` ≤ 0 defect). SEN0628 (0x30) could move to the ESP32 I²C bus (no clash with 0x0C/0x3C/0x42/0x6B/0x77) so the stop never leaves the board | Firmware work only |
+| 3 | **ST3215 bus-servo port** | Unused. 1 Mbaud, up to 253 IDs, switched 5 A supply | Pan-tilt sensor/camera head (`T:133`–`T:141`, IMU-stabilised `T:137`) or RoArm-M2-S arm (`T:101`–`T:144`), supported in stock firmware | Servos + bracket |
+| 4 | **IO4 / IO5 PWM** (`T:132`) | Usable now from the host | Headlights / IR illuminator, status LEDs, buzzer, one small PWM servo on GPIO 4 (switch loads through a MOSFET) | Trivial |
+| 5 | **TF card slot** (HSPI) | Unused by WAVE ROVER firmware | Black-box log (commands, IMU, battery, faults) that survives link loss and the Zero's read-only root | Firmware work |
+| 6 | **Missions / `boot.mission`** (`T:220`–`T:242`, `T:602`) | Available | Persistent boot defaults (heartbeat, feedback stream), scripted self-tests | None |
+| 7 | **ESP-NOW** (`T:300`–`T:305`) | Available | Independent handheld e-stop / remote that works with Wi-Fi or server down | Spare ESP32 board (~$5) |
+| 8 | **Second CP2102N (LiDAR port)** | Receive-only LiDAR → USB-C #2; LiDAR TX also on P3 pin 6 | LiDAR into the Zero 2 W's single OTG port; optional jumper to an ESP32 input for close-range stops (vendor warns of CPU load) | Cable / jumper |
+| 9 | **Power headroom** | MP8759 5 V / 5 A buck | Zero 2 W (~0.5–1.5 A) + LiDAR + camera + sensors fit with margin | n/a |
+
+### Limits
+
+- **Free GPIO is almost zero.** Motors, SD, servo bus, I²C and encoders use nearly every pin. Expand via I²C, the servo
+  bus, or the Pi's software I²C bus 3.
+- **Shared buses:** the 40-pin UART shares UART0 with USB; the Pi's `i2c-1` is the ESP32's I²C bus.
+- **TB6612FNG:** 1.2 A average / 3.2 A peak per channel, each channel driving two N20s. Fine for stock motors; the ceiling
+  for bigger ones.
+- **No heavy compute** on the ESP32. Vision and SLAM stay on the server.
+
+### Recommended path
+
+1. Encoder motors (odometry the server needs).
+2. Custom firmware: reflex safety layer + closed-loop speed.
+3. ESP-NOW handheld e-stop.
+4. Pan-tilt head on the servo bus.
+
+Steps 1 + 2 turn the board from a motor driver into a real-time controller.
