@@ -1,0 +1,30 @@
+# Geometry
+
+Vendor CAD, drawings and measured dimensions. Large binaries (STEP, STL, F3Z) are stored with **Git LFS**.
+Run `git lfs install` before cloning.
+
+| Folder | Files | Notes |
+|---|---|---|
+| `chassis/` | `WAVE_ROVER_chassis.dxf` / `.pdf`, `WAVE_ROVER_model.stl` | Chassis drawing (A0 sheet, 1:1, mm) and full 3D model |
+| `mounting-plate/` | `WAVE_ROVER-EP_mounting_plate.dxf` / `.pdf` | Expansion plate (A4 sheet, mm) |
+| `driver-board/` | `General_Driver_for_Robots.dxf`, `_dimensions.pdf`, `.step` | 65 × 65 mm board |
+| `ups-module/` | `UPS_Module_3S.dxf`, `.step` | 60 × 93 mm board |
+| `rasprover-reference/` | `RaspRover_PI4B_AI_Kit.*`, `RaspRover_PT_PI4B_AI_Kit.*` (`.step`, `.f3z` Fusion 360, `.dxf`, `.pdf`) | Same chassis with Pi kit and optional pan-tilt. Best full-assembly reference |
+
+Measured values extracted from these files: [dimensions.md](dimensions.md).
+
+## Frames (REP-103 / REP-105)
+
+| Frame | Definition |
+|---|---|
+| `base_footprint` | Ground projection of the chassis centre |
+| `base_link` | Chassis centre at axle height (z = wheel radius 0.040 m above ground). x forward, y left, z up |
+| `<pos>_wheel` | Wheel centres at (±0.0485, ±0.0625, 0) |
+| `imu_link` | Driver-board IMU (offset TBD) |
+| `laser` | LiDAR on the expansion plate (offset TBD) |
+
+## Viewing
+
+- DXF: LibreCAD, QCAD, AutoCAD, or `python -m ezdxf view file.dxf`.
+- STEP / F3Z: FreeCAD, Fusion 360, Onshape.
+- STL: any slicer / viewer, or GitHub's built-in STL viewer.

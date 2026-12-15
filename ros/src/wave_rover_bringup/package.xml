@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>wave_rover_bringup</name>
+  <version>0.1.0</version>
+  <description>Bringup launch files for the WAVE ROVER</description>
+  <maintainer email="noreply@example.com">wave-rover</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>wave_rover_driver</exec_depend>
+  <exec_depend>wave_rover_description</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

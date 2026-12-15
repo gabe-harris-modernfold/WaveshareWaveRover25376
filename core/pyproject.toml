@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wave-rover"
+version = "0.1.0"
+description = "Protocol, transports and kinematics for the Waveshare WAVE ROVER"
+requires-python = ">=3.8"
+dependencies = ["pyserial>=3.5"]
+
+[tool.setuptools]
+packages = ["wave_rover"]

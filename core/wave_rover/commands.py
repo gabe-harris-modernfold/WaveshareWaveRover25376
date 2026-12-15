@@ -1,0 +1,113 @@
+"""Builders for the ESP32 JSON command set.
+
+See docs/subsystems/communication/json-command-set.md. Each function returns a dict that a
+transport serialises to JSON.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any, Dict
+
+Cmd = Dict[str, Any]
+
+SPEED_LIMIT = 0.5   # T:1 range is [-0.5, 0.5]; 0.5 = 100 % PWM
+PWM_LIMIT = 255
+
+
+def _clamp(v: float, lim: float) -> float:
+    return max(-lim, min(lim, v))
+
+
+# Motion -------------------------------------------------------------------
+def speed(left: float, right: float) -> Cmd:
+    """T:1 CMD_SPEED_CTRL. left/right in [-0.5, 0.5] (fraction of full PWM x 0.5)."""
+    return {"T": 1, "L": round(_clamp(left, SPEED_LIMIT), 3), "R": round(_clamp(right, SPEED_LIMIT), 3)}
+
+
+def stop() -> Cmd:
+    return speed(0.0, 0.0)
+
+
+def pwm(left: int, right: int) -> Cmd:
+    """T:11 raw PWM (debug only)."""
+    return {"T": 11, "L": int(_clamp(left, PWM_LIMIT)), "R": int(_clamp(right, PWM_LIMIT))}
+
+
+def ros_ctrl(linear_x: float, angular_z: float) -> Cmd:
+    """T:13. Vendor documents this as encoder-only; likely ineffective on WAVE ROVER."""
+    return {"T": 13, "X": linear_x, "Z": angular_z}
+
+
+# Display ------------------------------------------------------------------
+def oled_text(line: int, text: str) -> Cmd:
+    if not 0 <= line <= 3:
+        raise ValueError("OLED line must be 0-3")
+    return {"T": 3, "lineNum": line, "Text": text}
+
+
+def oled_restore() -> Cmd:
+    return {"T": -3}
+
+
+# Sensors / feedback -------------------------------------------------------
+def imu_request() -> Cmd:
+    return {"T": 126}
+
+
+def feedback_request() -> Cmd:
+    return {"T": 130}
+
+
+def feedback_continuous(on: bool) -> Cmd:
+    return {"T": 131, "cmd": 1 if on else 0}
+
+
+def echo(on: bool) -> Cmd:
+    return {"T": 143, "cmd": 1 if on else 0}
+
+
+# IO / modules -------------------------------------------------------------
+def io_pwm(io4: int, io5: int) -> Cmd:
+    return {"T": 132, "IO4": int(max(0, min(255, io4))), "IO5": int(max(0, min(255, io5)))}
+
+
+MODULE_NONE, MODULE_ROARM_M2, MODULE_GIMBAL = 0, 1, 3
+
+
+def module_type(kind: int) -> Cmd:
+    return {"T": 4, "cmd": kind}
+
+
+def gimbal(pan_deg: float, tilt_deg: float, spd: int = 0, acc: int = 0) -> Cmd:
+    return {"T": 133, "X": pan_deg, "Y": tilt_deg, "SPD": spd, "ACC": acc}
+
+
+# WiFi / ESP-NOW / missions ------------------------------------------------
+def wifi_apsta(sta_ssid: str, sta_password: str, ap_ssid: str = "UGV", ap_password: str = "12345678") -> Cmd:
+    return {"T": 404, "ap_ssid": ap_ssid, "ap_password": ap_password,
+            "sta_ssid": sta_ssid, "sta_password": sta_password}
+
+
+def espnow_mode(mode: int) -> Cmd:
+    """0 = off, 3 = on (default)."""
+    return {"T": 301, "mode": mode}
+
+
+def espnow_add_peer(mac: str) -> Cmd:
+    return {"T": 303, "mac": mac}
+
+
+def espnow_remove_peer(mac: str) -> Cmd:
+    return {"T": 304, "mac": mac}
+
+
+def mission_append(name: str, step: Cmd) -> Cmd:
+    return {"T": 222, "name": name, "step": json.dumps(step, separators=(",", ":"))}
+
+
+def mission_delete(filename: str) -> Cmd:
+    return {"T": 203, "name": filename}
+
+
+def encode(cmd: Cmd) -> str:
+    return json.dumps(cmd, separators=(",", ":"))

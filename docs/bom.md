@@ -1,0 +1,140 @@
+# Bill of materials
+
+This is the full breakdown of the stock WAVE ROVER, every connector and cable, what you must buy separately,
+and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wikis, firmware source, the schematics
+(`hardware/schematics/*.md`), and the [community field review](references/community-field-review.md).
+
+**Legend:** ✅ confirmed · ⚠️ inferred or unverified, check on your unit · ❓ unknown.
+
+## 1. Stock assemblies (in the box)
+
+| # | Assembly | Qty | Part / spec | Notes | Status |
+|---|---|---|---|---|---|
+| 1 | Chassis body | 1 | 2 mm 5052 aluminium, 194 × 168 × 100 mm, chassis height 33.7 mm | Drawings in `geometry/chassis/` | ✅ |
+| 2 | Top cover | 1 | Clear acrylic | Reported breakable | ⚠️ |
+| 3 | Expansion mounting plate (EP) | 1 | Aluminium plate with Pi / Jetson / LiDAR / pan-tilt holes | `geometry/mounting-plate/` | ✅ |
+| 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, 34 × 12 mm body, 4 × 10 mm D-shaft | Stall 0.45 A / 0.7 kg·cm | ✅ |
+| 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Press-fit on the motor shaft | ✅ |
+| 6 | Suspension | 4 | Shock-absorbing motor mounts (type unpublished) | n/a | ❓ |
+| 7 | Driver board | 1 | Waveshare **General Driver for Robots**, ESP32-WROOM-32UE, 65 × 65 mm | See [controller](subsystems/controller/README.md) | ✅ |
+| 8 | WiFi antenna | 1 | External antenna on IPEX1 (U.FL) | -32UE module has no PCB antenna | ✅ |
+| 9 | OLED | 1 | 0.91" SSD1306 128 × 32, I²C 0x3C | On the I²C expansion header | ✅ |
+| 10 | UPS power board | 1 | Waveshare **UPS Module 3S**, 60 × 93 mm, 3 × 18650 holders | See [power](subsystems/power/README.md) | ✅ |
+| 11 | Insulating board | 1 | Acrylic sheet under the UPS module | Vendor: must be installed | ✅ |
+| 12 | Charger | 1 | 12.6 V 2 A, DC5521 plug, EU/UK/US option | Use only this charger | ✅ |
+| 13 | Standoffs and screws | set | Copper standoffs, M2.5 / M3 screws (quantities unpublished) | Pi 4B standoffs reported missing | ⚠️ |
+| 14 | Internal harnesses | set | See section 3 | n/a | ✅ |
+
+## 2. Key ICs (by board)
+
+### General Driver for Robots
+
+| Ref | Part | Function | Key values |
+|---|---|---|---|
+| MCU | ESP32-WROOM-32UE | WiFi / BT / ESP-NOW controller | 240 MHz dual-core, 4 MB flash, IPEX antenna |
+| Motor | Toshiba TB6612FNG | Dual H-bridge (A = left, B = right) | VM ≤ 15 V; 1.2 A avg / 3.2 A peak per channel |
+| IMU | QMI8658C | 6-axis accelerometer + gyro | I²C via LSF0204 level shifter (1.8 V domain) |
+| Mag | AK09918C | 3-axis magnetometer | 1.8 V domain |
+| Baro | BMP280 | Pressure (footprint on schematic) | 0x76/0x77; populated status ⚠️ |
+| Level shift | LSF0204 | 3.3 V ↔ 1.8 V I²C | n/a |
+| LDO | RT9193-1.8 | 1.8 V for the IMU domain | n/a |
+| USB-UART ×2 | CP2102N | ESP32 UART0 and LiDAR (RX-only) passthrough | (ROS Driver board uses CH343P) |
+| Buck | MP8759 | 5 V 5 A host supply (40-pin) | Input 6–12 V |
+| Reverse protection | AO4407 P-MOSFET | Input reverse polarity / load switch | n/a |
+| TVS | LTVS16H5.0 | 5 V rail transient protection | n/a |
+| Power monitor | INA219 | Pack voltage; current of the 5 V-buck branch only | 0x42, 0.01 Ω shunt |
+| Servo bus | SN74LVC1G126 + SN74LVC1G125 + PNP TX-enable | ST3215 half-duplex TTL bus | UART1 1 Mbaud |
+| USB back-feed | MBR230 ×2 | USB VBUS → 5 V rail | n/a |
+
+### UPS Module 3S
+
+| Part | Function | Notes |
+|---|---|---|
+| SY8286 | 5 V 5 A synchronous buck | CR (owner teardown) |
+| S-8254AA | 3S Li-ion protection IC | CR |
+| INA219 | Battery monitor, **0x41**, 0.1 Ω shunt, bidirectional | SCH ✅ |
+| (no charger IC) | Input → 3 A PTC → SMAJ13A TVS → ideal diode → battery | The 12.6 V adapter is the CC/CV charger ✅ |
+| HY2213-BB3A ×3 + SI2302 ×3 | Per-cell balancing (62 Ω bleed) | SCH |
+| AO4407A ×2 | Back-to-back protection FETs | SCH |
+| NDC7002N | I²C level shifter (3.3 / 5 V jumper) | SCH |
+| RT9193 | 3.3 V LDO | SCH |
+
+(Full designator-level component lists: `hardware/schematics/*.md`.)
+
+## 3. Connectors and cables (complete)
+
+### Driver board (General Driver for Robots)
+
+| Connector | Type / pitch | Pins | Function | Mates with |
+|---|---|---|---|---|
+| Power in | **JST XH2.54** male, 2P | 2 | DC 7–13 V in, feeds motors, servo bus, 5 V buck | XH2.54 2P cable from UPS 12.6 V output |
+| Motor A (no encoder) | **JST PH2.0** 2P | 2 | Left motor pair, M+ / M− | N20 motor lead with PH2.0 2P housing |
+| Motor B (no encoder) | **JST PH2.0** 2P | 2 | Right motor pair | Same |
+| Motor A (encoder) | **JST PH2.0** 6P | 6 | M+, M−, Vcc, GND, Enc A (GPIO 34), Enc B (GPIO 35) | Encoder motor (DCGM-N20-EN). Unused on stock WAVE ROVER ⚠️ (may carry the 2nd motor of each pair) |
+| Motor B (encoder) | **JST PH2.0** 6P | 6 | Same, encoder GPIO 27 / 16 | Same |
+| ST3215 servo bus | 3-pin bus-servo connector (Waveshare / Feetech style, **5264-3P 2.5 mm** ⚠️) | 3 | V+ (battery), GND, half-duplex data | ST3215 daisy chain, pan-tilt, RoArm-M2 |
+| PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R) |
+| I²C expansion | 4-pin (**PH2.0 4P** ⚠️) | 4 | 3V3, GND, SDA 32, SCL 33 | OLED cable |
+| LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with LD19) |
+| USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | Middle USB-C. Reaching it requires disassembly |
+| USB (LiDAR) | **USB Type-C** | n/a | CP2102 LiDAR passthrough to host | n/a |
+| Antenna | **IPEX1 / U.FL** | 1 | 2.4 GHz WiFi / BT | External dipole / FPC |
+| Host header | **2 × 20 2.54 mm** female (Raspberry Pi pinout) | 40 | 5 V out, GND, ESP32 UART0 TX/RX (Pi pins 10/8), I²C | Pi mounts upside down; Jetson via adapter |
+| Header 2 | 2 × 20 2.54 mm (second footprint) | 40 | Alt host (Horizon Sunrise X3 Pi) / breakout | n/a |
+| Expansion header P3 | 7-pin | 7 | GPIO5, GPIO16, GPIO27, LiDAR TX, power | Jumpers / custom IO (on the General Driver, IO4/IO5 are raw GPIO; the 12 V MOSFET switch outputs exist only on the ROS Driver board) |
+| microSD | Push-push TF slot | n/a | FAT32, HSPI | microSD card (not included) |
+| Buttons | Tactile | n/a | RESET (EN), DOWNLOAD (GPIO 0) | n/a |
+| Power switch | Slide | n/a | External power on/off | n/a |
+
+### UPS Module 3S
+
+| Connector | Type | Function | Mates with |
+|---|---|---|---|
+| Charge in | **DC5521** female (5.5 × 2.1 mm) | 12.6 V 2 A charging | Supplied charger |
+| Battery out | **JST XH2.54** male 2P | Battery voltage (9–12.6 V) out | Driver board power in (XH2.54 2P ↔ XH2.54 2P cable) |
+| 5 V out | **USB Type-C** (source) | 5 V up to 5 A | Pi 5 / peripherals (Jetson overload reported) |
+| Pin header | 4 × 2, 2.54 mm | 5 V, 3V3, GND, SDA, SCL (NDC7002N level-shifted, 3.3 / 5 V jumper) | Pi I²C → UPS INA219 @ 0x41 |
+| Cells | 3 × 18650 holders | 3S pack | Flat-top unprotected cells, ~65 mm |
+| Switch | Push / slide button | Output on/off | n/a |
+| BOOT | Button | Wakes the protection IC on first insert | n/a |
+
+### Harness summary (in the box)
+
+| Cable | End A | End B | Qty |
+|---|---|---|---|
+| Battery-to-driver power | XH2.54 2P | XH2.54 2P | 1 |
+| Motor leads | N20 solder tabs | PH2.0 2P (or 6P) | 4 |
+| OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
+| Antenna pigtail | IPEX1 | Antenna | 1 |
+
+## 4. You must buy separately
+
+| Item | Spec | Recommended |
+|---|---|---|
+| 18650 cells | 3 ×, flat-top, unprotected, high-drain, ~65 mm long, matched | Panasonic NCR18650GA, Samsung 30Q, Molicel P28A |
+| microSD | FAT32, ≥ 8 GB | Any A1 card |
+| Host computer (optional) | Pi 4B / 5 / Zero 2 W, Jetson Orin Nano | Pi 5 4 GB for ROS 2 |
+| LiDAR (optional) | LD19 (230400 baud) or STL-27L | LD19 |
+| Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
+| USB-C data cable | For flashing / USB serial | n/a |
+
+## 5. Upgrade suggestions
+
+Ranked by impact for ROS / autonomy use.
+
+| Priority | Upgrade | Why | Parts / notes |
+|---|---|---|---|
+| 1 | **Wheel encoders** | No odometry is the #1 community complaint | Waveshare DCGM-N20-12V-EN-200RPM (1:150, 7 PPR × 150 = 1050 CPR, stall ≥ 1.2 kg·cm) on the PH2.0 6P ports. Only 2 encoder inputs, so encode one wheel per side. Firmware: set `mainType` 3 behaviour / PID or use linorobot2 micro-ROS |
+| 2 | **Higher-torque motors** | Stall torque (0.7 kg·cm) limits turning under payload | N20 12 V 100–150 rpm at a higher ratio (≥ 1.5 kg·cm). Trades speed for torque. Keep TB6612 stall current ≤ 1.2 A avg per channel (2 motors) |
+| 3 | **Separate host power** | UPS 5 V rail latches off with Jetson | Feed the host from the BAT rail through a dedicated buck: Pololu D36V50F5 (5 V 5.5 A) or a Jetson 9–20 V input directly |
+| 4 | **LiDAR odometry / SLAM** | Replaces missing wheel odometry | LD19 + rf2o_laser_odometry + slam_toolbox, Cyclone DDS |
+| 5 | **Better IMU heading** | Onboard fused yaw is poor | External BNO085 / ICM-20948 on I²C 32/33, or use raw gyro + robot_localization with bias calibration |
+| 6 | **Optical-flow odometry** | Cheap planar odometry without encoders | PMW3901 / PAA5100 flow sensor + VL53L1X ToF |
+| 7 | **High-drain cells** | Voltage sag under motor stall | 18650 ≥ 10 A continuous (Molicel P28A, Samsung 30Q) |
+| 8 | **Custom firmware** | Real velocity control, faster feedback | linorobot2 micro-ROS (1.5 Mbaud, /odom 46 Hz) or vexown/wave_rover_driver (ESP-IDF) |
+| 9 | **USB serial over 40-pin UART** | 40-pin link is unreliable for many owners | Use the CP2102 USB-C with a udev symlink `/dev/rover` |
+| 10 | **Bumpers / ToF ring** | Safety near people | VL53L1X × 4 via an I²C mux (TCA9548A) |
+| 11 | **E-stop** | Field safety | Inline latching switch on the XH2.54 battery lead |
+| 12 | **Wheel retention** | Wheels loosen on the D-shaft | Thread-locker or set-screw hubs |
+| 13 | **Low CG mounting** | RoArm-M2 / tall masts tip the rover | Mount heavy items low and central; limit acceleration |
+| 14 | **Move up a platform** | For Jetson + depth camera + Nav2 | UGV02 / UGV Rover (DCGM-370 encoder motors, ROS Driver board) |

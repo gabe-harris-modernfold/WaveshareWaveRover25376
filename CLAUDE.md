@@ -1,0 +1,50 @@
+# CLAUDE.md: AI context for the WAVE ROVER repo
+
+This repository describes and controls one physical machine: the **Waveshare WAVE ROVER** (SKU 25376), a 4WD skid-steer
+robot with an ESP32 "General Driver for Robots" board and a 3S UPS power module. Before answering questions about
+the robot or changing code, load the context below.
+
+## Read in this order
+
+1. `docs/ai-context/robot-overview.md`: one-page summary and the ten facts that matter most.
+2. `docs/ai-context/robot-spec.md`: master spec table with sources (single source of truth for numbers).
+3. `docs/subsystems/<name>/README.md`: chassis, drivetrain, power, controller, sensors, communication, host-computer, firmware, payloads.
+4. `docs/subsystems/communication/json-command-set.md`: every JSON `T` command and feedback frame (from firmware source).
+5. `docs/bom.md`: parts, ICs, every connector/cable type, upgrades.
+6. `docs/known-issues.md` and `docs/references/community-field-review.md`: real-world behaviour.
+7. `docs/modes/local-mode.md` / `docs/modes/ros-mode.md`: depending on the task.
+8. `docs/ai-context/open-questions.md`: what is unknown. Never invent values listed there.
+
+Deep references: `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
+`reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
+`ugv_config.h`), `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
+
+## Facts that are easy to get wrong
+
+- **No wheel encoders.** Speed control is open-loop PWM. No wheel odometry.
+- `{"T":1,"L":l,"R":r}`: the firmware computes PWM = l × 512 (×trim), so ±0.5 = ±100 %. **Not m/s.**
+- `{"T":13,"X":v,"Z":w}` *does* work on the WAVE ROVER, but open-loop: it converts with track 0.125 m into the same ×512 PWM path.
+- Firmware heartbeat: motors stop after `HEART_BEAT_DELAY` = 3000 ms without a motion command (`T:136` changes it).
+- Feedback `T:1001` `L`/`R` are the commanded PWM, not measured speed. `r`/`p`/`y` are degrees.
+- Geometry: track 0.125 m (firmware), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g.
+- Realistic top speed ≈ 0.85 m/s (the 1.25 m/s claim is unsupported). Motor table says 66 rpm but the name says 200 rpm; 200 matches measurements.
+- Module type for the gimbal is `T:4 cmd:2` (firmware); the WAVE ROVER wiki wrongly says 3.
+- IMU: QMI8658C + AK09918C, Mahony fusion. Yaw is unreliable.
+- ESP32 Arduino core must be **2.0.11** (core 3.x breaks the LEDC calls).
+
+## Code map
+
+- `core/wave_rover/commands.py`: builders for each JSON command.
+- `core/wave_rover/transport.py`: `SerialTransport` (115200) and `HttpTransport` (`/js?json=`).
+- `core/wave_rover/rover.py`: high-level `Rover` API with keep-alive.
+- `core/wave_rover/kinematics.py`: twist (v, ω) → `T:1` wheel commands.
+- `local/`: local-mode CLI and keyboard teleop.
+- `ros/src/wave_rover_driver`: ROS 2 node wrapping `core`. `wave_rover_description`: URDF. `wave_rover_bringup`: launch.
+
+## Conventions
+
+- All documentation is Markdown. YAML is only used for runtime config read by code (`local/config/`, `ros/**/config/`).
+- When you learn a new verified fact, update `robot-spec.md` **and** the subsystem doc, remove it from
+  `open-questions.md`, and cite the source (URL, file path, measurement).
+- Mark unverified statements as unverified (⚠️). Don't edit `reference/`; it is pristine vendor code.
+- Large binaries (STEP/STL/F3Z/BIN) use Git LFS.

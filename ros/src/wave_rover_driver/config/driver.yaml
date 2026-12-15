@@ -1,0 +1,13 @@
+wave_rover:
+  ros__parameters:
+    port: /dev/ttyUSB0          # USB-C (CP2102). Pi 40-pin: /dev/serial0 (Pi 4) or /dev/ttyAMA0 (Pi 5)
+    baud: 115200
+    cmd_timeout_s: 0.5
+    keepalive_hz: 5.0
+    imu_poll_hz: 20.0
+    imu_frame: imu_link
+    track_width: 0.125          # firmware TRACK_WIDTH for mainType 1
+    max_wheel_speed: 0.85       # m/s at T:1 = 0.5; community estimate, calibrate
+    deadband: 0.02
+    accel_scale: 0.00980665     # mg -> m/s^2 (unverified)
+    gyro_scale: 0.0174533       # deg/s -> rad/s (unverified)

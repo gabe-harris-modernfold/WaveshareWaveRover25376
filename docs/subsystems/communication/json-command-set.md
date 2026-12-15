@@ -1,0 +1,165 @@
+# ESP32 JSON command set (complete)
+
+**Authoritative source:** `json_cmd.h` and `uart_ctrl.h` in the vendor firmware
+(`reference/vendor-code/WAVE_ROVER_V0.9_firmware/`, and upstream at
+[waveshareteam/ugv_base_general](https://github.com/waveshareteam/ugv_base_general)).
+Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_ROVER) and the
+[RaspRover JSON page](https://www.waveshare.com/wiki/08_Sub-controller_JSON_Command_Set).
+
+- **Framing:** one JSON object per line (`\n`), 115200 8N1 over USB-C or 40-pin UART. Over WiFi, use `GET http://<ip>/js?json=<url-encoded>`.
+- **Python builders:** `core/wave_rover/commands.py`.
+- **WR column:** behaviour on WAVE ROVER (`mainType 1`, no encoders, no arm, no gimbal unless fitted).
+
+## Feedback frames (ESP32 → host)
+
+| T | Name | Fields | Notes |
+|---|---|---|---|
+| 1001 | FEEDBACK_BASE_INFO | `L`, `R`, `r`, `p`, `y`, `temp`, `v` (+ arm `x,y,z,b,s,e,t,torB,torS,torE,torH` if module 1; `pan`,`tilt` if module 2) | On WR, `L`/`R` = **commanded PWM** (−255..255), not measured speed. `r`/`p`/`y` in degrees (Mahony fusion). `v` = INA219 load voltage (V). Sent continuously when `T:131 cmd:1`, or once on `T:130` |
+| 1002 | FEEDBACK_IMU_DATA | `r`,`p`,`y`, `ax`,`ay`,`az`, `gx`,`gy`,`gz`, `mx`,`my`,`mz`, `temp` | Reply to `T:126`. Accel/gyro scaling depends on compile flags (probably mg and °/s, unverified). Mag is raw int16 |
+| 1003 | CMD_ESP_NOW_RECV | `mac`, `megs` | ESP-NOW message received |
+| 1004 | CMD_ESP_NOW_SEND | `mac`, `status`, `megs` | status: 0 failed, 1 ok, 2 init error, 3 bad MAC, 4 add-peer failed, 5 peer added, 6 peer deleted, 7 send error, 8 sent |
+| 1005 | CMD_BUS_SERVO_ERROR | `id`, `status` | Bus servo fault |
+| 139 reply | speed rate | `T:138`, `L`, `R` | Reply to `T:139` |
+
+Example from a real unit, as seen in community logs:
+`{"T":1001,"L":0,"R":0,"r":-1.2,"p":0.8,"y":143.5,"temp":31.2,"v":11.83}`
+
+## Chassis motion
+
+| T | Name | Example | Parameters | WR |
+|---|---|---|---|---|
+| 1 | CMD_SPEED_CTRL | `{"T":1,"L":0.5,"R":0.5}` | L/R; firmware PWM = value × 512 × rate | **Use this.** ±0.5 = ±100 % PWM. Accepts larger values (they saturate) |
+| 11 | CMD_PWM_INPUT | `{"T":11,"L":164,"R":164}` | ±255 raw PWM | Debug |
+| 13 | CMD_ROS_CTRL | `{"T":13,"X":0.1,"Z":0.3}` | X m/s, Z rad/s | Works **open loop**: `L = X − Z·0.125/2` then same path as T:1. X = 0.5 gives full PWM. Not a true m/s command |
+| 2 | CMD_SET_MOTOR_PID | `{"T":2,"P":20,"I":2000,"D":0,"L":255}` | PID gains (defaults P 20, I 2000) | No effect (no encoders) |
+| 136 | CMD_HEART_BEAT_SET | `{"T":136,"cmd":3000}` | Heartbeat ms | Motion stops after this long with no motion command |
+| 138 | CMD_SET_SPD_RATE | `{"T":138,"L":1,"R":1}` | Per-side multiplier | Trim veer, e.g. `L:0.98` if the left side is fast |
+| 139 | CMD_GET_SPD_RATE | `{"T":139}` | n/a | Returns the rates |
+| 140 | CMD_SAVE_SPD_RATE | `{"T":140}` | n/a | Persist the rates |
+| 900 | CMD_MM_TYPE_SET | `{"T":900,"main":1,"module":0}` | main 1 WR / 2 UGV02 / 3 UGV01; module 0 none / 1 arm / 2 gimbal | Sets wheel/track constants. Keep `main:1` |
+
+## Display, IO, sensors
+
+| T | Name | Example | Notes |
+|---|---|---|---|
+| 3 | CMD_OLED_CTRL | `{"T":3,"lineNum":0,"Text":"hi"}` | Lines 0–3 |
+| −3 | CMD_OLED_DEFAULT | `{"T":-3}` | Restore status screen |
+| 132 | CMD_LED_CTRL | `{"T":132,"IO4":255,"IO5":255}` | PWM on GPIO 4/5 at 200 Hz (12 V switch outputs on boards that have them) |
+| 126 | CMD_GET_IMU_DATA | `{"T":126}` | Returns `T:1002` |
+| 127 | CMD_CALI_IMU_STEP | `{"T":127}` | Keep still about 5 s. Stores offsets |
+| 128 | CMD_GET_IMU_OFFSET | `{"T":128}` | n/a |
+| 129 | CMD_SET_IMU_OFFSET | `{"T":129,"x":-12,"y":0,"z":0}` | n/a |
+| 130 | CMD_BASE_FEEDBACK | `{"T":130}` | One `T:1001` |
+| 131 | CMD_BASE_FEEDBACK_FLOW | `{"T":131,"cmd":1}` | Continuous `T:1001` (default off in v0.9) |
+| 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames |
+| 143 | CMD_UART_ECHO_MODE | `{"T":143,"cmd":0}` | Echo received commands (firmware default **on**, `uartCmdEcho = 1`) |
+| 605 | CMD_INFO_PRINT | `{"T":605,"cmd":1}` | 0 quiet, 1 debug text (default), 2 flow feedback |
+
+## Modules: pan-tilt (gimbal)
+
+| T | Name | Example | Notes |
+|---|---|---|---|
+| 4 | CMD_MODULE_TYPE | `{"T":4,"cmd":2}` | 0 none, 1 RoArm-M2-S, 2 gimbal (the WR wiki says 3; source says 2) |
+| 133 | CMD_GIMBAL_CTRL_SIMPLE | `{"T":133,"X":0,"Y":0,"SPD":0,"ACC":0}` | X −180..180, Y −30..90 (°). Servo IDs: pan 2, tilt 1 |
+| 134 | CMD_GIMBAL_CTRL_MOVE | `{"T":134,"X":45,"Y":45,"SX":300,"SY":300}` | n/a |
+| 135 | CMD_GIMBAL_CTRL_STOP | `{"T":135}` | n/a |
+| 137 | CMD_GIMBAL_STEADY | `{"T":137,"s":1,"y":0}` | IMU stabilisation |
+| 141 | CMD_GIMBAL_USER_CTRL | `{"T":141,"X":0,"Y":0,"SPD":300}` | −1 / 0 / 1 jog, 2,2 = centre |
+
+## Modules: RoArm-M2-S arm (servo IDs 11–15)
+
+| T | Name | Example |
+|---|---|---|
+| 100 | CMD_MOVE_INIT | `{"T":100}` |
+| 101 | CMD_SINGLE_JOINT_CTRL | `{"T":101,"joint":1,"rad":0,"spd":0,"acc":10}` |
+| 102 | CMD_JOINTS_RAD_CTRL | `{"T":102,"base":0,"shoulder":0,"elbow":1.57,"hand":1.57,"spd":0,"acc":10}` |
+| 103 | CMD_SINGLE_AXIS_CTRL | `{"T":103,"axis":2,"pos":0,"spd":0.25}` |
+| 104 | CMD_XYZT_GOAL_CTRL | `{"T":104,"x":235,"y":0,"z":234,"t":3.14,"spd":0.25}` |
+| 1041 | CMD_XYZT_DIRECT_CTRL | `{"T":1041,"x":235,"y":0,"z":234,"t":3.14}` |
+| 105 | CMD_SERVO_RAD_FEEDBACK | `{"T":105}` → x,y,z,t,torB,torS,torE |
+| 106 | CMD_EOAT_HAND_CTRL | `{"T":106,"cmd":3.14,"spd":0,"acc":0}` |
+| 107 | CMD_EOAT_GRAB_TORQUE | `{"T":107,"tor":200}` (max 1000) |
+| 108 / 109 | Joint PID set / reset | `{"T":108,"joint":3,"p":16,"i":0}` / `{"T":109}` |
+| 110 | CMD_SET_NEW_X | `{"T":110,"xAxisAngle":0}` |
+| 111 | CMD_DELAY_MILLIS | `{"T":111,"cmd":3000}` (mission step delay) |
+| 112 | CMD_DYNAMIC_ADAPTATION | `{"T":112,"mode":1,"b":60,"s":110,"e":50,"h":50}` |
+| 113 | CMD_SWITCH_CTRL | `{"T":113,"pwm_a":-255,"pwm_b":-255}` ("not for UGV") |
+| 114 | CMD_LIGHT_CTRL | `{"T":114,"led":255}` ("not for UGV") |
+| 115 | CMD_SWITCH_OFF | `{"T":115}` |
+| 121 / 122 | Joint angle (deg) single / all | `{"T":122,"b":0,"s":0,"e":90,"h":180,"spd":10,"acc":10}` |
+| 123 | CMD_CONSTANT_CTRL | `{"T":123,"m":0,"axis":0,"cmd":0,"spd":3}` |
+| 124 / 125 | EoAT type / geometry | `{"T":124,"mode":0}`, `{"T":125,"pos":3,"ea":0,"eb":20}` |
+| 144 | CMD_ARM_CTRL_UI | `{"T":144,"E":100,"Z":0,"R":0}` |
+| 210 | CMD_TORQUE_CTRL | `{"T":210,"cmd":0}` |
+
+Arm geometry constants (from `ugv_config.h`): L1 126.06 mm, L2A 236.82, L2B 30.00, L3A 280.15, L3B 1.73, L4A 67.85 (edge mount), L4B 5.98.
+
+## Flash files and missions (LittleFS)
+
+| T | Name | Example |
+|---|---|---|
+| 200 | CMD_SCAN_FILES | `{"T":200}` |
+| 201 | CMD_CREATE_FILE | `{"T":201,"name":"file.txt","content":"..."}` |
+| 202 | CMD_READ_FILE | `{"T":202,"name":"file.txt"}` |
+| 203 | CMD_DELETE_FILE | `{"T":203,"name":"file.txt"}` |
+| 204–208 | Append / insert / replace / read / delete line | `{"T":205,"name":"f","lineNum":3,"content":"c"}` |
+| 220 | CMD_CREATE_MISSION | `{"T":220,"name":"mission_a","intro":"..."}` |
+| 221 | CMD_MISSION_CONTENT | `{"T":221,"name":"mission_a"}` |
+| 222 | CMD_APPEND_STEP_JSON | `{"T":222,"name":"boot","step":"{\"T\":131,\"cmd\":1}"}` |
+| 223 / 224 | Append step from feedback / delay | `{"T":224,"name":"mission_a","delay":3000}` |
+| 225–231 | Insert / replace / delete steps | see source |
+| 241 | CMD_MOVE_TO_STEP | `{"T":241,"name":"mission_a","stepNum":3}` |
+| 242 | CMD_MISSION_PLAY | `{"T":242,"name":"mission_a","times":-1}` (−1 = loop) |
+| 602 / 603 | Boot mission info / reset | `{"T":602}` / `{"T":603}` |
+
+`boot.mission` runs at power-up. Use it to set feedback flow, heartbeat or ESP-NOW mode persistently.
+
+## ESP-NOW
+
+| T | Name | Example | Notes |
+|---|---|---|---|
+| 300 | CMD_BROADCAST_FOLLOWER | `{"T":300,"mode":1}` / `{"T":300,"mode":0,"mac":"AA:.."}` | Accept broadcast (default) or whitelist one leader |
+| 301 | CMD_ESP_NOW_CONFIG | `{"T":301,"mode":3}` | 0 none, 1 group leader, 2 single leader, 3 follower (default) |
+| 302 | CMD_GET_MAC_ADDRESS | `{"T":302}` | n/a |
+| 303 / 304 | Add / remove peer | `{"T":303,"mac":"FF:FF:FF:FF:FF:FF"}` | n/a |
+| 305 | CMD_ESP_NOW_GROUP_CTRL | `{"T":305,"dev":0,"b":0,"s":0,"e":1.57,"h":1.57,"cmd":0,"megs":"hello"}` | `b,s,e,h` = arm joints. `cmd:1` means `megs` is a JSON command to execute |
+| 306 | CMD_ESP_NOW_SINGLE | `{"T":306,"mac":"FF:FF:FF:FF:FF:FF","dev":0,"b":0,"s":0,"e":0,"h":0,"cmd":1,"megs":"{\"T\":1,\"L\":0.2,\"R\":0.2}"}` | Broadcast or unicast. WiFi must be STA or AP+STA |
+
+## WiFi
+
+| T | Name | Example |
+|---|---|---|
+| 401 | CMD_WIFI_ON_BOOT | `{"T":401,"cmd":3}` (0 off, 1 AP, 2 STA, 3 AP+STA) |
+| 402 | CMD_SET_AP | `{"T":402,"ssid":"UGV","password":"12345678"}` |
+| 403 | CMD_SET_STA | `{"T":403,"ssid":"net","password":"pw"}` |
+| 404 | CMD_WIFI_APSTA | `{"T":404,"ap_ssid":"UGV","ap_password":"12345678","sta_ssid":"net","sta_password":"pw"}` |
+| 405 | CMD_WIFI_INFO | `{"T":405}` |
+| 406 | CMD_WIFI_CONFIG_CREATE_BY_STATUS | `{"T":406}` → `wifiConfig.json` |
+| 407 | CMD_WIFI_CONFIG_CREATE_BY_INPUT | `{"T":407,"mode":3,"ap_ssid":"UGV",...}` |
+| 408 | CMD_WIFI_STOP | `{"T":408}` |
+
+`data/wifiConfig.json` in the vendor source ships with Waveshare's office credentials and AP name `RoArm`. Replace it before building custom firmware.
+
+## Bus servos and system
+
+| T | Name | Example | Notes |
+|---|---|---|---|
+| 501 | CMD_SET_SERVO_ID | `{"T":501,"raw":1,"new":11}` | New servos are ID 1. Max 254; 255 = broadcast |
+| 502 | CMD_SET_MIDDLE | `{"T":502,"id":11}` | ST series only |
+| 503 | CMD_SET_SERVO_PID | `{"T":503,"id":14,"p":16}` | n/a |
+| 600 | CMD_REBOOT | `{"T":600}` | n/a |
+| 601 | CMD_FREE_FLASH_SPACE | `{"T":601}` | n/a |
+| 604 | CMD_NVS_CLEAR | `{"T":604}` | Fixes WiFi problems. Reboot afterwards |
+
+## Recommended host start-up sequence
+
+```json
+{"T":143,"cmd":0}
+{"T":605,"cmd":0}
+{"T":131,"cmd":1}
+{"T":142,"cmd":50}
+{"T":136,"cmd":1000}
+```
+
+This turns echo and debug text off, turns flow feedback on every ~50 ms, and tightens the heartbeat to 1 s.
+Then stream `{"T":1,...}` at ≥ 5 Hz.

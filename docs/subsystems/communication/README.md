@@ -1,0 +1,42 @@
+# Communication
+
+All control uses **JSON objects keyed by `"T"`**. The same JSON works on every transport.
+Full reference: [json-command-set.md](json-command-set.md).
+
+## Transports
+
+| Transport | Details |
+|---|---|
+| USB-C (CP2102) | 115200 8N1, newline-terminated. Windows `COMx`, Linux `/dev/ttyUSB0`. **Most reliable.** Linux: add the user to `dialout`; consider a udev symlink `/dev/rover` |
+| 40-pin UART | ESP32 UART0 (GPIO 1/3), shared with the USB CP2102. Pi pins 8 (TX) / 10 (RX); Pi 4 `/dev/serial0` (ttyS0), Pi 5 `/dev/ttyAMA0`. Disable the serial console first. Often garbled for owners |
+| HTTP over WiFi | `GET http://<ip>/js?json=<url-encoded JSON>`. The response body carries the reply JSON |
+| Web UI | `http://192.168.4.1` (AP). Shows voltage, RSSI, heading, IP, MAC. SLOW / MIDDLE / FAST buttons. Command box. Chromium browsers |
+| ESP-NOW | Peer-to-peer between ESP32 boards. Follower by default. `cmd:1` + `megs` lets one rover drive others |
+
+## WiFi
+
+- Boot mode 3 (AP+STA). AP SSID `UGV`, password `12345678`, IP `192.168.4.1`.
+- Join a network: `{"T":404,"ap_ssid":"UGV","ap_password":"12345678","sta_ssid":"<ssid>","sta_password":"<pw>"}`. The STA IP shows on the OLED "ST" line.
+- WiFi broken: `{"T":604}` (clear NVS), then `{"T":600}` (reboot).
+- **Security:** the default AP password is public. Change it with `T:402` before using a shared site network.
+
+## Heartbeat / watchdog
+
+The firmware stops the motors when no motion command arrives within `HEART_BEAT_DELAY` (default 3000 ms;
+set with `{"T":136,"cmd":ms}`). Hosts must stream motion at ≥ 2–5 Hz. `core.Rover` does this automatically.
+
+## Feedback
+
+| Frame | When |
+|---|---|
+| `T:1001` base info | Continuous after `{"T":131,"cmd":1}` (default off in v0.9); once on `{"T":130}` |
+| `T:1002` IMU | On `{"T":126}` |
+| Echo of commands | Default **on** in v0.9 (`uartCmdEcho = 1`). Disable with `{"T":143,"cmd":0}` |
+| Debug text | `InfoPrint = 1` default. Plain text lines mixed in. Disable with `{"T":605,"cmd":0}` |
+
+Hosts must tolerate non-JSON lines. The core `SerialTransport` passes them through as `{"raw": ...}`.
+
+## Vendor Python demos (in `reference/vendor-code/python_demos/`)
+
+- `serial_simple_ctrl.py <port>`: interactive JSON over serial, with a reader thread.
+- `http_simple_ctrl.py <ip>`: interactive JSON over HTTP.

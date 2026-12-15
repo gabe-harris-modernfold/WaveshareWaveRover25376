@@ -1,0 +1,14 @@
+# Payloads and accessories
+
+| Payload | Connect | Enable / control |
+|---|---|---|
+| 2-DOF pan-tilt (bus servos ID 2 pan, ID 1 tilt) | ST3215 bus port | `{"T":4,"cmd":2}` then `{"T":133,"X":pan,"Y":tilt,"SPD":0,"ACC":0}`. X −180..180, Y −30..90. Steady mode `T:137` |
+| RoArm-M2-S arm (servo IDs 11–15) | ST3215 bus port | `{"T":4,"cmd":1}` then arm commands `T:100–125`. Top-heavy: limit acceleration |
+| ST3215 servos | Bus port, daisy-chained | 1 Mbaud. ID with `T:501`, middle with `T:502` |
+| Small PWM servo | GPIO 4 header | WP90-class only |
+| Lights | GPIO 4 / 5 (raw 3.3 V PWM on the General Driver; 12 V MOSFET outputs only on the ROS Driver board) | `{"T":132,"IO4":0-255,"IO5":0-255}` |
+| LD19 / STL-27L LiDAR | LiDAR port → LiDAR USB-C → host | See [sensors](../sensors/README.md) |
+| Camera | Host USB / CSI | n/a |
+| 4G/5G module | Host | Mentioned for RaspRover |
+
+The WAVE ROVER wiki gives `T:4` gimbal as `cmd:3`. Firmware source and the RaspRover docs use **2**. Trust the source.

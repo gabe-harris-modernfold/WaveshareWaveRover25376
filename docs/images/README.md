@@ -1,0 +1,96 @@
+# Product images
+
+Downloaded from the Waveshare product pages on 2026-12-15, for internal reference. © Waveshare.
+
+## wave-rover
+
+Source: https://www.waveshare.com/wave-rover.htm
+
+| File | Preview |
+|---|---|
+| `WAVE-ROVER-details-1.jpg` | ![](wave-rover/WAVE-ROVER-details-1.jpg) |
+| `WAVE-ROVER-details-3.jpg` | ![](wave-rover/WAVE-ROVER-details-3.jpg) |
+| `WAVE-ROVER-details-5.jpg` | ![](wave-rover/WAVE-ROVER-details-5.jpg) |
+| `WAVE-ROVER-details-7.jpg` | ![](wave-rover/WAVE-ROVER-details-7.jpg) |
+| `WAVE-ROVER-details-9.jpg` | ![](wave-rover/WAVE-ROVER-details-9.jpg) |
+| `WAVE-ROVER-details-11.jpg` | ![](wave-rover/WAVE-ROVER-details-11.jpg) |
+| `WAVE-ROVER-details-13.jpg` | ![](wave-rover/WAVE-ROVER-details-13.jpg) |
+| `WAVE-ROVER-details-15.jpg` | ![](wave-rover/WAVE-ROVER-details-15.jpg) |
+| `WAVE-ROVER-details-17.jpg` | ![](wave-rover/WAVE-ROVER-details-17.jpg) |
+| `WAVE-ROVER-details-19.jpg` | ![](wave-rover/WAVE-ROVER-details-19.jpg) |
+| `WAVE-ROVER-details-21.jpg` | ![](wave-rover/WAVE-ROVER-details-21.jpg) |
+| `WAVE-ROVER-details-23.jpg` | ![](wave-rover/WAVE-ROVER-details-23.jpg) |
+| `WAVE-ROVER-details-25-1.jpg` | ![](wave-rover/WAVE-ROVER-details-25-1.jpg) |
+| `WAVE-ROVER-details-25-2.jpg` | ![](wave-rover/WAVE-ROVER-details-25-2.jpg) |
+| `WAVE-ROVER-details-25-3.jpg` | ![](wave-rover/WAVE-ROVER-details-25-3.jpg) |
+| `WAVE-ROVER-details-27.jpg` | ![](wave-rover/WAVE-ROVER-details-27.jpg) |
+| `WAVE-ROVER-details-29.jpg` | ![](wave-rover/WAVE-ROVER-details-29.jpg) |
+| `WAVE-ROVER-details-31.jpg` | ![](wave-rover/WAVE-ROVER-details-31.jpg) |
+| `WAVE-ROVER-details-33.jpg` | ![](wave-rover/WAVE-ROVER-details-33.jpg) |
+| `WAVE-ROVER-details-pack.jpg` | ![](wave-rover/WAVE-ROVER-details-pack.jpg) |
+| `WAVE-ROVER-details-size-1.jpg` | ![](wave-rover/WAVE-ROVER-details-size-1.jpg) |
+| `WAVE-ROVER-details-size-2.jpg` | ![](wave-rover/WAVE-ROVER-details-size-2.jpg) |
+| `wave-rover-1.jpg` | ![](wave-rover/wave-rover-1.jpg) |
+| `wave-rover-2.jpg` | ![](wave-rover/wave-rover-2.jpg) |
+| `wave-rover-3.jpg` | ![](wave-rover/wave-rover-3.jpg) |
+| `wave-rover-4.jpg` | ![](wave-rover/wave-rover-4.jpg) |
+| `wave-rover-5.jpg` | ![](wave-rover/wave-rover-5.jpg) |
+| `wave-rover-6.jpg` | ![](wave-rover/wave-rover-6.jpg) |
+| `wave-rover-7.jpg` | ![](wave-rover/wave-rover-7.jpg) |
+
+## general-driver-for-robots
+
+Source: https://www.waveshare.com/general-driver-for-robots.htm
+
+| File | Preview |
+|---|---|
+| `General-Driver-for-Robots-details-1.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-1.jpg) |
+| `General-Driver-for-Robots-details-3.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-3.jpg) |
+| `General-Driver-for-Robots-details-5.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-5.jpg) |
+| `General-Driver-for-Robots-details-7.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-7.jpg) |
+| `General-Driver-for-Robots-details-9.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-9.jpg) |
+| `General-Driver-for-Robots-details-11.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-11.jpg) |
+| `General-Driver-for-Robots-details-13.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-13.jpg) |
+| `General-Driver-for-Robots-details-15.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-15.jpg) |
+| `General-Driver-for-Robots-details-17.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-17.jpg) |
+| `General-Driver-for-Robots-details-19.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-19.jpg) |
+| `General-Driver-for-Robots-details-21.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-21.jpg) |
+| `General-Driver-for-Robots-details-intro.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-intro.jpg) |
+| `General-Driver-for-Robots-details-size.jpg` | ![](general-driver-for-robots/General-Driver-for-Robots-details-size.jpg) |
+| `general-driver-for-robots-1_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-1_1.jpg) |
+| `general-driver-for-robots-2_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-2_1.jpg) |
+| `general-driver-for-robots-3_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-3_1.jpg) |
+| `general-driver-for-robots-4_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-4_1.jpg) |
+| `general-driver-for-robots-5_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-5_1.jpg) |
+| `general-driver-for-robots-6_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-6_1.jpg) |
+| `general-driver-for-robots-7_1.jpg` | ![](general-driver-for-robots/general-driver-for-robots-7_1.jpg) |
+
+## ups-module-3s
+
+Source: https://www.waveshare.com/ups-module-3s.htm
+
+| File | Preview |
+|---|---|
+| `UPS-Module-3S-details-1.jpg` | ![](ups-module-3s/UPS-Module-3S-details-1.jpg) |
+| `UPS-Module-3S-details-2-1.jpg` | ![](ups-module-3s/UPS-Module-3S-details-2-1.jpg) |
+| `UPS-Module-3S-details-2-2.jpg` | ![](ups-module-3s/UPS-Module-3S-details-2-2.jpg) |
+| `UPS-Module-3S-details-3.gif` | ![](ups-module-3s/UPS-Module-3S-details-3.gif) |
+| `UPS-Module-3S-details-5.jpg` | ![](ups-module-3s/UPS-Module-3S-details-5.jpg) |
+| `UPS-Module-3S-details-7.jpg` | ![](ups-module-3s/UPS-Module-3S-details-7.jpg) |
+| `UPS-Module-3S-details-9.jpg` | ![](ups-module-3s/UPS-Module-3S-details-9.jpg) |
+| `UPS-Module-3S-details-11.jpg` | ![](ups-module-3s/UPS-Module-3S-details-11.jpg) |
+| `UPS-Module-3S-details-13.jpg` | ![](ups-module-3s/UPS-Module-3S-details-13.jpg) |
+| `UPS-Module-3S-details-15.jpg` | ![](ups-module-3s/UPS-Module-3S-details-15.jpg) |
+| `UPS-Module-3S-details-17.jpg` | ![](ups-module-3s/UPS-Module-3S-details-17.jpg) |
+| `UPS-Module-3S-details-19.jpg` | ![](ups-module-3s/UPS-Module-3S-details-19.jpg) |
+| `UPS-Module-3S-details-inter.jpg` | ![](ups-module-3s/UPS-Module-3S-details-inter.jpg) |
+| `UPS-Module-3S-details-intro.jpg` | ![](ups-module-3s/UPS-Module-3S-details-intro.jpg) |
+| `UPS-Module-3S-details-pack.jpg` | ![](ups-module-3s/UPS-Module-3S-details-pack.jpg) |
+| `UPS-Module-3S-details-size.jpg` | ![](ups-module-3s/UPS-Module-3S-details-size.jpg) |
+| `dsc_0344.jpg` | ![](ups-module-3s/dsc_0344.jpg) |
+| `ups-module-3s-1.jpg` | ![](ups-module-3s/ups-module-3s-1.jpg) |
+| `ups-module-3s-2_3.jpg` | ![](ups-module-3s/ups-module-3s-2_3.jpg) |
+| `ups-module-3s-4_3.jpg` | ![](ups-module-3s/ups-module-3s-4_3.jpg) |
+| `ups-module-3s-5.jpg` | ![](ups-module-3s/ups-module-3s-5.jpg) |
+| `ups-module-3s-6.jpg` | ![](ups-module-3s/ups-module-3s-6.jpg) |
+| `ups-module-3s-7.jpg` | ![](ups-module-3s/ups-module-3s-7.jpg) |

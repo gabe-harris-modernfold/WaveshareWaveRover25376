@@ -1,0 +1,105 @@
+# WAVE ROVER: master specification
+
+Single source of truth for numbers. Every row cites its source:
+
+- **PP**: [product page](https://www.waveshare.com/wave-rover.htm)
+- **WK**: [wiki](https://www.waveshare.com/wiki/WAVE_ROVER)
+- **FW**: vendor firmware v0.9 source (`reference/vendor-code/WAVE_ROVER_V0.9_firmware`)
+- **GD**: [General Driver wiki](https://www.waveshare.com/wiki/General_Driver_for_Robots)
+- **UPS**: [UPS Module 3S wiki](https://www.waveshare.com/wiki/UPS_Module_3S)
+- **SCH**: schematics in `hardware/schematics/`
+- **CR**: [community field review](../references/community-field-review.md)
+- **A**: analysis (calculated)
+
+**Status values:** ✅ vendor-stated or verified in source · ⚠️ conflicting or estimated · ❓ unknown
+
+## Identity
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| Product | WAVE ROVER, flexible and expandable 4WD mobile robot chassis | PP | ✅ |
+| Vendor part no. | 25376 | PP, CR | ✅ |
+| Price | $89.99 direct; $99–130 retail | PP, CR | ✅ |
+| Warranty | 12 months; 15-day return | CR | ✅ |
+| Firmware ID | `mainType = 1` (1 WAVE ROVER, 2 UGV02, 3 UGV01) | FW | ✅ |
+| Siblings | UGV01 (tracked), UGV02 (6x4), RaspRover (this chassis with a Pi and encoder motors) | PP | ✅ |
+
+## Mechanical
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| Outline L × W × H | 194 × 168 × 100 mm | PP | ✅ |
+| Chassis height | 33.70 mm | PP | ✅ |
+| Upper surface area | 17 551 mm² | PP | ✅ |
+| Mass | 860 g (without cells) | PP | ✅ |
+| Body | 2 mm 5052 aluminium alloy | PP | ✅ |
+| Tyres | 80 mm dia × 42.5 mm wide, nylon hub, rubber tyre | PP | ✅ |
+| Track width (wheel centres) | 0.125 m (firmware `TRACK_WIDTH`, mainType 1) | FW | ✅ |
+| Wheelbase (axle centres) | 97.0 mm (hub centres in chassis DXF, drawing 1:1) | DXF | ✅ verify on unit |
+| Ground clearance | not published | n/a | ❓ |
+| Payload | 0.8 kg | PP | ✅ (marginal for turning, see drivetrain) |
+| Climb / step | 22° slope / 40 mm vertical | PP | ⚠️ lightly loaded only (A) |
+| Turning radius | 0 m (in-place rotation, skid steer) | PP | ✅ |
+| Suspension | shock-absorbing (type not specified) | PP | ❓ |
+| Mounting | plate for Pi 4B/5/Zero, Jetson Nano/Orin Nano, LD19/STL-27L LiDAR, pan-tilt | PP, WK | ✅ |
+
+## Drivetrain
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| Layout | 4WD skid steer, left pair on channel A, right pair on channel B | FW, GD | ✅ |
+| Motors | 4 × GF12-N20 12 V gear motor ("12V200rpm") | WK | ✅ |
+| No-load speed | 66 ±10 % rpm (table) vs 200 rpm (model name) | WK | ⚠️ |
+| Rated / stall current | 0.055 A / 0.45 A | WK | ✅ |
+| Rated / stall torque | 0.09 / 0.7 kg·cm | WK | ✅ |
+| Rated power | 1.5 W (implausible; ≈0.36 W max mechanical at 200 rpm) | WK, A | ⚠️ |
+| Gear ratio | ~1:150–1:200 | CR | ⚠️ |
+| Encoders | none | WK | ✅ |
+| Motor driver | TB6612FNG (VM ≤ 15 V, 1.2 A avg / 3.2 A peak per channel) | GD | ✅ |
+| PWM | 100 kHz, 8-bit, LEDC channels 5/6 | FW | ✅ |
+| Speed claimed / realistic | 1.25 m/s claimed; ~0.8–0.85 m/s realistic | PP, CR | ⚠️ |
+| T:1 scaling | PWM = value × 512 × spd_rate, so 0.5 → 255 (full) | FW | ✅ |
+| Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) | CR | ⚠️ |
+| Heartbeat stop | 3000 ms default, settable with `T:136` | FW | ✅ |
+
+## Power
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| Battery | 3 × 18650 Li-ion in series (3S), not included | WK, UPS | ✅ |
+| Pack voltage | 9.0 V cutoff, 11.1 V nominal, 12.6 V full | A, CR | ✅ |
+| "7800 mAh" | marketing sum of 3 × 2600 mAh; real pack = 1 cell's mAh at 11.1 V | WK, A | ⚠️ |
+| Charger | 12.6 V 2 A **CC/CV adapter** (the UPS has no charger IC; input → 3 A PTC fuse → SMAJ13A TVS → ideal diode → battery) | UPS, SCH | ✅ |
+| UPS board | Waveshare UPS Module 3S, 60 × 93 mm | UPS | ✅ |
+| UPS 5 V rail | 5 V 5 A (SY8286 buck) | UPS, CR | ✅ |
+| UPS 3.3 V rail | 300 mA | UPS | ✅ |
+| Protection | S-8254AA 3S protector + back-to-back AO4407A; HY2213 balancer per cell (62 Ω bleed); reverse-cell LEDs | UPS, SCH | ✅ |
+| UPS monitor | INA219 @ **0x41**, 0.1 Ω shunt, bidirectional battery current, on the UPS I²C header (3.3/5 V jumper) | SCH | ✅ |
+| Driver-board input | DC 7–13 V, XH2.54 | GD | ✅ |
+| Driver-board 5 V | MP8759 buck, 5 V 5 A, for host computer | SCH | ✅ |
+| Monitor | INA219 @ 0x42, 0.01 Ω shunt, PG_320, 16 V range. Shunt sits only in the 5 V-buck branch, so voltage = pack, **current excludes motors/servos** | FW, SCH | ✅ |
+| INA219 offset | reads ~0.65 V below pack (input diode / FET drop) | CR | ⚠️ |
+
+## Controller (General Driver for Robots)
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| MCU | ESP32-WROOM-32UE (IPEX1 antenna), 240 MHz dual-core, 4 MB flash | GD, CR | ✅ |
+| Board size | 65 × 65 mm, holes 49 × 58 mm, Ø3 mm | GD | ✅ |
+| IMU | QMI8658C 6-axis + AK09918C magnetometer | GD, FW | ✅ |
+| Barometer | BMP280 on 1.8 V IMU sub-bus @ 0x77 | SCH | ⚠️ populated? |
+| USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230 | GD, SCH | ✅ |
+| OLED | 0.91" SSD1306 128 × 32 @ 0x3C | GD | ✅ |
+| Storage | microSD (HSPI 14/12/13/15) + LittleFS in flash | GD, FW | ✅ |
+| Arduino core | ESP32 Arduino 2.0.11, board "ESP32 Dev Module" | GD | ✅ |
+
+## Communication
+
+| Item | Value | Src | Status |
+|---|---|---|---|
+| Serial | 115200 8N1, newline JSON (USB-C CP2102 or 40-pin GPIO1/3) | FW | ✅ |
+| WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1; boot mode 3 (AP+STA) | WK, FW | ✅ |
+| HTTP | `GET /js?json=<cmd>` | WK | ✅ |
+| ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
+| Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
+| Servo bus | UART1 1 Mbaud on GPIO 18/19 | FW | ✅ |

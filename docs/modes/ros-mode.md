@@ -1,0 +1,65 @@
+# ROS mode (ROS 2)
+
+Target: ROS 2 Humble (Ubuntu 22.04) or Jazzy (Ubuntu 24.04) on the host computer (Pi 4B/5, Jetson).
+
+```
+ teleop / Nav2 ─/cmd_vel─► wave_rover_driver ─(core.Rover, serial JSON)─► ESP32 ─► motors
+                              ├─► /imu/data          sensor_msgs/Imu          (T:1002, polled at imu_poll_hz)
+                              ├─► /battery_state     sensor_msgs/BatteryState (T:1001 "v")
+                              └─► /wave_rover/raw    std_msgs/String          (every feedback line)
+ wave_rover_description ─► robot_state_publisher ─► TF (base_footprint, base_link, wheels, imu_link, laser)
+ LD19 ─(LiDAR USB-C, 230400)─► ldlidar_stl_ros2 ─► /scan ─► rf2o_laser_odometry ─► /odom ─► slam_toolbox / Nav2
+```
+
+## Packages (`ros/src`)
+
+| Package | Contents |
+|---|---|
+| `wave_rover_driver` | Python node `wave_rover_node`; params in `config/driver.yaml` |
+| `wave_rover_description` | `urdf/wave_rover.urdf.xacro` (track 0.125, wheelbase 0.097, wheel r 0.040), `display.launch.py` |
+| `wave_rover_bringup` | `bringup.launch.py` = description + driver; put Nav2 / SLAM params in `config/` |
+
+## Build and run
+
+```bash
+cd ros
+rosdep install --from-paths src -y --ignore-src
+pip install -e ../core
+colcon build --symlink-install
+source install/setup.bash
+ros2 launch wave_rover_bringup bringup.launch.py port:=/dev/ttyUSB0
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
+```
+
+Serial port: USB-C CP2102 `/dev/ttyUSB0` (recommended). 40-pin: Pi 4 `/dev/serial0`, Pi 5 `/dev/ttyAMA0`, with the
+serial console disabled ([host-computer](../subsystems/host-computer/README.md)).
+
+## Driver parameters
+
+| Param | Default | Notes |
+|---|---|---|
+| `port`, `baud` | `/dev/ttyUSB0`, 115200 | n/a |
+| `track_width` | 0.125 | Firmware value. Raise it if turns undershoot (skid steer) |
+| `max_wheel_speed` | 0.85 | m/s at T:1 = 0.5. Calibrate |
+| `deadband` | 0.02 | Commands below this are sent as 0 |
+| `cmd_timeout_s` | 0.5 | Driver stops if `/cmd_vel` goes quiet |
+| `keepalive_hz` | 5 | Re-sends the last command (firmware heartbeat 3 s) |
+| `imu_poll_hz` | 20 | `T:126` polling rate |
+| `accel_scale`, `gyro_scale` | mg→m/s², °/s→rad/s | **Unverified** units; check at rest |
+
+## Design notes
+
+- **Odometry:** no encoders, so the driver publishes no `/odom`. Use `rf2o_laser_odometry` (proven by `waver_ros` and
+  `amurshid`) or Cartographer, and fuse IMU gyro with `robot_localization`. Treat IMU yaw as low-confidence.
+- **`T:13` vs `T:1`:** both are open-loop on this robot. The driver uses `T:1` with its own calibrated kinematics.
+- **Safety:** two watchdogs: driver `cmd_timeout_s`, and firmware heartbeat (can be tightened with `{"T":136,"cmd":1000}`).
+
+## Community-proven settings
+
+| Setting | Value | Source |
+|---|---|---|
+| DDS on Pi 4 | Cyclone DDS, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` | waver_ros |
+| Nav2 RPP (spin deadband) | `max_angular_accel: 200.0`, `rotate_to_heading_angular_vel: 10.0`, `max_rotational_vel: 10.0` | amurshid |
+| Realistic max speed | 0.8 m/s | amurshid |
+| LD19 | `ldlidar_stl_ros2`, `ld19.launch.py`, 230400 baud, frame `base_laser` / `laser` | Waveshare tutorial |
+| Footprint | ≈ 0.194 × 0.168 m rectangle | spec |

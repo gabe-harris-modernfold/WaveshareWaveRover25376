@@ -1,0 +1,125 @@
+"""ROS 2 node for the WAVE ROVER.
+
+Subscribes /cmd_vel (geometry_msgs/Twist) and sends open-loop T:1 wheel commands through the shared
+`wave_rover` core library. Publishes IMU (T:1002 frames), battery voltage (T:1001 "v") and every raw
+feedback line.
+
+Feedback formats come from the vendor firmware source (reference/vendor-code/WAVE_ROVER_V0.9_firmware):
+  T:1001 {"T":1001,"L":pwmL,"R":pwmR,"r":roll_deg,"p":pitch_deg,"y":yaw_deg,"temp":C,"v":volts}
+         (on WAVE ROVER L/R echo the commanded PWM, not measured speed)
+  T:1002 {"T":1002,"r","p","y","ax","ay","az","gx","gy","gz","mx","my","mz","temp"}
+         (accel/gyro unit scaling is unverified; see params accel_scale / gyro_scale)
+"""
+import json
+import math
+import time
+
+import rclpy
+from geometry_msgs.msg import Twist
+from rclpy.node import Node
+from sensor_msgs.msg import BatteryState, Imu
+from std_msgs.msg import String
+
+from wave_rover import DiffDriveConfig, Rover, SerialTransport
+from wave_rover import commands as c
+
+
+def euler_to_quat(roll, pitch, yaw):
+    cr, sr = math.cos(roll / 2), math.sin(roll / 2)
+    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
+    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+    return (sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy,
+            cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy)
+
+
+class WaveRoverNode(Node):
+    def __init__(self):
+        super().__init__("wave_rover")
+        p = self.declare_parameter
+        port = p("port", "/dev/ttyUSB0").value
+        baud = p("baud", 115200).value
+        self.cmd_timeout = p("cmd_timeout_s", 0.5).value
+        self.imu_frame = p("imu_frame", "imu_link").value
+        self.publish_orientation = p("publish_orientation", True).value
+        self.accel_scale = p("accel_scale", 9.80665 / 1000.0).value   # assumes mg -> m/s^2 (unverified)
+        self.gyro_scale = p("gyro_scale", math.pi / 180.0).value      # assumes deg/s -> rad/s (unverified)
+        kin = DiffDriveConfig(
+            track_width=p("track_width", 0.125).value,
+            max_wheel_speed=p("max_wheel_speed", 0.85).value,
+            deadband=p("deadband", 0.02).value,
+        )
+        imu_hz = p("imu_poll_hz", 20.0).value
+
+        self.rover = Rover(SerialTransport(port, baud), keepalive_hz=p("keepalive_hz", 5.0).value, kinematics=kin)
+        self.rover.add_listener(self._on_feedback)
+        self.rover.send(c.echo(False))
+        self.rover.send(c.feedback_continuous(True))
+
+        self.pub_imu = self.create_publisher(Imu, "imu/data", 10)
+        self.pub_bat = self.create_publisher(BatteryState, "battery_state", 10)
+        self.pub_raw = self.create_publisher(String, "wave_rover/raw", 50)
+        self.create_subscription(Twist, "cmd_vel", self._on_cmd_vel, 10)
+        self.create_timer(1.0 / imu_hz, lambda: self.rover.send(c.imu_request()))
+        self.create_timer(0.1, self._watchdog)
+        self._last_cmd = 0.0
+        self._moving = False
+        self.get_logger().info(f"WAVE ROVER on {port} @ {baud}")
+
+    def _on_cmd_vel(self, msg: Twist):
+        self._last_cmd = time.monotonic()
+        self._moving = bool(msg.linear.x or msg.angular.z)
+        self.rover.drive(msg.linear.x, msg.angular.z)
+
+    def _watchdog(self):
+        if self._moving and time.monotonic() - self._last_cmd > self.cmd_timeout:
+            self._moving = False
+            self.rover.stop()
+
+    def _on_feedback(self, msg: dict):
+        self.pub_raw.publish(String(data=json.dumps(msg)))
+        t = msg.get("T")
+        if t == 1001 and "v" in msg:
+            b = BatteryState()
+            b.header.stamp = self.get_clock().now().to_msg()
+            b.voltage = float(msg["v"])
+            b.power_supply_technology = BatteryState.POWER_SUPPLY_TECHNOLOGY_LION
+            b.present = True
+            self.pub_bat.publish(b)
+        elif t == 1002:
+            m = Imu()
+            m.header.stamp = self.get_clock().now().to_msg()
+            m.header.frame_id = self.imu_frame
+            if self.publish_orientation and all(k in msg for k in ("r", "p", "y")):
+                d = math.radians
+                x, y, z, w = euler_to_quat(d(msg["r"]), d(msg["p"]), d(msg["y"]))
+                m.orientation.x, m.orientation.y, m.orientation.z, m.orientation.w = x, y, z, w
+                m.orientation_covariance = [0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.5]  # yaw is poor (community)
+            else:
+                m.orientation_covariance[0] = -1.0
+            m.angular_velocity.x = msg.get("gx", 0.0) * self.gyro_scale
+            m.angular_velocity.y = msg.get("gy", 0.0) * self.gyro_scale
+            m.angular_velocity.z = msg.get("gz", 0.0) * self.gyro_scale
+            m.linear_acceleration.x = msg.get("ax", 0.0) * self.accel_scale
+            m.linear_acceleration.y = msg.get("ay", 0.0) * self.accel_scale
+            m.linear_acceleration.z = msg.get("az", 0.0) * self.accel_scale
+            self.pub_imu.publish(m)
+
+    def destroy_node(self):
+        self.rover.close()
+        super().destroy_node()
+
+
+def main():
+    rclpy.init()
+    node = WaveRoverNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,26 @@
+# Known issues and fixes
+
+Consolidated from the [community field review](references/community-field-review.md) §10, the firmware source, and the vendor wikis.
+
+| Issue | Cause | Fix / workaround |
+|---|---|---|
+| Can't find the WiFi password | No printed docs | AP `UGV` / `12345678`, http://192.168.4.1 |
+| Motion stops after 3 s | Firmware heartbeat | Stream `T:1` at ≥ 2–5 Hz, or change `T:136` |
+| Won't rotate at small commands (Nav2 stuck) | Skid-steer scrub plus deadband (~0.18) | Higher angular minimums. RPP: `max_angular_accel 200`, `rotate_to_heading_angular_vel 10` |
+| Won't turn with payload | Stall torque 0.7 kg·cm | Reduce mass, lower the CG, fit higher-torque or encoder motors |
+| Stalls on carpet / below full throttle with a Jetson | Same | Lighter host; smooth floors |
+| Robot veers | Motor mismatch | `{"T":138,"L":0.98,"R":1}` then `{"T":140}` |
+| 40-pin UART garbled or one-way | Pi console on UART, baud / framing, shared UART0 | Disable the console; use USB-C CP2102; Jetson: enable RTS/CTS or use USB |
+| UPS squeal / 5 V latches off with a Jetson | SY8286 5 V overload | Power the Jetson from the battery rail; pull the cells to reset |
+| Rover only runs while charging | Protection tripped / dead cell | Measure the cells; press BOOT; replace the cell |
+| No output after inserting cells | Protection IC asleep | Press BOOT on the UPS |
+| No CP210x port on Windows | Driver | Install the Silicon Labs VCP driver |
+| Web UI gone after a custom upload | Firmware overwritten | Flash the factory image |
+| `ledcSetup` compile error | ESP32 core 3.x | Use core 2.0.11 |
+| INA219 voltage low | ~0.65 V input drop | Offset the thresholds |
+| Yaw drift | Mahony yaw with uncalibrated gyro / mag | `T:127` calibration; fuse raw IMU externally; LiDAR odometry |
+| Wheels driven backwards in linorobot2 | Pin order | Motor 1 = 17/21, motor 2 = 23/22, IN-A forward |
+| Cells don't fit | Protected cells are too long | Flat-top unprotected ~65 mm cells |
+| Wheels loose / motor DOA | QC | Thread-locker; RMA |
+| Gimbal not responding | Wrong module code | `{"T":4,"cmd":2}` (not 3 as on the WR wiki) |
+| Wiki errors | Vendor | Serial demo usage line repeats the HTTP command; motor table contradicts itself; FAQ runtime blank |

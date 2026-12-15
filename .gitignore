@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# ROS 2 colcon workspace outputs
+ros/build/
+ros/install/
+ros/log/
+
+# Vendor downloads (fetched by tools/fetch_vendor_assets.ps1)
+vendor/*
+!vendor/README.md
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

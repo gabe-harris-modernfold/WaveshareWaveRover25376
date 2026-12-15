@@ -1,0 +1,10 @@
+# Local mode defaults (override with CLI flags)
+serial_port: COM5          # Windows USB-C; Pi 40-pin: /dev/ttyAMA0 or /dev/serial0
+http_host: 192.168.4.1     # robot AP default
+keepalive_hz: 5
+kinematics:
+  track_width: 0.125       # firmware TRACK_WIDTH (mainType 1)
+  max_wheel_speed: 0.85    # community estimate; vendor claims 1.25
+teleop:
+  linear_speed: 0.4        # m/s
+  angular_speed: 2.0       # rad/s
