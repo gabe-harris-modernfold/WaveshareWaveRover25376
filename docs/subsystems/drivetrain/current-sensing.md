@@ -17,7 +17,7 @@ There are no wheel encoders, so motor current is the only signal the robot has f
 | Fact | Source |
 |---|---|
 | The TB6612FNG has no current-sense output | [chips.md](../../../hardware/chips.md), TB6612FNG datasheet |
-| Each TB6612 channel drives **two motors in parallel** (A = left pair, B = right pair), on one PH2.0 2P port and one PH2.0 6P port per channel | [drivetrain](README.md), [BOM](../../bom.md) connectors; which motor sits on which port is open question 9 |
+| Each TB6612 channel drives **two motors in parallel** (A = left pair, B = right pair), on **two 2-pin ports per channel** (MOTOR-A1/A2 share nets MA1/MA2, MOTOR-B1/B2 share MB1/MB2); the 6-pin encoder port (H3/H4) is a third connection to the same channel | [General Driver schematic](../../../hardware/schematics/General_Driver_for_Robots.md) (MOTOR-x, H3, H4 rows); which motor sits on which port is open question 9 |
 | The driver INA219 (0x42, 0.01 Ω) sits only in the 5 V-buck branch: **its current excludes the motors** | [robot-spec](../../ai-context/robot-spec.md) |
 | The UPS INA219 (0x41, 0.1 Ω) measures the **total** battery current, motors included | [robot-spec](../../ai-context/robot-spec.md) |
 
