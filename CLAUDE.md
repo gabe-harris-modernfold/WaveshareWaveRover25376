@@ -15,7 +15,7 @@ the robot or changing code, load the context below.
 7. `docs/modes/local-mode.md` / `docs/modes/ros-mode.md`: depending on the task.
 8. `docs/ai-context/open-questions.md`: what is unknown. Never invent values listed there.
 
-Deep references: `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
+Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with datasheet), `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
 `ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 

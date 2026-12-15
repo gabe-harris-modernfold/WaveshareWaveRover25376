@@ -59,7 +59,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | NDC7002N | I²C level shifter (3.3 / 5 V jumper) | SCH |
 | RT9193 | 3.3 V LDO | SCH |
 
-(Full designator-level component lists: `hardware/schematics/*.md`.)
+(Full chip list with datasheets: [hardware/chips.md](../hardware/chips.md). Designator-level lists: `hardware/schematics/*.md`.)
 
 ## 3. Connectors and cables (complete)
 
