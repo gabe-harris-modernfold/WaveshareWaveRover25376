@@ -1,6 +1,6 @@
 # ROS mode (ROS 2)
 
-Target: ROS 2 Humble (Ubuntu 22.04) or Jazzy (Ubuntu 24.04) on the host computer (Pi 4B/5, Jetson).
+Target: **ROS 2 Jazzy on Ubuntu 24.04, Raspberry Pi 5** (project decision). Humble on Ubuntu 22.04 also works on other hosts.
 
 ```
  teleop / Nav2 ─/cmd_vel─► wave_rover_driver ─(core.Rover, serial JSON)─► ESP32 ─► motors

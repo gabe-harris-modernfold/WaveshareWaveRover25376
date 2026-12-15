@@ -1,6 +1,6 @@
 # Host computer
 
-> **Project decision (2026-12-15): Raspberry Pi only.** Full setup in [Raspberry Pi setup](../../guides/raspberry-pi-setup.md). Jetson rows below are reference only.
+> **Project decision (2026-12-15): Raspberry Pi 5.** Full setup in [Raspberry Pi setup](../../guides/raspberry-pi-setup.md). Jetson rows below are reference only.
 
 | Host | Status | Notes |
 |---|---|---|

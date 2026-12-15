@@ -1,6 +1,6 @@
 # Raspberry Pi host setup
 
-The chosen host is a Raspberry Pi ([decision](../project/decisions.md)). This guide covers mechanical fit, power,
+The chosen host is a **Raspberry Pi 5** ([decision](../project/decisions.md)). Pi 4B notes are kept for reference. This guide covers mechanical fit, power,
 serial, I²C, LiDAR, OS / ROS choice, and the schematic-level gotchas specific to the General Driver for Robots.
 Sources: `hardware/schematics/General_Driver_for_Robots.md` (40-pin header, power tree), vendor wikis,
 the [community field review](../references/community-field-review.md).
@@ -17,7 +17,7 @@ the [community field review](../references/community-field-review.md).
 | Power from the GPIO header | Fine | Fine, but USB ports are limited to 600 mA unless `usb_max_current_enable=1` (see §3) |
 | Mass | ~46 g | ~46 g (+ cooler) |
 
-**Recommendation:** Pi 5 (4 GB+) for ROS 2 + LiDAR SLAM. A Pi 4B (4 GB) is adequate for teleop and local mode.
+**Chosen: Pi 5 (4 GB+).** A Pi 4B (4 GB) would only be adequate for teleop and local mode.
 
 ## 2. Mechanical
 
@@ -34,7 +34,9 @@ From the schematic: battery → reverse FET → switch → INA219 shunt → **MP
 |---|---|
 | Budget | 5 A shared by the Pi, LiDAR (~0.2–0.3 A for LD19), PWM servo header and logic. A Pi 5 + LD19 + USB camera fits |
 | No Pi input protection | Header power bypasses the Pi's USB-C input path. Don't also plug a USB-C PSU into the Pi |
-| Pi 5 USB limit | Without USB-PD negotiation the Pi 5 caps USB at 600 mA and warns. If total load allows, add `usb_max_current_enable=1` to `/boot/firmware/config.txt` |
+| Pi 5 USB limit | Powered via the header there is no USB-PD negotiation, so the Pi 5 assumes a 3 A supply, caps USB at 600 mA total and warns at boot. The driver board's 5 A buck can supply more, so add `usb_max_current_enable=1` to `/boot/firmware/config.txt` (and optionally `PSU_MAX_CURRENT=5000` via `sudo rpi-eeprom-config --edit`). Keep total 5 V load (Pi + USB devices + LiDAR + servos) under 5 A |
+| Pi 5 undervoltage | The buck is ≈5.1 V at the board; header pins and connector add drop. Check `vcgencmd get_throttled` (want `0x0`) under load; ⚠️ unmeasured |
+| Pi 5 cooling | Inverted mount with the SoC facing the driver board: the Pi 5 throttles at 85 °C without cooling. Use the Active Cooler only if it clears (⚠️ measure), else a low-profile heatsink + `vcgencmd measure_temp` monitoring |
 | Power switch | The board's slide switch cuts the Pi too. **Shut the Pi down before switching off** (SD card corruption) |
 | USB back-feed | With the board switched off, a laptop on the ESP32 USB-C will try to power the Pi through the diode. Avoid |
 | Low battery | The pack drops out at ~9 V (UPS protection) with no warning to the Pi. Add a watchdog that runs `shutdown` when `T:1001.v` < ~10.2 V (pack ≈ 10.8 V after the ~0.65 V offset) |
@@ -43,6 +45,8 @@ From the schematic: battery → reverse FET → switch → INA219 shunt → **MP
 ## 4. Serial link to the ESP32
 
 Two options. Both reach ESP32 UART0 at **115200**:
+
+On the Pi 5 the 40-pin UART is **`/dev/ttyAMA0`** (enable with `dtparam=uart0=on`); `/dev/ttyAMA10` is the separate debug connector.
 
 | Option | Device | Pros / cons |
 |---|---|---|
@@ -76,7 +80,7 @@ Install `tools/99-wave-rover.rules`, then edit the `KERNELS` paths to match your
 ### Test
 
 ```bash
-python local/cli.py --serial /dev/ttyAMA0 '{"T":143,"cmd":0}' '{"T":130}'
+python local/cli.py --serial /dev/ttyAMA0 '{"T":143,"cmd":0}' '{"T":130}'   # Pi 5 GPIO UART
 ```
 
 You should get a `{"T":1001,...}` line back.
@@ -107,6 +111,8 @@ ros2 launch ldlidar_stl_ros2 ld19.launch.py     # set port_name to /dev/lidar (u
 
 ## 7. OS and ROS 2
 
+Pi 5 is the target; the Pi 4B column is reference only.
+
 | Step | Pi 5 | Pi 4B |
 |---|---|---|
 | OS | Ubuntu Server 24.04 (64-bit) | Ubuntu Server 22.04 or 24.04 |
@@ -124,5 +130,6 @@ Local mode (no ROS) works on Raspberry Pi OS too: `pip install -e core && python
 - [ ] `i2c-1` left unused; UPS INA219 on a separate bus (optional)
 - [ ] udev `/dev/rover` and `/dev/lidar`
 - [ ] Low-battery shutdown watchdog installed
-- [ ] Pi 5: `usb_max_current_enable=1` decided on
+- [ ] `usb_max_current_enable=1` set (+ optional `PSU_MAX_CURRENT=5000`)
+- [ ] `vcgencmd get_throttled` = `0x0` while driving; SoC temp < 80 °C
 - [ ] Cyclone DDS configured

@@ -21,7 +21,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 
 ## Project decisions
 
-- **Host computer: Raspberry Pi only** (no Jetson for now). See `docs/project/decisions.md` and `docs/guides/raspberry-pi-setup.md`.
+- **Host computer: Raspberry Pi 5** (Ubuntu 24.04 + ROS 2 Jazzy; no Jetson for now). See `docs/project/decisions.md` and `docs/guides/raspberry-pi-setup.md`.
 - The Pi's I²C-1 (GPIO2/3) is wired onto the ESP32's I²C bus. Never use `i2c-1` from the Pi; use the ESP32 feedback or a separate bus (i2c3 on GPIO4/5).
 
 ## Facts that are easy to get wrong
