@@ -108,6 +108,12 @@ Only the AS7341 and the 2 white LEDs are confirmed from the listing images. The 
 | AS7341 | Q | BSS138 ×2 (Adafruit ref.) | various | I²C shift to 1.8 V | n/a | n/a |
 | AS7341 | LED | White LED (Adafruit: 1 × EAHC2835WD6; **owned board: 2 × white LEDs**, part unknown) | n/a | Illumination | n/a | n/a |
 
+## Available add-ons: DFRobot C4001 radars (SEN0609, SEN0610)
+
+| Board | Ref | Part | Manufacturer | Function | Key ratings / facts | Datasheet |
+|---|---|---|---|---|---|---|
+| SEN0609 / SEN0610 | n/a | 24 GHz FMCW radar SoC (QFN, **not named** by DFRobot) ⚠️ | ? | Presence, distance and speed radar with integrated patch antennas | 3.3/5 V module supply | [SEN0609 module datasheet + protocol](datasheets/SEN0609_C4001_25m_DFRobot_datasheet.pdf), [dimensions](datasheets/SEN0609_C4001_25m_DFRobot_dimension.pdf). SEN0610: none published |
+
 ## Not semiconductors / no datasheet
 
 | Item | Note |

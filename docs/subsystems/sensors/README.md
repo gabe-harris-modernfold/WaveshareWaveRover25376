@@ -11,6 +11,8 @@
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | Zero 2 W software I²C bus 3 (GPIO4/5), 0x30 | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
+| **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
+| **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15), not yet mounted** | Same, wider 100° × 80° beam | Zero I²C bus 3, **0x2A** (0x2B alt) | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
@@ -165,6 +167,42 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 | Processing | Zero reads and forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
 | AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
 | AS7341 mount | Single centre hole (11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
+
+## DFRobot C4001 24 GHz mmWave radars: SEN0609 / SEN0610 (available)
+
+Two variants of the same C4001 FMCW presence radar. Radar SoC not named by DFRobot ⚠️. No schematic is published.
+Library: [DFRobot_C4001](https://github.com/dfrobot/DFRobot_C4001).
+
+| Item | **SEN0609** (25 m, UART) | **SEN0610** (12 m, Gravity I²C & UART) | Source |
+|---|---|---|---|
+| Links | [product](https://www.dfrobot.com/product-2793.html) · [wiki](https://wiki.dfrobot.com/sen0609/) · [datasheet + protocol](../../../hardware/datasheets/SEN0609_C4001_25m_DFRobot_datasheet.pdf) · [dimensions](../../../hardware/datasheets/SEN0609_C4001_25m_DFRobot_dimension.pdf) | [product](https://www.dfrobot.com/product-2795.html) · [wiki](https://wiki.dfrobot.com/sen0610/) (no PDFs published) | DFRobot |
+| Price | $13.90 | $12.90 | product pages |
+| Radar | 24 GHz FMCW | 24 GHz FMCW | product pages |
+| Presence (incl. stationary person) | **16 m** | **8 m** | product / datasheet |
+| Motion detection | 25 m | 12 m | product pages |
+| Distance measurement | 1.2 – 25 m | 1.2 – 12 m | product pages |
+| Speed measurement | 0.1 – 10 m/s (product page) / **0.1 – 3 m/s (datasheet)** ⚠️ conflict | 0.1 – 10 m/s | product / datasheet |
+| Beam | **100° × 40°** | **100° × 80°** | product pages |
+| Supply | 3.3 / 5 V; current ⚠️ not published | 3.3 / 5 V; current ⚠️ not published | product pages |
+| Interfaces | **UART + OUT** (presence level output). The wiki "Reference" page also claims I²C 0x2A/0x2B, but the header has no I²C pins ⚠️ | **I²C (0x2A / 0x2B) + UART** on one Gravity port (select method ⚠️ not documented) | wiki |
+| UART | ASCII commands (`setRange`, `setSensitivity`, `setLatency`, `setInhibit`, `sensorStart`/`sensorStop`, `saveConfig`, `resetSystem`), responses start with `Response`. Baud: spec says **9600**, protocol text says **115200** ⚠️ conflict, so try both | 9600 | datasheet / wiki |
+| Connector | **5-pin 2.54 mm header: VIN, GND, RX, TX, OUT** (left → right, front view) | **PH2.0-4P Gravity: + , − , C/R (SCL/RX), D/T (SDA/TX)** | dimension drawing / wiki |
+| Size | **26 × 30 mm**; 2 mounting holes at the bottom corners, **22 mm apart**, ~2 mm above the bottom edge (diameter ⚠️ not given). Header centred, 2.54 mm pitch, 5.92 mm from each hole | 22 × 30 mm (no drawing) | dimension PDF / product |
+| LEDs | RUN, OUT | n/a | drawing |
+| Mounting | Top, bottom, horizontal or tilted-down (datasheet). Radome-friendly: sees through plastic, glass, fabric | same | datasheet |
+| Temperature | −40 – 85 °C | −40 – 85 °C | product pages |
+| Config persistence | Parameters saved to module flash; read/write ≥ 3 s after power-on | same library | datasheet |
+
+### Fit on this robot
+
+| Point | Detail |
+|---|---|
+| **Moving platform caveat** | Presence radars assume a fixed mount. While the rover drives, the whole scene moves relative to it, so expect false "presence/motion". **Use them when the rover is parked** (guard/monitoring mode) or gate their output on "wheels stopped" ⚠️ to be tested |
+| What they add | Detect **stationary people** (breathing-level micro-motion) that the AMG8833 may miss at range, through thin plastic covers, unaffected by light or heat. Range and approach speed |
+| **SEN0610 wiring** | Gravity PH2.0-4P on the Zero's **I²C bus 3** at **0x2A** (no clash with 0x30/0x39/0x41/0x69). VIN from **3.3 V** |
+| **SEN0609 wiring** | No free UART on the Zero (header UART = ESP32, USB = LiDAR). Configure it once from a PC (USB-UART, settings saved in flash), then use only **OUT → Zero GPIO17 (pin 11)** as a presence bit. VIN 3.3 V so OUT stays at 3.3 V logic ⚠️ verify level. Full UART data would need a USB hub + USB-UART adapter |
+| Two radars together | Both are 24 GHz FMCW. Mounting them side by side facing the same way may cause mutual interference ⚠️. Point them in different directions (e.g. SEN0610 forward, SEN0609 rear) or run one |
+| Processing | Zero forwards presence, distance and speed. Logic (alerts, fusion with thermal) on the server |
 
 ## Optional (mount on the expansion plate)
 

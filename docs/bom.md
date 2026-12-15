@@ -106,6 +106,8 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | Motor leads | N20 solder tabs | PH2.0 2P (or 6P) | 4 |
 | *(owned)* SEN0628 ToF → Pi header | PH2.0 4P (sensor) | 4 × 2.54 mm Dupont female (Pi pins 1/7/29/9 = 3V3/SDA/SCL/GND) | 1 |
 | *(owned)* AMG8833 / AS7341 → Pi header | 2.54 mm pin headers (AMG8833 6-pin; AS7341 4-pin + 2-pin) | Dupont female to Pi pins 1 (3V3) / 7 (SDA) / 29 (SCL) / 9 (GND); a small 4-way I²C splitter or a perfboard bus for the 3 add-ons | 1 set |
+| *(available)* SEN0609 radar → Pi header | 2.54 mm header | Dupont female: VIN→pin 1 (3V3), GND→pin 14, OUT→pin 11 (GPIO17). RX/TX only for PC config | 1 |
+| *(available)* SEN0610 radar → Pi header | PH2.0 4P Gravity | Dupont female to the I²C bus 3 (3V3, GND, GPIO5 SCL, GPIO4 SDA) | 1 |
 | *(upgrade)* encoder motor cable | ZH1.5 6P (motor) | PH2.0 6P (driver) | 2–4 |
 | OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
 | Antenna pigtail | IPEX1 | Antenna | 1 |
@@ -129,6 +131,8 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | DFRobot Gravity 8×8 Matrix 3D ToF sensor (VL53L7CX + RP2040), 42 × 27.5 mm, 6 × M3 holes | SEN0628 | 1 | $22 | **PH2.0-4P Gravity** (SDA/TX, SCL/RX, GND, VCC) cable in the box; Pi side needs PH2.0-4P → 4 × 2.54 mm female Dupont | No | Front safety sensor on the Zero's I²C bus 3 (GPIO4/5). See [sensors](subsystems/sensors/README.md#dfrobot-sen0628-88-matrix-tof-owned) |
 | AMG8833 Grid-EYE 8×8 thermal IR breakout (**Teyleten Robot**, GY-AMG8833-style, Amazon) | n/a | 1 | ⚠️ record | **6-pin 2.54 mm header: VIN, GND, SCL, SDA, INT, AD0** (from listing photo) → Dupont to Pi: VIN→pin 1 (3V3), GND→9, SCL→29, SDA→7, AD0→3V3 (0x69), INT optional | No | Zero I²C bus 3, 0x69. See [sensors](subsystems/sensors/README.md#amg8833-grid-eye-88-thermal-ir-owned) |
 | AS7341 11-channel spectral breakout (generic, Amazon; 15 × 19.7 mm, 2 white LEDs, 3.3–5 V) | n/a | 1 | ⚠️ record | **4-pin 2.54 mm: SDA, SCL, VCC, GND** + **2-pin: GPIO, INT** (from listing) → Dupont to Pi: VCC→pin 1 (3V3), GND→9, SCL→29, SDA→7; GPIO/INT optional | No | Zero I²C bus 3, 0x39. See [sensors](subsystems/sensors/README.md#as7341-11-channel-spectral-sensor-owned) |
+| DFRobot C4001 24 GHz mmWave presence radar, 25 m | SEN0609 | 1 | $13.90 | **5-pin 2.54 mm header (VIN, GND, RX, TX, OUT)**, header strip supplied | No | Presence bit via OUT → Zero GPIO17; UART config from a PC. See [sensors](subsystems/sensors/README.md#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
+| DFRobot Gravity C4001 24 GHz mmWave presence radar, 12 m | SEN0610 | 1 | $12.90 | **PH2.0-4P Gravity (+, −, C/R, D/T)**, Gravity cable supplied | No | Zero I²C bus 3, 0x2A |
 
 ## 5. Upgrade suggestions
 
