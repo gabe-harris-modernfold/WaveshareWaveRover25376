@@ -1,5 +1,8 @@
 # Drivetrain
 
+Module and wiring diagram (UPS → driver board → TB6612 → motors, pin level, plus the planned rear H-bridge and
+INA219s): [wiring.md](wiring.md).
+
 Motor details, the encoder upgrade and dimensions: [motors.md](motors.md). Per-motor current sensing (planned):
 [current-sensing.md](current-sensing.md). Mecanum wheels (not possible on the stock
 two-channel driver): [mecanum.md](mecanum.md). Printed PETG motor shroud / bracket against dust and fibres:

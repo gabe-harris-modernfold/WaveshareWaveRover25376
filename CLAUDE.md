@@ -18,7 +18,7 @@ the robot or changing code, load the context below.
 
 Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with datasheet), `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
-`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/drivetrain/motor-shroud.md` (printed PETG motor shroud / bracket, `cad/shroud.py`), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/sensors/imu-vibration-sensing.md` (IMU vibration: tread signature, carpet/floor detection, QMI8658 settings), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
+`ugv_config.h`), `docs/subsystems/drivetrain/wiring.md` (motor-system module and wiring diagram), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/drivetrain/motor-shroud.md` (printed PETG motor shroud / bracket, `cad/shroud.py`), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/sensors/imu-vibration-sensing.md` (IMU vibration: tread signature, carpet/floor detection, QMI8658 settings), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 
 ## Project decisions
 
