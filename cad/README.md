@@ -49,6 +49,27 @@ the 2 mm acrylic). That leaves 8.7 mm between the plate and the lowest part unde
 holes: the two front holes land on solid plate, but the two rear ones land on the edge of the plate's rear cut-outs (about 35 % and 69 %
 of an M3 washer on metal), so slide the holder forward a few millimetres or use a spacer plate ⚠️.
 
+The D500 LiDAR (LDROBOT STL-19P) goes on a printed PETG adapter, on the deck front (`roof`) or on the expansion plate
+(`plate`); `payload.d500_mount=auto` picks the plate when it is fitted. Its dimensions are in the `lidar` group
+(`Lidar`), the placement in `payload.d500_*`. `cad/lidar.py` builds the rover with it, exports the print-ready adapter to
+`out/lidar/<mount>/d500_adapter.stl` and writes `report.json`: scan-plane height, URDF `laser` origin, bolt clearances,
+interference and the bearings that other parts shadow in the scan plane. See
+[d500-lidar.md](../docs/subsystems/sensors/d500-lidar.md).
+
+```powershell
+python cad/lidar.py --render
+python cad/lidar.py --set payload.expansion_plate=true --render
+```
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `payload.d500_x`, `_y` | 38, 0 | Roof: rotation axis (base_footprint, mm). Adapter bolts through the front Ø3.2 deck holes (x 61.725, y ±28) |
+| `payload.d500_plate_x` | 26 | Plate: rotation axis x. Adapter bolts through the plate's Ø3.2 pair at x 49.8, y ±18.06 |
+| `payload.d500_yaw` | −90 | Yaw of the sensor's connector face. −90 = sensor 0° forward, connector to the right. URDF yaw = `d500_yaw` + `lidar.zero_deg` |
+| `lidar.adapter_t`, `lidar.riser_h` | 6, 0 | Adapter base thickness and an optional solid riser; both raise the scan plane (27.2 above the sensor's ears) |
+
+![D500 on the roof](docs/render_d500_iso.png)
+
 Full exploded view (expansion plate, Pi Zero 2 W, the DFR0969 on the plate and the printed motor shrouds):
 
 ```powershell
@@ -120,7 +141,8 @@ Main groups:
 | `drivetrain` | N20 motor (gear plates, posts, gear spindles, can, end cap, D-shaft, optional encoder), motor clamps |
 | `shroud` | printed PETG motor shroud / bracket (hood + belly clip); `shroud.enabled=true` shows it instead of the stock clamps |
 | `electronics` | driver board / UPS (vendor STEP or simple boxes), header, rear panel, antenna |
-| `payload` | expansion plate (on/off, standoff height), Raspberry Pi Zero 2 W (on/off), DFR0969 holder (on/off, roof or plate placement) |
+| `payload` | expansion plate (on/off, standoff height), Raspberry Pi Zero 2 W (on/off), DFR0969 holder (on/off, roof or plate placement), D500 LiDAR (on/off, roof or plate) |
+| `lidar` | STL-19P body, head, ears and window; printed adapter (thickness, inserts, bolts, riser) |
 
 Parts are positioned from the parameters, so they follow when the parameters change. For example, a new
 `deck_height` moves the shell, skirts, wall tops, web, board standoffs, header, Pi and plate. A new `wheelbase`
@@ -146,8 +168,9 @@ derived.
 | Driver board | Vendor STEP turned components-down on 10 mm standoffs (fallback: simple board) | `geometry/driver-board/*.step`, STL |
 | UPS Module 3S | Vendor STEP, cells down on an insulating sheet. ⚠️ **position estimated**: the vendor STL has no UPS | `geometry/ups-module/*.step` |
 | Rear panel | Antenna (axis fitted to the STL), power switch, DC jack, two LEDs | STL |
-| Expansion plate | Full outline, holes, slots, arc slots and flange from the EP DXF, on hex standoffs. ⚠️ standoff height | EP DXF |
+| Expansion plate | Full outline, holes, slots, arc slots and flange from the EP DXF, on hex standoffs. The front window runs on through the bend as a 26.9 mm notch in the top of the flange. ⚠️ standoff height; ⚠️ notch depth (8.25 from the plate top: the drawing has no front view) | EP DXF |
 | Pi Zero 2 W | Upside down on the 40-pin header. ⚠️ header gap | `docs/guides/raspberry-pi-setup.md` |
+| D500 LiDAR (optional) | `payload.d500=true`. STL-19P body with 2° draft, three ears (Ø2.5 + Ø4.46 × 2 counterbore), ZH1.5 socket, rotating head with the 10 mm IR window band, and the PETG adapter (3 × M2 insert holes, 2 × M3 counterbored bolt holes, optional riser). 0° direction, ear thickness and connector height are ⚠️ | [STL-19P datasheet](https://files.waveshare.com/wiki/D500-LiDAR-Kit/LDROBOT_STL-19P_Datasheet_EN_v1.0(1).pdf), [LD19 drawing](../hardware/datasheets/LD19_LDROBOT.pdf) |
 | DFR0969 battery holder (optional, roof) | `payload.dfr0969=true`. 103.5 × 48 mm PCB with 4 mounting holes (95.5 × 33), acrylic base, 4 nut posts, cell tray and clips, USB-A, 2 slide switches, 2 × 5 pad rows, micro-USB, Type-C, power chips and level LEDs on the back, and two 18650 cells (`payload.dfr0969_cells=false` hides them). Placed with `dfr0969_x/y/yaw/standoff`. Height, post length and hole size are ⚠️ estimates | [DFRobot drawing](../geometry/dfr0969/DFR0969_dimension.png), [notes](../hardware/schematics/DFR0969_DFRobot.md) |
 
 ## Accuracy

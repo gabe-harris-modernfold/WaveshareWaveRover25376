@@ -14,7 +14,7 @@ expansion plate and talk to the ESP32 over the 40-pin UART or USB.
 | Drivetrain | 4 × N20 ("200 rpm"), stall 0.7 kg·cm, PWM = T:1 × 512, ~0.85 m/s real | [drivetrain](../subsystems/drivetrain/README.md) |
 | Power | 3S 18650 (9–12.6 V), 12.6 V 2 A charge, SY8286 5 V 5 A, INA219 0x42 | [power](../subsystems/power/README.md) |
 | Controller | ESP32-WROOM-32UE, TB6612FNG, 2 × CP2102, OLED, microSD, servo bus | [controller](../subsystems/controller/README.md) |
-| Sensors | QMI8658C + AK09918C IMU (yaw poor), INA219; optional LD19 LiDAR | [sensors](../subsystems/sensors/README.md) |
+| Sensors | QMI8658C + AK09918C IMU (yaw poor), INA219; planned D500 (STL-19P) LiDAR, [d500](../subsystems/sensors/d500-lidar.md) | [sensors](../subsystems/sensors/README.md) |
 | Communication | JSON `T` codes; feedback `T:1001` / `T:1002`; 3 s heartbeat | [communication](../subsystems/communication/README.md), [commands](../subsystems/communication/json-command-set.md) |
 | Host | Pi 4B / 5 upside down on the 40-pin header; Jetson needs care | [host-computer](../subsystems/host-computer/README.md) |
 | Firmware | Arduino `ugv_base_general` v0.9, core 2.0.11, mainType 1 | [firmware](../subsystems/firmware/README.md) |

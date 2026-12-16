@@ -43,6 +43,7 @@ Single source of truth for numbers. Every row cites its source:
 | Turning radius | 0 m (in-place rotation, skid steer) | PP | ✅ |
 | Suspension | shock-absorbing (type not specified) | PP | ❓ |
 | Mounting | plate for Pi 4B/5/Zero, Jetson Nano/Orin Nano, LD19/STL-27L LiDAR, pan-tilt | PP, WK | ✅ |
+| LiDAR (planned) | D500 kit = LDROBOT STL-19P: 0.03–12 m, 5000 Hz, 10 Hz scan, 230400 UART, 5 V 290 mA, 45 g, 54 × 46.29 × 35.0 mm. Scan plane 27.2 above the mounting face: 121.6 mm above the ground on the roof adapter, 153.6 on the plate (30 mm standoffs ⚠️) | [STL-19P DS](https://files.waveshare.com/wiki/D500-LiDAR-Kit/LDROBOT_STL-19P_Datasheet_EN_v1.0(1).pdf), `cad/` ([d500-lidar](../subsystems/sensors/d500-lidar.md)) | ✅ datasheet / ⚠️ heights not measured |
 | Body construction | Upper shell (deck with an opening for the 2 mm tinted acrylic top window, 45° end caps, nose legs), two side skirts, two side walls joined by a top web under the deck, flat bottom plate with ears (81.6 wide) and 45° flanges screwed to the nose legs | photos, STL | ✅ |
 | Case holes | Deck: 4 × Ø3.2, 4 × Ø2.05. Top window: 6 × Ø2.6 countersunk to Ø4.6 (driver board 49 × 58) and the header slot. Full table: [`geometry/dimensions.md`](../../geometry/dimensions.md#aluminium-case-holes) | STL, DXF | ✅ |
 | Parametric CAD model | CadQuery, every dimension sourced: [`cad/`](../../cad/README.md). Holes within 0.03 mm of the vendor STL | STL, DXF, DWG | ✅ |

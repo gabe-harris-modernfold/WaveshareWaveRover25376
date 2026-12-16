@@ -339,12 +339,64 @@ class BatteryHolder:
 
 
 @dataclass
+class Lidar:
+    """LDROBOT D500 LiDAR kit = STL-19P dTOF sensor + CP2102 USB adapter, shown with payload.d500.
+
+    Sources: STL-19P datasheet v1.0 drawing (docs/subsystems/sensors/d500-lidar.md has the link, ±0.2 mm) = DS; the LD19 drawing
+    (hardware/datasheets/LD19_LDROBOT.pdf p. 6–7), same footprint and holes but 0.2 lower = LD19. DS/LD19 = printed on
+    the drawing, DRW = scaled off it (±0.3 mm), ⚠️ = assumed. Module frame: origin on the rotation axis at the underside
+    of the ears (the mounting face), +u toward the connector face, +v to the left of +u, w up. The single ear is at -u;
+    the two side ears are at ±v, offset toward +u. In the sensor's own (ROS-style) frame: connector = -y, single ear = +y,
+    side ears front and back, so its 0° direction is +v (`zero_deg` 90).
+    """
+
+    body: float = 38.59            # DS: square body
+    body_r: float = 3.0            # ⚠️ body corner radius (DRW ≈ 3)
+    height: float = 35.00          # DS: ear underside -> top of the rotating head (LD19: 34.80)
+    head_d: float = 35.29          # DS: head diameter at the TOP (91.5° side; DRW ≈ Ø36.0 at its base)
+    head_h: float = 12.80          # DS (LD19: 12.60)
+    draft: float = 2.0             # DS: 92° body sides
+    head_draft: float = 1.5        # DS: 91.5° head side
+    head_gap: float = 0.6          # ⚠️ ring gap between the fixed body and the rotating head
+    head_fillet: float = 1.5       # ⚠️ top edge of the head
+    window_below_top: float = 7.80  # DS: beam centre (scan plane) below the head top -> scan plane 27.2 above the ears
+    window_above: float = 6.0      # DS: clear window band, 6.0 above the beam centre ...
+    window_below: float = 4.0      # DS: ... and 4.0 below it (10.0 tall). Keep it uncovered
+    ear_span: float = 46.80        # DS: side-ear hole spacing (overall 54.00 over the ears)
+    ear_r: float = 3.6             # DS: (54.00 - 46.80) / 2
+    ear_to_single: float = 31.92   # DS: side-ear hole row -> single-ear hole, along u
+    overall_v: float = 46.29       # DS: body edge (+u) -> outside of the single ear (-u)
+    ear_t: float = 3.5             # ⚠️ DRW: ear thickness
+    hole_d: float = 2.5            # DS: 3 × Ø2.50 through (M2 clearance)
+    cbore_d: float = 4.46          # DS: 3 × Ø4.46, 2 deep (M2 head counterbore from the top)
+    cbore_depth: float = 2.0       # DS
+    connector_w: float = 7.0       # ⚠️ ZH1.5T-4P socket opening (4 × 1.5 pitch), centred on the +u face
+    connector_h: float = 3.5       # ⚠️
+    connector_z: float = 5.0       # ⚠️ DRW: socket centre above the ear underside
+    zero_deg: float = 90.0         # DS (derived from three views + the "This forward" triangle): sensor 0° = +v. Angles increase
+    #                                CLOCKWISE seen from above. ⚠️ confirm on hardware (open-questions.md)
+    mass: float = 45.0             # g, DS (without cable)
+    # printed adapter (PETG) between the LiDAR and the deck or the expansion plate
+    adapter_t: float = 6.0         # base thickness: M2 heat-set inserts under the three ears, M3 bolt counterbores
+    adapter_margin: float = 3.0    # outline around the ears and the bolt bosses
+    insert_d: float = 3.2          # ⚠️ M2 heat-set insert pilot hole (M2 × 3 insert, OD ≈ 3.6 knurl)
+    insert_depth: float = 4.0
+    bolt_d: float = 3.4            # M3 clearance through the adapter
+    bolt_head_d: float = 6.0       # M3 pan/cap head (counterbore in the adapter)
+    bolt_head_depth: float = 3.0
+    riser_h: float = 0.0           # extra height of a solid pad under the sensor, above the adapter base (raises the scan plane)
+
+
+@dataclass
 class Payload:
     expansion_plate: bool = False      # WAVE ROVER EP mounting plate
     ep_t: float = 2.0                  # EPDXF side view
     ep_standoff: float = 30.0          # ⚠️ deck top -> plate underside, not in any drawing (must be ≥ 20 to clear the flange)
     ep_flange_drop: float = 21.6       # EPDXF side view
     ep_flange_width: float = 42.2      # EPDXF
+    ep_notch_width: float = 26.9       # EPDXF: the front window runs on through the bend, leaving a notch in the top of the flange
+    ep_notch_depth: float = 8.25       # ⚠️ plate top -> notch bottom. The drawing has no front view; 8.25 is where the side view's
+                                       # flange edges are split (3.5 = bend end is the least the top view allows)
     pi_zero: bool = False              # Raspberry Pi Zero 2 W, upside down on the 40-pin header (docs/guides/raspberry-pi-setup.md)
     pi_zero_gap: float = 8.5           # ⚠️ header top -> Pi PCB, depends on the header used
     dfr0969: bool = False              # DFRobot DFR0969 2-way 18650 holder on the roof (see BatteryHolder)
@@ -357,6 +409,15 @@ class Payload:
     dfr0969_plate_acrylic: bool = False  # on the plate: keep the holder's acrylic base? Off = the PCB stands on its posts straight off the plate
     dfr0969_plate_post_h: float = 12.0   # ⚠️ on the plate: post height, plate top (or acrylic top) -> PCB underside. Stock post 8; the tallest
                                          # part under the PCB is the 3.3 mm USB-C socket
+    d500: bool = False                 # LDROBOT D500 LiDAR (STL-19P) on a printed adapter (see Lidar)
+    d500_mount: str = "auto"           # "roof" (deck front, two Ø3.2 deck holes), "plate" (expansion plate front, two Ø3.2 plate
+    #                                    holes) or "auto" (plate when the expansion plate is fitted, else roof)
+    d500_x: float = 38.0               # roof: rotation axis, base_footprint. Front ear hole at x 61.4 (deck bend at 68)
+    d500_y: float = 0.0
+    d500_plate_x: float = 26.0         # plate: rotation axis x (y = 0). Front ear inside the plate edge (x 54.0); body 1.5 clear
+    #                                    of the M3 heads; over the plate's Ø11 cross cut-out (x 29.1)
+    d500_yaw: float = -90.0            # yaw of the module +u axis (connector face) in base_footprint, deg. -90 = connector to the
+    #                                    right (-y), single ear left, sensor 0° forward. Laser frame yaw = d500_yaw + Lidar.zero_deg
 
 
 @dataclass
@@ -368,6 +429,7 @@ class Params:
     electronics: Electronics = field(default_factory=Electronics)
     payload: Payload = field(default_factory=Payload)
     holder: BatteryHolder = field(default_factory=BatteryHolder)
+    lidar: Lidar = field(default_factory=Lidar)
 
     # ---- derived datums (base_footprint z) ----
     @property

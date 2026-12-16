@@ -72,6 +72,8 @@ def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
         # sockets, chips and LEDs are soldered to the PCB underside, so they stay with the PCB (no entry = layer 0)
         layer = {"dfr0969_acrylic_base": -14, "dfr0969_posts": -8, "dfr0969_cell_1": 22, "dfr0969_cell_2": 22}
         return (0, 0, holder_lift + layer.get(n, 0))
+    if n.startswith("d500_"):                # LiDAR: adapter lifts off the deck/plate, the sensor above it, head off the body
+        return (0, 0, {"d500_adapter": 45, "d500_body": 75, "d500_head": 95, "d500_window": 95}[n])
     if part.group == "wheel":
         return (0, side * (62 if n.endswith("_nut") else 48 if n.endswith("_rim") else 40), 0)
     if n.endswith("_clamp") or n.endswith("_shroud") or n.endswith("_shroud_clip"):

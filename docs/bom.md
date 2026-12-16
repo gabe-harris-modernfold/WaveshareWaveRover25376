@@ -75,7 +75,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | ST3215 servo bus | 3-pin bus-servo connector (Waveshare / Feetech style, **5264-3P 2.5 mm** ⚠️) | 3 | V+ (battery), GND, half-duplex data | ST3215 daisy chain, pan-tilt, RoArm-M2 |
 | PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R) |
 | I²C expansion | 4-pin (**PH2.0 4P** ⚠️) | 4 | 3V3, GND, SDA 32, SCL 33 | OLED cable |
-| LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with LD19) |
+| LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 / D500 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with the LD19, **not** with the D500 kit) |
 | USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | Middle USB-C. Reaching it requires disassembly |
 | USB (LiDAR) | **USB Type-C** | n/a | CP2102 LiDAR passthrough to host | n/a |
 | Antenna | **IPEX1 / U.FL** | 1 | 2.4 GHz WiFi / BT | External dipole / FPC |
@@ -120,7 +120,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | microSD | FAT32, ≥ 8 GB | Any A1 card |
 | Host computer | **Raspberry Pi Zero 2 WH** (header pre-soldered; project decision, thin node) | + 2 × M2.5 standoffs (~11–12 mm, measure), 16–32 GB A1 microSD, **micro-USB OTG → USB-C cable** (LiDAR), optional Zero camera cable (22 → 15 pin) |
 | Offload server | TBD (any x86/ARM machine on the LAN; GPU if running vision/ML) | Runs ROS 2 Jazzy, SLAM, Nav2, perception. See [architecture](project/architecture.md) |
-| LiDAR (optional) | LD19 (230400 baud) or STL-27L | LD19 |
+| LiDAR (planned) | **D500 kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2; LD19-compatible, 230400 baud. Add a **PH2.0-4P ↔ ZH1.5-4P cable** (~150 mm, straight through: not in the kit), 3 × M2 × 6 screws + M2 heat-set inserts, 2 × M3 × 10 + nuts, and the printed adapter (`cad/lidar.py`) | [d500-lidar](subsystems/sensors/d500-lidar.md) |
 | Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
 | USB-C data cable | For flashing / USB serial | Short USB-A ↔ USB-C ×2 for Pi → ESP32 and Pi → LiDAR |
 

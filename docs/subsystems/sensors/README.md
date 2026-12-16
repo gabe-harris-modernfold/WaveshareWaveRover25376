@@ -15,7 +15,7 @@
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15), not yet mounted** | Same, wider 100° × 80° beam | Zero I²C bus 3, **0x2A** (0x2B alt) | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
-| 360° LiDAR (LD19 or similar) | 🛒 Planned (next purchase) | Mapping, localisation, scan odometry (server) | Driver LiDAR port → USB-C #2 → Zero USB OTG | [optional table](#optional-mount-on-the-expansion-plate) |
+| **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (needs a PH2.0 ↔ ZH1.5 4P cable, not in the kit) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
 
@@ -260,6 +260,7 @@ CAD: `geometry/huskylens2/` (STEP and the bracket guide). Renders: `docs/images/
 
 | Sensor | Interface | Notes |
 |---|---|---|
+| **LDROBOT D500 / STL-19P (chosen)** | Same port and protocol as the LD19 | See [d500-lidar.md](d500-lidar.md): CAD mount on the roof or the plate |
 | LDROBOT LD19 dTOF LiDAR | Driver-board LiDAR port (PH2.0 4P ↔ ZH1.5 4P cable), host reads via the LiDAR USB-C at **230400** | ROS 2: `ldlidar_stl_ros2`, `ros2 launch ldlidar_stl_ros2 ld19.launch.py`, topic `/scan` |
 | STL-27L LiDAR | Same | Higher range |
 | RPLidar C1 | Host USB | Used by `waver_ros` |

@@ -28,7 +28,7 @@ _SLOTS = [(-19.465, 24.5, 17.85, 4.2), (0.285, 24.5, 17.85, 4.2)]           # (u
 _ARC_CENTRE, _ARC_R, _ARC_W = (-13.35, 0.0), 14.75, 4.5
 _ARCS = [(60, 120), (240, 300), (-30, 30)]
 _CROSS = (-51.75, 0.0, 11.0, 4.95, 3.2)                                      # centre, d, lobe offset, lobe d
-_WINDOWS = [(-75.18, -64.06, -13.45, 13.45), (17.94, 30.66, -15.36, 17.36)]  # u0, u1, v0, v1
+_WINDOWS = [(-76.68, -64.06, -13.45, 13.45), (17.94, 30.66, -15.36, 17.36)]  # u0, u1, v0, v1; the first runs into the flange notch
 
 
 def _outline() -> list[tuple[float, float]]:
@@ -67,6 +67,8 @@ def plate_local(p: Params) -> cq.Shape:
     for k in cuts:
         plate = plate.cut(k)
     flange = box(-78.68 + t / 2, 0, t - pl.ep_flange_drop / 2, t, pl.ep_flange_width, pl.ep_flange_drop)
+    # Front window carried on through the bend: a notch in the top of the flange, as wide as the window (EPDXF top view)
+    flange = flange.cut(box(-78.68 + t / 2, 0, t - pl.ep_notch_depth / 2 + 1, t + 2, pl.ep_notch_width, pl.ep_notch_depth + 2))
     return union_all([plate, flange])
 
 

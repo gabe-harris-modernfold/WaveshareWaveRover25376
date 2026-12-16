@@ -53,6 +53,9 @@
   </joint>
   <link name="laser"/>
   <joint name="laser_joint" type="fixed">
-    <parent link="base_link"/><child link="laser"/><origin xyz="0.03 0 0.08"/> <!-- ESTIMATE, depends on plate -->
+    <!-- D500 / STL-19P on the printed roof adapter, from cad/lidar.py (scan plane, sensor 0 deg forward).
+         On the expansion plate (30 mm standoffs, unmeasured): xyz="0.026 0 0.1129". 0 deg direction unverified on
+         hardware: docs/subsystems/sensors/d500-lidar.md -->
+    <parent link="base_link"/><child link="laser"/><origin xyz="0.038 0 0.0809" rpy="0 0 0"/>
   </joint>
 </robot>
