@@ -37,6 +37,9 @@ TB6612 BO1 ──┬── [shunt INA219 #3] ── M+ motor FR ── M− ─�
 Generic INA219 breakout (CJMCU-219 / Adafruit 904 style, usually a **0.1 Ω R100 shunt**, A0/A1 address jumpers), about $3–5 each.
 INA219 datasheet: [`hardware/datasheets/`](../../../hardware/datasheets/) (same chip as the stock monitors).
 
+**On hand:** 5 boards added on 2026-12-16 (4 for the motors, 1 spare). Brand, listing and the address pads are not recorded
+yet ⚠️; see the [BOM](../../bom.md#4a-owned-add-ons-this-unit).
+
 ### Why it works on an H-bridge lead
 
 | Concern | Answer |
@@ -60,8 +63,22 @@ Expected readings: ≈ 55 mA rated per motor, 0.45 A stall ([robot-spec](../../a
 
 ### Addresses
 
-Choose four free INA219 addresses with the A0/A1 jumpers, e.g. **0x40, 0x44, 0x45, 0x48** (0x40–0x4F available).
-Never 0x41 (UPS INA219 on Pi bus 3) or 0x42 (driver INA219 on the ESP32 bus).
+The INA219 has 16 addresses, set by tying A0 and A1 to GND, VS+, SDA or SCL
+([datasheet](../../../hardware/datasheets/INA219_TI.pdf) §8.5.5.1, Table 1). **Generic breakouts normally give you solder pads
+to VS+ only**, so the pad-only addresses are:
+
+| A1 | A0 | Address | Pad-only? |
+|---|---|---|---|
+| GND | GND | 0x40 | yes (no jumpers) |
+| GND | VS+ | 0x41 | yes (A0 pad) |
+| VS+ | GND | 0x44 | yes (A1 pad) |
+| VS+ | VS+ | 0x45 | yes (A0 + A1 pads) |
+| SDA | GND | 0x48 | **no**: needs a wire from A1 to SDA ⚠️ |
+
+- **Pi bus 3:** 0x41 is the UPS INA219 and 0x42 is not on this bus, so only **0x40, 0x44, 0x45** are free with pads alone.
+  The fourth needs the A1-to-SDA wire (0x48), or put all four on the ESP32 bus instead. Check your breakout's pads first ⚠️.
+- **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), so **0x40, 0x41, 0x44, 0x45** work with pads only.
+- Never use 0x41 on Pi bus 3 or 0x42 on the ESP32 bus.
 
 ### Which bus
 

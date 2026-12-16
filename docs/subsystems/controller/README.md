@@ -184,7 +184,12 @@ but unused. Ranked by value for the [thin-robot / server architecture](../../pro
 
 ### Limits
 
-- **Free GPIO is almost zero.** Motors, SD, servo bus, I²C and encoders use nearly every pin. Expand via I²C, the servo
+- **Unclaimed GPIO is almost zero, but some can be reclaimed.** Flash (6–11), motors, SD, servo bus, I²C, UART0 and the
+  encoder inputs take nearly every pin, and 34–39 are input-only. On the WAVE ROVER, which has no encoders, four
+  output-capable pins are free without losing a stock feature you use: **16 and 27** (encoder B, also on P3-4/P3-5) and
+  **4 and 5** (H2 servo header and P3-1, given up from `T:132` and the PWM servo). Giving up the SD card frees 12–15
+  (12 and 15 are strapping pins), and giving up the bus servos frees 18/19. Enough for a
+  [second H-bridge](../drivetrain/rear-h-bridge.md#control-path) in two-pin mode. Otherwise expand via I²C, the servo
   bus, or the Pi's software I²C bus 3.
 - **Shared buses:** the 40-pin UART shares UART0 with USB; the Pi's `i2c-1` is the ESP32's I²C bus.
 - **TB6612FNG:** 1.2 A average / 3.2 A peak per channel, each channel driving two N20s. Fine for stock motors; the ceiling

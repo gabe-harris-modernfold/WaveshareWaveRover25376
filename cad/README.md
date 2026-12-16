@@ -23,6 +23,42 @@ python cad/build.py --set payload.expansion_plate=true --set payload.pi_zero=tru
 python cad/validate.py
 ```
 
+The DFRobot DFR0969 2-way 18650 holder goes on the roof with its own switch. All its dimensions are in the `holder` group
+of `params.py` (`BatteryHolder`) and the placement is in `payload.dfr0969_*`:
+
+```powershell
+python cad/build.py --set payload.dfr0969=true --set payload.pi_zero=true --render
+python cad/explode.py --set payload.dfr0969=true --set payload.pi_zero=true
+```
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `payload.dfr0969_x`, `_y` | 0, 0 | Board centre on the roof (base_footprint, mm) |
+| `payload.dfr0969_yaw` | 90 | 0 = long side along x (the four holes then fall in the top-window opening, over acrylic, with nothing to screw into). 90 = cells across the rover, holes at y = ±47.75 on the aluminium strips either side of the window. USB-A end faces left, charge ports face the rear |
+| `payload.dfr0969_standoff` | 15 ⚠️ | Deck top to the underside of the acrylic base. The Pi Zero top is 11.5 mm above the deck, so keep at least 13 |
+| `payload.dfr0969_cells` | true | Draw the two 18650 cells |
+
+`battery_holder.roof_check(p)` reports whether each hole is over aluminium. With the defaults the module's top is 46.9 mm above
+the deck (135.3 mm above the ground) and the part weighs about 163 g with cells (⚠️ density estimate). 
+With the expansion plate fitted as well (`payload.expansion_plate=true`, and `payload.dfr0969_on_plate`, on by default), the holder
+moves off the roof onto the plate: long side along x (the 48 mm board fits only that way inside the plate's 60.4 mm body),
+centred on the plate's flat body. On the plate the holder's acrylic base is left off (`payload.dfr0969_plate_acrylic=false`)
+and the PCB stands on its four posts straight off the plate, `payload.dfr0969_plate_post_h` = 12 mm ⚠️ (stock posts are 8 mm on
+the 2 mm acrylic). That leaves 8.7 mm between the plate and the lowest part under the PCB (the USB-C socket). Its top is then
+65.9 mm above the deck (154.3 mm above the ground). None of the plate's holes match the 95.5 × 33 pattern, so drill four Ø3.2
+holes: the two front holes land on solid plate, but the two rear ones land on the edge of the plate's rear cut-outs (about 35 % and 69 %
+of an M3 washer on metal), so slide the holder forward a few millimetres or use a spacer plate ⚠️.
+
+Full exploded view (expansion plate, Pi Zero 2 W, the DFR0969 on the plate and the printed motor shrouds):
+
+```powershell
+python cad/explode.py --set payload.expansion_plate=true --set payload.pi_zero=true --set payload.dfr0969=true --set shroud.enabled=true
+```
+
+![full exploded view](docs/render_full_exploded_iso.png)
+
+![DFR0969 on the roof](docs/render_dfr0969_iso.png)
+
 ```powershell
 python cad/tools/measure_vendor.py
 ```
@@ -84,7 +120,7 @@ Main groups:
 | `drivetrain` | N20 motor (gear plates, posts, gear spindles, can, end cap, D-shaft, optional encoder), motor clamps |
 | `shroud` | printed PETG motor shroud / bracket (hood + belly clip); `shroud.enabled=true` shows it instead of the stock clamps |
 | `electronics` | driver board / UPS (vendor STEP or simple boxes), header, rear panel, antenna |
-| `payload` | expansion plate (on/off, standoff height), Raspberry Pi Zero 2 W (on/off) |
+| `payload` | expansion plate (on/off, standoff height), Raspberry Pi Zero 2 W (on/off), DFR0969 holder (on/off, roof or plate placement) |
 
 Parts are positioned from the parameters, so they follow when the parameters change. For example, a new
 `deck_height` moves the shell, skirts, wall tops, web, board standoffs, header, Pi and plate. A new `wheelbase`
@@ -112,6 +148,7 @@ derived.
 | Rear panel | Antenna (axis fitted to the STL), power switch, DC jack, two LEDs | STL |
 | Expansion plate | Full outline, holes, slots, arc slots and flange from the EP DXF, on hex standoffs. ⚠️ standoff height | EP DXF |
 | Pi Zero 2 W | Upside down on the 40-pin header. ⚠️ header gap | `docs/guides/raspberry-pi-setup.md` |
+| DFR0969 battery holder (optional, roof) | `payload.dfr0969=true`. 103.5 × 48 mm PCB with 4 mounting holes (95.5 × 33), acrylic base, 4 nut posts, cell tray and clips, USB-A, 2 slide switches, 2 × 5 pad rows, micro-USB, Type-C, power chips and level LEDs on the back, and two 18650 cells (`payload.dfr0969_cells=false` hides them). Placed with `dfr0969_x/y/yaw/standoff`. Height, post length and hole size are ⚠️ estimates | [DFRobot drawing](../geometry/dfr0969/DFR0969_dimension.png), [notes](../hardware/schematics/DFR0969_DFRobot.md) |
 
 ## Accuracy
 

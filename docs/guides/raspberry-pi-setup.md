@@ -29,6 +29,7 @@ documentation, the [community field review](../references/community-field-review
 | Point | Detail |
 |---|---|
 | Source | Driver board MP8759 buck (~5.1 V, 5 A) → 40-pin pins 2/4. The Zero needs < 0.6 A, so there's plenty of margin for LiDAR (~0.3 A) and camera (~0.25 A) |
+| Planned change (⚠️ untested) | The Pi is to run from its own DFRobot DFR0969 battery module, with header pins 2 and 4 isolated first. See [power](../subsystems/power/README.md#dfrobot-dfr0969-2-way-18650-holder-with-5-v-and-33-v-outputs-owned-not-yet-mounted). Until then, this table is correct |
 | Don't double-feed | Never plug a supply into the Zero's PWR IN while the rover powers it through the header |
 | Power switch | The rover's slide switch also cuts the Zero. Shut it down first (`sudo poweroff`), or use a read-only root / overlay filesystem (`raspi-config` → Performance → Overlay FS) so hard power-off is safe |
 | USB back-feed | With the board off, a laptop on the ESP32 USB-C will back-feed the 5 V rail and the Zero. Avoid |

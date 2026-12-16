@@ -13,6 +13,7 @@ Run `git lfs install` before cloning.
 | `rasprover-reference/` | `RaspRover_PI4B_AI_Kit.*`, `RaspRover_PT_PI4B_AI_Kit.*` (`.step`, `.f3z` Fusion 360, `.dxf`, `.pdf`) | Same chassis with Pi kit and optional pan-tilt. Best full-assembly reference |
 | `unihiker-k10/` | `UNIHIKER_K10_DFR0992.step`, `.stl` | UNIHIKER K10, 51.6 × 83 × 11 mm (owned add-on) |
 | `dfr1216-expansion/` | `DFR1216_dimension.pdf`, `DFR1216_layout.pdf` | K10 expansion board, 88 × 65 mm, 4 × M3 on 80 × 48 mm (owned add-on) |
+| `dfr0969/` | `DFR0969_dimension.png`, `_board_front_overview.png`, `_board_back_overview.png`, `_led_*.png` | DFRobot DFR0969 2-way 18650 holder, 103.5 × 48 mm, 4 × holes on 95.5 × 33 mm (owned add-on). **No STEP is published**: the parametric model is in `cad/wave_rover_cad/battery_holder.py`. Images © DFRobot ([notes](../hardware/schematics/DFR0969_DFRobot.md)) |
 | `huskylens2/` | `HUSKYLENS2_SEN0638_V1.0.step`, `HUSKYLENS2_bracket_installation_guide.pdf` | HUSKYLENS 2, 70 × 58 × 19 mm (part of the robot) |
 
 Measured values extracted from these files: [dimensions.md](dimensions.md).

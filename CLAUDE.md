@@ -52,7 +52,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - `deck/`: **Rover Deck**, the full-screen Steam Deck controller app (`rover_deck.py`, `install.sh`, safety drills in `test_deck.py`). See `docs/guides/rover-deck.md` and the spec `docs/project/deck-app-spec.md`.
 - `testbot/`: private test harness (sim user plus sim AI agent against a simulated rover; Sim mode only in v1; `python -m testbot run`). See `docs/guides/testbot.md` and `docs/project/testbot-spec.md`. Results are simulated, never measured.
 - `firmware/`: working copy of the ESP32 sketch (`wave_rover/`) plus a local arduino-cli toolchain (ESP32 core 2.0.11 pinned in `firmware/.arduino`). `firmware/tools/{setup,build,flash,monitor,backup,restore}.ps1`; see `firmware/README.md`. Edit this copy, never `reference/`.
-- `cad/`: parametric CadQuery model (`params.py` holds every dimension with its source; `build.py` exports STEP/STL/GLB/URDF meshes; `validate.py` checks against the vendor STL).
+- `cad/`: parametric CadQuery model (`params.py` holds every dimension with its source; `build.py` exports STEP/STL/GLB/URDF meshes; `validate.py` checks against the vendor STL; `payload.dfr0969=true` adds the DFRobot DFR0969 battery holder on the roof, [notes](hardware/schematics/DFR0969_DFRobot.md)).
 - `ros/src/wave_rover_driver`: ROS 2 node wrapping `core`. `wave_rover_description`: URDF. `wave_rover_bringup`: launch.
 
 ## Conventions

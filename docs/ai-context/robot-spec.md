@@ -68,6 +68,7 @@ Single source of truth for numbers. Every row cites its source:
 | Add-on computer (owned) | DFRobot UNIHIKER K10 (ESP32-S3 N16R8, 2.8" ILI9341 LCD, GC2145 2 MP camera, mics, speaker), 51.6 × 83 × 11 mm | DFRobot / UNIHIKER wiki, schematic V1.0 | ✅ (role undecided, not mounted) |
 | Add-on expansion (owned) | DFRobot DFR1216 for K10: APM32F103 at I²C 0x33, 4 × DC motor (YX-75V18, about 5 V rail ⚠️), 6 × servo, 1 × 18650, TP4056 charger, TPS61023 5 V/1.5 A boost; 88 × 65 mm | DFR1216 schematic V1.0 | ✅ (role undecided) |
 | Add-on sensor (owned) | DFRobot SEN0628 8×8 ToF (VL53L7CX), 60° FoV, 20–3500 mm, 15–60 Hz, I²C 0x30; front safety role | DFRobot product page | ✅ (not yet mounted) |
+| Add-on power (owned, planned Pi/sensor supply) | DFRobot DFR0969 2-way 18650 holder: 2 cells (not included), 5 V 2 A (max 3 A) and 3.3 V 1 A outputs, micro-USB and USB-C charging, HOLD/NORMAL switch; 103.5 × 48 mm, holes 95.5 × 33 mm, two cells in parallel ⚠️; height and weight unpublished | DFRobot product page (2578) and its dimension drawing | ✅ (not yet mounted) |
 | Shaft | N20 Ø3 mm D-cut (2.5 flat) × 10 mm; Ø4 boss (the wiki's "4×10") | N20 DXF | ✅ |
 | Encoder upgrade | DCGM-N20-12V-EN-200RPM: 1:150, ≥1.2 kg·cm, 1050 PPR, ZH1.5-6P, $6.99 | N20 wiki | ✅ |
 | Motor driver | TB6612FNG (VM ≤ 15 V, 1.2 A avg / 3.2 A peak per channel) | GD | ✅ |
