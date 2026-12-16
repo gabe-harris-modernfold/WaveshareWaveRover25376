@@ -270,6 +270,75 @@ class Electronics:
 
 
 @dataclass
+class BatteryHolder:
+    """DFRobot DFR0969 2-Way 18650 Battery Holder ("18650 Lithium Battery Shield"), shown on the roof with payload.dfr0969.
+
+    No STEP or datasheet is published. Numbers come from the dimension drawing and the two board renders on
+    https://www.dfrobot.com/product-2578.html (saved in geometry/dfr0969/). DWG = printed on the drawing, DRW = read off
+    the drawing or a render with a ruler (±0.5 mm), ⚠️ = assumed. Module frame: u along the 103.5 mm length, v across the 48 mm.
+    """
+
+    length: float = 103.5          # DWG
+    width: float = 48.0            # DWG
+    hole_dx: float = 95.5          # DWG: mounting hole spacing along u (holes 4.0 from each short edge)
+    hole_dy: float = 33.0          # DWG: across v (7.5 from each long edge)
+    hole_d: float = 3.2            # ⚠️ the drawing shows a Ø4.7 outline (pad); the render shows a Ø3 bore in a Ø5.9 pad. M3 nut posts
+    corner_r: float = 4.5          # ⚠️ read off the drawing
+    pcb_t: float = 1.6             # ⚠️
+    post_h: float = 8.0            # ⚠️ "nut post" length between the PCB and the acrylic base. Measure
+    post_af: float = 5.5           # ⚠️ hex across flats
+    post_bore: float = 3.0         # ⚠️
+    acrylic_t: float = 2.0         # ⚠️ "acrylic bottom board" (product page, new version)
+    # 2 × 5 pairs of 2.54 mm pads: 5 V row on the v = 48 side, 3V3 row on v = 0. "-" round pad, then "+" square pad
+    n_headers: int = 5             # DFR0969 page: 5 × 5 V ports, 5 × 3.3 V ports
+    header_row: float = 1.8        # DWG: row centre to the board edge (both rows, the 5 V row assumed symmetric)
+    header_u0: float = 34.23       # DWG: first "-" pad, 30.23 from the left mounting hole centre (u = 4.0)
+    header_pitch: float = 11.13    # DWG
+    header_pin_pitch: float = 2.54 # DWG
+    header_hole_d: float = 1.0     # ⚠️ unpopulated plated holes; no header is supplied
+    tray_pin_u: tuple[float, ...] = (17.9, 73.6)   # DRW: two Ø3.6 holes on the centreline (tray locating pins)
+    tray_pin_d: float = 3.6        # ⚠️
+    # cells: both with "+" toward u = 0 and "-" toward u = 103.5, so the two cells are in PARALLEL (silkscreen ⊕/⊖, DRW)
+    cell_d: float = 18.6           # 18650 maximum, incl. wrap
+    cell_len: float = 65.2         # 18650 maximum (flat top 65.0; a button top adds about 0.8 mm) ⚠️
+    cell_pitch: float = 19.4       # ⚠️ drawing shows about 19.2; widened so the tray keeps a rib between the channels
+    cell_u0: float = 14.4          # ⚠️ cell "+" end, at the positive clip face (DRW)
+    cell_gap: float = 0.2          # cell above the tray floor
+    tray_floor: float = 1.5        # ⚠️
+    channel_d: float = 18.9        # ⚠️
+    tray_u: tuple[float, float] = (14.4, 79.6)     # ⚠️ plastic cradle between the clips; walls rise to the cell axis
+    tray_w: float = 40.4           # ⚠️
+    clip_pos_u: tuple[float, float] = (4.5, 14.4)  # DRW: positive clips (two) and negative springs (two)
+    clip_neg_u: tuple[float, float] = (79.6, 88.2) # ⚠️
+    clip_h: float = 9.0            # ⚠️
+    clip_w: float = 7.0            # ⚠️
+    # connectors. USB-A output on the +u edge (centred on v = 24 DWG), flush with the edge ⚠️
+    usba_len: float = 13.15        # standard USB-A receptacle
+    usba_w: float = 14.5
+    usba_h: float = 5.6
+    switches: tuple[tuple[float, float], ...] = ((90.5, 42.9), (91.4, 4.8))   # HOLD/NORMAL (DWG 9.00 from the right holes), ON/OFF (DWG 12.09 from the edge)
+    switch_l: float = 8.5          # ⚠️ slide switch bodies
+    switch_w: float = 3.6
+    switch_h: float = 3.5
+    # charge inputs on the BACK (component) side at the v = 48 edge: USB-C, micro-USB (DWG 10.50 + 12.30 from the left hole)
+    usbc_u: float = 14.3
+    micro_u: float = 26.8
+    usbc_w: float = 8.94           # ⚠️ standard receptacle sizes
+    usbc_l: float = 7.35
+    usbc_h: float = 3.26
+    micro_w: float = 7.5
+    micro_l: float = 5.9
+    micro_h: float = 2.6
+    port_overhang: float = 0.0     # ⚠️ how far the connector shells stand past the board edge
+    # back side power chips (u, v, size u, size v, height): inductor, QFN-type IC, regulator. Positions from the back render
+    back_chips: tuple[tuple[float, float, float, float, float], ...] = (
+        (30.7, 27.3, 6.0, 6.0, 3.0), (40.0, 24.2, 4.0, 4.0, 0.9), (60.9, 23.4, 6.5, 3.5, 1.6))
+    led_u0: float = 14.9           # four level LEDs on the back near the v = 0 edge (back render, "Power indicator light")
+    led_pitch: float = 3.3
+    led_v: float = 3.1
+
+
+@dataclass
 class Payload:
     expansion_plate: bool = False      # WAVE ROVER EP mounting plate
     ep_t: float = 2.0                  # EPDXF side view
@@ -278,6 +347,16 @@ class Payload:
     ep_flange_width: float = 42.2      # EPDXF
     pi_zero: bool = False              # Raspberry Pi Zero 2 W, upside down on the 40-pin header (docs/guides/raspberry-pi-setup.md)
     pi_zero_gap: float = 8.5           # ⚠️ header top -> Pi PCB, depends on the header used
+    dfr0969: bool = False              # DFRobot DFR0969 2-way 18650 holder on the roof (see BatteryHolder)
+    dfr0969_x: float = 0.0             # board centre on the roof, base_footprint
+    dfr0969_y: float = 0.0
+    dfr0969_yaw: float = 90.0          # 0 = long side along x. 90 puts the cell axes across the rover and the holes on deck metal
+    dfr0969_standoff: float = 15.0     # ⚠️ deck top -> underside of the acrylic base. Pi Zero top is 11.5 above the deck: keep >= 13
+    dfr0969_cells: bool = True         # draw the two 18650 cells (not supplied with the holder)
+    dfr0969_on_plate: bool = True      # with the expansion plate fitted too, the holder sits on the plate (yaw 0, centred on it) instead of the roof
+    dfr0969_plate_acrylic: bool = False  # on the plate: keep the holder's acrylic base? Off = the PCB stands on its posts straight off the plate
+    dfr0969_plate_post_h: float = 12.0   # ⚠️ on the plate: post height, plate top (or acrylic top) -> PCB underside. Stock post 8; the tallest
+                                         # part under the PCB is the 3.3 mm USB-C socket
 
 
 @dataclass
@@ -288,6 +367,7 @@ class Params:
     shroud: Shroud = field(default_factory=Shroud)
     electronics: Electronics = field(default_factory=Electronics)
     payload: Payload = field(default_factory=Payload)
+    holder: BatteryHolder = field(default_factory=BatteryHolder)
 
     # ---- derived datums (base_footprint z) ----
     @property

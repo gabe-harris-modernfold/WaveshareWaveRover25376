@@ -75,6 +75,15 @@ def pattern_centre_x(p: Params) -> float:
     return (max(xs) + min(xs)) / 2
 
 
+def plate_centre_x(p: Params) -> float:
+    """x of the middle of the plate's flat body (u = -76.68 .. 36.1, turned 180° into the robot)."""
+    return pattern_centre_x(p) - (_HALF[0][0] + _HALF[-1][0]) / 2
+
+
+def plate_top(p: Params) -> float:
+    return p.chassis.deck_height + p.payload.ep_standoff + p.payload.ep_t
+
+
 def expansion_plate(p: Params) -> cq.Shape:
     z0 = p.chassis.deck_height + p.payload.ep_standoff
     return plate_local(p).rotate((0, 0, 0), (0, 0, 1), 180).translate((pattern_centre_x(p), 0, z0))

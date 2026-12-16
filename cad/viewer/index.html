@@ -10,7 +10,13 @@
   #app { position: fixed; inset: 0; }
   .panel { position: fixed; top: 16px; left: 16px; width: 270px; padding: 14px 16px; background: var(--panel);
            border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); }
-  h1 { font-size: 15px; margin: 0 0 2px; }
+  h1 { font-size: 15px; margin: 0; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+  #collapse { padding: 2px 7px; line-height: 1; font-size: 14px; color: var(--muted); }
+  #collapse span { display: inline-block; transition: transform 0.15s; }
+  .panel.collapsed { width: auto; padding: 8px 10px 8px 14px; }
+  .panel.collapsed .body { display: none; }
+  .panel.collapsed #collapse span { transform: rotate(-90deg); }
   .sub { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
   label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 10px; }
   input[type=range] { width: 100%; margin: 4px 0 0; }
@@ -32,8 +38,12 @@
 <body>
 <div id="app"></div>
 <div id="status">Loading model…</div>
-<div class="panel">
-  <h1>WAVE ROVER</h1>
+<div class="panel" id="panel">
+  <div class="head">
+    <h1>WAVE ROVER</h1>
+    <button id="collapse" aria-expanded="true" aria-controls="panel-body" title="Hide controls"><span>▾</span></button>
+  </div>
+  <div class="body" id="panel-body">
   <div class="sub">Parametric CadQuery model, exploded along each part's assembly direction.</div>
   <label for="explode"><span>Explode</span><span id="ev">1.0×</span></label>
   <input id="explode" type="range" min="0" max="3" step="0.01" value="1">
@@ -48,6 +58,7 @@
     <button data-v="top">Top</button><button data-v="under">Under</button>
   </div>
   <div class="groups" id="groups"></div>
+  </div>
 </div>
 <div id="tip"></div>
 <script type="module">
@@ -58,6 +69,17 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
 const app = document.getElementById("app");
+
+// collapsible control panel, remembered between visits
+const panel = document.getElementById("panel"), collapseBtn = document.getElementById("collapse");
+function setCollapsed(c) {
+  panel.classList.toggle("collapsed", c);
+  collapseBtn.setAttribute("aria-expanded", String(!c));
+  collapseBtn.title = c ? "Show controls" : "Hide controls";
+  try { localStorage.setItem("roverPanelCollapsed", c ? "1" : "0"); } catch {}
+}
+try { setCollapsed(localStorage.getItem("roverPanelCollapsed") === "1"); } catch {}
+collapseBtn.onclick = () => setCollapsed(!panel.classList.contains("collapsed"));
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);

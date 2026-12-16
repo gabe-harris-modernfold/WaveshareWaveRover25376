@@ -3,6 +3,7 @@
     python cad/explode.py                          # render + viewer, explode factor 1 ("slightly")
     python cad/explode.py --factor 2 --no-viewer   # further apart, render only
     python cad/explode.py --set payload.expansion_plate=true --set payload.pi_zero=true
+    python cad/explode.py --set payload.expansion_plate=true --set payload.pi_zero=true --set payload.dfr0969=true --set shroud.enabled=true   # everything
 
 Writes into cad/out/ (git-ignored):
     render_exploded_<view>.png       still render(s)
@@ -28,6 +29,7 @@ sys.path.insert(0, str(HERE))
 
 from wave_rover_cad import build_parts, load_params  # noqa: E402
 from wave_rover_cad.assembly import Part  # noqa: E402
+from wave_rover_cad.battery_holder import on_plate  # noqa: E402
 from wave_rover_cad.mesh import VIEWS, render, to_mesh  # noqa: E402
 
 # Offsets at factor 1, mm in base_footprint (x forward, y left, z up). Parts move along their assembly direction:
@@ -35,7 +37,7 @@ from wave_rover_cad.mesh import VIEWS, render, to_mesh  # noqa: E402
 LIFT_SHELL = 45.0
 
 
-def offset(part: Part) -> tuple[float, float, float]:
+def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
     n = part.name
     side = 1.0 if "left" in n else -1.0 if "right" in n else 0.0
     if n == "upper_shell":
@@ -66,6 +68,10 @@ def offset(part: Part) -> tuple[float, float, float]:
         return (0, 0, 66)
     if n == "pi_zero_2w":
         return (0, 0, 72)
+    if n.startswith("dfr0969_"):             # the holder lifts off as a unit, then its layers spread. The charge
+        # sockets, chips and LEDs are soldered to the PCB underside, so they stay with the PCB (no entry = layer 0)
+        layer = {"dfr0969_acrylic_base": -14, "dfr0969_posts": -8, "dfr0969_cell_1": 22, "dfr0969_cell_2": 22}
+        return (0, 0, holder_lift + layer.get(n, 0))
     if part.group == "wheel":
         return (0, side * (62 if n.endswith("_nut") else 48 if n.endswith("_rim") else 40), 0)
     if n.endswith("_clamp") or n.endswith("_shroud") or n.endswith("_shroud_clip"):
@@ -94,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     parts, _ = build_parts(p)
+    lift = 120.0 if on_plate(p) else 70.0    # on the expansion plate: clear the plate's own 85 mm lift
     meshes = {q.name: to_mesh(q.shape) for q in parts}
     print(f"built and meshed {len(parts)} parts in {time.time() - t0:.1f} s")
 
@@ -101,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         items = []
         for q in parts:
             m = meshes[q.name].copy()
-            m.apply_translation([args.factor * v for v in offset(q)])
+            m.apply_translation([args.factor * v for v in offset(q, lift)])
             items.append((m, q.color))
         for view in args.views.split(","):
             if view in VIEWS:
@@ -126,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             m = trimesh.graph.smooth_shade(m, angle=np.radians(30))
             m.vertex_normals  # computed now, written to the GLB
             scene.add_geometry(m, node_name=q.name, geom_name=q.name)
-            dx, dy, dz = offset(q)
+            dx, dy, dz = offset(q, lift)
             meta[q.name] = {"offset": [dx / 1000, dz / 1000, -dy / 1000], "color": list(q.color), "group": q.group}
         scene.export(vdir / "model.glb", include_normals=True)
         (vdir / "explode.json").write_text(json.dumps(meta, indent=1))

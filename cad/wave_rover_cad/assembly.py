@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import cadquery as cq
 
-from . import chassis, drivetrain, electronics, expansion_plate, shroud, wheel
+from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, shroud, wheel
 from .geom import mirror_x, mirror_y
 from .params import Params
 
@@ -93,6 +93,9 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
         parts.append(Part("ep_standoffs", expansion_plate.ep_standoffs(p), BRASS, "payload"))
     if p.payload.pi_zero:
         parts.append(Part("pi_zero_2w", electronics.pi_zero(p), PCB, "payload"))
+    if p.payload.dfr0969:
+        for name, (shape, color, dens) in battery_holder.holder_parts(p).items():
+            parts.append(Part(name, shape, color, "payload", dens))
     return parts, info
 
 
