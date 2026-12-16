@@ -1,0 +1,165 @@
+# Spec: Rover Deck (Steam Deck controller app)
+
+**Status: v1 approved and built (2026-12-16), tested with fakes only. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
+is the starting point; this spec says what the app adds and what it must not do.
+
+## 1. Purpose
+
+A full-screen app on the Steam Deck that drives the WAVE ROVER, shows its health, and later triggers emotes and views
+video. It starts from Gaming Mode like any game, with no terminal.
+
+Fits the goals in [goals.md](goals.md): teleop on top of the rover's autonomy, a way to rescue or reposition it, and a public tool for
+the community.
+
+## 2. Users and platform
+
+| Item | Decision |
+|---|---|
+| User | The owner now. Community users later (the repo is going public) |
+| Device | Steam Deck (SteamOS, Linux x86-64, 1280 × 800, built-in gamepad). Any PC with a gamepad should also work |
+| Mode | Gaming Mode first, Desktop Mode also works |
+| Input | Gamepad only. No keyboard or mouse needed for normal use |
+
+## 3. Distribution levels
+
+| Level | What it is | Cost / effort | Verdict |
+|---|---|---|---|
+| **A. Non-Steam shortcut** | An installer script adds the app to Steam's library. It shows up in Gaming Mode with a controller layout and artwork | Free, no approval | **Do this first** |
+| B. Own package | Flatpak or AppImage built in CI, for one-click install by the community | Medium (CI, packaging) | After the app works |
+| C. Steam store release | A real Steam listing through Steamworks | Steamworks account and a per-app fee (about $100 ⚠️ check), a store page, a Valve review, builds uploaded with SteamPipe, a separate Deck compatibility review | Only if you want it listed publicly. Only you can do the account and payment steps |
+
+"A Steam app" in the sense of appearing in your Steam library and launching from Gaming Mode is level A. Level C adds a store
+page and public distribution through Steam.
+
+## 4. Functional requirements
+
+### Driving (v1)
+
+| ID | Requirement |
+|---|---|
+| D1 | Deadman: the rover moves only while RB is held |
+| D2 | Left stick = forward/back, right stick = turn. Dead zone 15 %, rescaled |
+| D3 | RT sets speed (35 % to 100 % of the configured maximum). Default maximum 0.3 m/s and 1.5 rad/s, adjustable in settings |
+| D4 | Speeds are open loop (no encoders), so show "approx." beside m/s values |
+| D5 | Send a stop when RB is released, the controller disconnects, the link fails, the app loses focus, or the app exits |
+
+### Safety (v1, non-negotiable)
+
+| ID | Requirement |
+|---|---|
+| S1 | On connect the app sets the firmware heartbeat (`T:136`) to 1000 ms, never outside 200–3000 ms ([defect F1](../subsystems/firmware/README.md)) |
+| S2 | A visible **NO LINK** banner when no reply or successful send in 3 s. Driving input is ignored while it shows |
+| S3 | A large **STOP** button (B): sends stop and requires releasing and re-pressing RB before driving again |
+| S4 | The app never starts motion by itself. No autonomous or scripted moves in v1 |
+| S5 | A first-run warning: "wheels off the ground for the first test" |
+| S6 | Commands are rate-limited: send only on change, plus the keep-alive already in `core` |
+
+### Status screen (v1)
+
+| ID | Requirement |
+|---|---|
+| H1 | Link state (OK, connecting, no link), rover address |
+| H2 | Battery voltage from `T:1001` `v`, with a bar for a 3S pack (about 9.0 V empty to 12.6 V full, ⚠️ rough) and a low-battery warning |
+| H3 | Roll, pitch and temperature from `T:1001` |
+| H4 | Stick positions, deadman state, commanded speed and turn rate |
+| H5 | Last error text (for example "timeout") in plain words |
+
+The v1 poll uses `T:130` once per second. Whether the ESP32 returns that JSON in the HTTP reply is **unverified** ⚠️. If it
+does not, the screen shows link state from request success only and hides the battery figure until the serial or bridge path is used.
+
+### Other controls (v1)
+
+| Input | Action |
+|---|---|
+| X | Toggle IO4/IO5 lights |
+| Y | Write "Deck connected" on the OLED |
+| D-pad | Reserved for emotes. Shown greyed out in v1 |
+| Back (View) | Settings |
+| Hold Start 1 s | Quit |
+
+### Settings (v1)
+
+- Rover address, edited with the D-pad (four numbers, up/down changes, left/right moves). USB serial port as an alternative.
+- Maximum speed and turn rate.
+- Saved to `~/.config/wave-rover/deck.json`.
+
+### Later (not v1)
+
+| Feature | Needs |
+|---|---|
+| Emotes on the D-pad | A rover face or emote channel ([goals](goals.md#emotes-owner-confirmed-2026-12-16)) |
+| Camera view | The Pi bridge and a video stream (about 1–3 Mbit/s) |
+| LiDAR or map view | The bridge and server |
+| Gyro aiming for a gimbal or sensor | A pan-tilt on the rover |
+| Autonomy controls (start roam and collect, send home) | Server-side autonomy |
+| Mission and trailer status | Hardware and server |
+
+## 5. Architecture
+
+```
+Steam Deck (Rover Deck)
+  UI thread:  gamepad, drawing                      reads controls, draws at 30–60 fps
+  Link thread: sends drive/one-shot commands, polls  never blocks the UI
+        |
+        v   HTTP GET /js?json=...  (v1)   |   USB serial (bench)   |   Pi bridge (later)
+   ESP32 General Driver
+```
+
+- Reuses `core/wave_rover` (`Rover`, transports, `kinematics`) and `local/teleop_gamepad.py` (mapping, dead zone).
+- All network I/O runs on a worker thread. A dead link must never freeze the screen or the stop button.
+- The transport is behind one interface so the Pi bridge can replace HTTP later without changing the UI.
+
+## 6. Tech choice
+
+| Option | For | Against |
+|---|---|---|
+| **Python + pygame (recommended)** | Reuses the working code. Gamepad support built in. Runs on SteamOS and Windows. Fast to build | Plain look. Video needs extra work later |
+| Godot 4 | Polished UI, native gamepad, easy export to Linux | A second language and engine. Rewrites the `core` logic, or needs a bridge to it |
+| Web app (browser as a Steam shortcut) | Works on phones and PCs, the server can host it | The ESP32 probably blocks cross-origin requests. Needs the Pi bridge first |
+
+## 7. Packaging and install (level A)
+
+- `deck/install.sh`: creates a virtual environment (SteamOS's system folders are read-only), installs `pygame`, writes a
+  `.desktop` entry and icon so the app appears in Steam's **Add a Non-Steam Game** list.
+- Steam steps (once): Desktop Mode, Games, Add a Non-Steam Game, tick Rover Deck, set the controller layout to **Gamepad**.
+- Artwork (grid, hero, logo, icon) is added by hand or from SteamGridDB, as for any non-Steam game.
+- No auto-update in v1: `git pull` and rerun the installer.
+
+## 8. Testing
+
+| Test | How |
+|---|---|
+| Mapping and safety logic | Unit tests (the existing ones plus new) |
+| UI layout | A `--demo` mode with a fake transport and simulated sticks, rendered to PNG without a display |
+| Real pad on the Deck | `--probe` and a checklist on the Deck: does Steam Input expose a gamepad, are axis numbers right |
+| Real rover | Bench test over USB with wheels up, then WiFi in the router's room (Wi-Fi range is unknown, [open question 24](../ai-context/open-questions.md)) |
+| Failure drills | Pull power from the router, switch off the pad, kill the app: the rover must stop each time |
+
+## 9. Out of scope for v1
+
+Autonomy, video, maps, multiple rovers, remote (off-LAN) control, firmware flashing from the app.
+
+## 10. Risks and unknowns ⚠️
+
+- Steam Input in Desktop Mode may hide the gamepad. Fixed by launching as a non-Steam game with a gamepad layout (unconfirmed on your Deck).
+- `T:130` over HTTP may not return the feedback JSON.
+- HTTP polling over Wi-Fi adds latency (not measured). The default speed cap is low for that reason.
+- Open-loop speed: the numbers on screen are approximate.
+- Monitoring features (camera) added later need the consent design in [goals.md](goals.md).
+
+## 11. Decisions for you
+
+1. **Distribution:** start with level A (non-Steam shortcut), and decide on B and C later? (Recommended.)
+2. **Tech:** Python and pygame for v1? (Recommended.)
+3. **First link:** direct HTTP to the ESP32 for v1, or wait for the Pi bridge so battery and video come for free?
+4. **Name:** "Rover Deck" as the working name.
+5. **Licence for the app:** Apache-2.0 like the rest of `core`, `local` and `ros`?
+6. **Anything missing from v1?** For example an on-screen e-stop, a lights slider, or a "go home" button.
+
+## 12. Milestones
+
+1. Spec approved.
+2. App skeleton with demo mode, status screen, driving and safety (S1–S6).
+3. Installer and Steam shortcut. Test on the Deck with the rover on the bench.
+4. Real-floor test in the router's room. Update docs with what was verified.
+5. Later: emotes, video, bridge.

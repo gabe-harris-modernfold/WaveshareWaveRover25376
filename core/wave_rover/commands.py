@@ -49,6 +49,20 @@ def oled_restore() -> Cmd:
     return {"T": -3}
 
 
+# Safety -------------------------------------------------------------------
+HEARTBEAT_MIN_MS, HEARTBEAT_MAX_MS = 200, 3000
+
+
+def heartbeat(ms: int) -> Cmd:
+    """T:136 motion failsafe: motors stop after `ms` without a motion command.
+
+    The firmware does not validate this (defect F1): a value <= 0 disables the failsafe, so refuse anything outside 200..3000.
+    """
+    if not HEARTBEAT_MIN_MS <= ms <= HEARTBEAT_MAX_MS:
+        raise ValueError(f"heartbeat must be {HEARTBEAT_MIN_MS}..{HEARTBEAT_MAX_MS} ms, got {ms}")
+    return {"T": 136, "cmd": int(ms)}
+
+
 # Sensors / feedback -------------------------------------------------------
 def imu_request() -> Cmd:
     return {"T": 126}

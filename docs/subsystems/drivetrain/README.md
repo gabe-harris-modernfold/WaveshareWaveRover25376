@@ -3,7 +3,8 @@
 Motor details, the encoder upgrade and dimensions: [motors.md](motors.md). Per-motor current sensing (planned):
 [current-sensing.md](current-sensing.md). Mecanum wheels (not possible on the stock
 two-channel driver): [mecanum.md](mecanum.md). Printed PETG motor shroud / bracket against dust and fibres:
-[motor-shroud.md](motor-shroud.md).
+[motor-shroud.md](motor-shroud.md). Planned second (rear) H-bridge for four independent wheels, with the Adafruit
+TB6612 breakout as the candidate part: [rear-h-bridge.md](rear-h-bridge.md).
 
 **Layout:** 4WD skid steer. TB6612FNG channel A drives the left motors, channel B the right (two motors
 per channel). No encoders. Speed control is open-loop PWM.

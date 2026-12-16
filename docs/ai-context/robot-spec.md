@@ -38,8 +38,8 @@ Single source of truth for numbers. Every row cites its source:
 | Track width (wheel centres) | 0.125 m (firmware `TRACK_WIDTH`, mainType 1) | FW | ✅ |
 | Track width in vendor CAD | 129.9 mm (STL wheel centres ±64.95; 172.4 over the tyres, RaspRover drawing 172.4) | STL | ⚠️ differs from firmware; verify on unit |
 | Wheelbase (axle centres) | 97.0 mm (hub centres in chassis DXF, drawing 1:1) | DXF | ✅ verify on unit |
-| Payload | 0.8 kg | PP | ✅ (marginal for turning, see drivetrain) |
-| Climb / step | 22° slope / 40 mm vertical | PP | ⚠️ lightly loaded only (A) |
+| Payload | 0.8 kg | PP | ✅ (marginal for turning, see drivetrain). A YouTube creator speculated "1 kg or less" ([field review](../references/community-field-review.md)): a guess, not tested ⚠️ |
+| Climb / step | 22° slope / 40 mm vertical | PP | ⚠️ lightly loaded only (A). Statics estimate for 80 mm wheels at 860 g: about 10 mm should cross, 15 mm marginal, 20 mm and up unlikely ([goals](../project/goals.md#floors-and-obstacles-owner-2026-12-16)); [open question 23](open-questions.md) |
 | Turning radius | 0 m (in-place rotation, skid steer) | PP | ✅ |
 | Suspension | shock-absorbing (type not specified) | PP | ❓ |
 | Mounting | plate for Pi 4B/5/Zero, Jetson Nano/Orin Nano, LD19/STL-27L LiDAR, pan-tilt | PP, WK | ✅ |
@@ -58,6 +58,7 @@ Single source of truth for numbers. Every row cites its source:
 | Rated / stall torque | 0.09 / 0.7 kg·cm | WK | ✅ |
 | Rated power | 1.5 W (implausible; ≈0.36 W max mechanical at 200 rpm) | WK, A | ⚠️ |
 | Gear ratio | ~1:150–1:200 | CR | ⚠️ |
+| **Pulling (drawbar) limit, derived** | **Motor limit:** stall 0.7 kg·cm ÷ 4 cm wheel radius = 0.175 kgf per wheel, **about 0.7 kgf (7 N) for all four**. At the rated 0.09 kg·cm that is only about 0.09 kgf (0.9 N) continuous. **Traction limit:** 0.86 kgf × μ (assumed 0.8–1.0 on rubber) = **about 0.7–0.86 kgf**. So the rover cannot pull or push more than roughly 0.7 kgf, and only briefly at stall. Gearbox losses and wheel slip not included. A second H-bridge does not change this ([rear-h-bridge.md](../subsystems/drivetrain/rear-h-bridge.md)); it only adds current headroom for stronger motors | A (derived from WK stall torque, 860 g, 80 mm wheel) | ⚠️ estimate, not measured |
 | Encoders | none | WK | ✅ |
 | Add-on sensor (owned) | AMG8833 8×8 thermal IR breakout (generic), 60° FoV, 0–80 °C ±2.5 °C, 10 fps, I²C 0x69 | Panasonic spec, Adafruit ref. | ✅ part / ⚠️ board (not yet mounted) |
 | Add-on sensor (owned) | AS7341 11-ch spectral breakout (generic), 1.8 V sensor, I²C 0x39 | ams-OSRAM DS, Adafruit ref. | ✅ part / ⚠️ board (not yet mounted) |
@@ -101,6 +102,7 @@ Single source of truth for numbers. Every row cites its source:
 | MCU | ESP32-WROOM-32UE (IPEX1 antenna), 240 MHz dual-core, 4 MB flash | GD, CR | ✅ |
 | Board size | 65 × 65 mm, holes 49 × 58 mm, Ø3 mm | GD | ✅ |
 | IMU | QMI8658C 6-axis + AK09918C magnetometer | GD, FW | ✅ |
+| IMU sampling (stock FW) | QMI8658C 6DOF, ODR code "1000 Hz" = **896.8 Hz** gyro-locked, ±16 g / ±2048 dps, extra LPF off → 246.6 Hz BW; accel mg, gyro dps (`QMI8658.cpp:5,380-394`, DS Table 11); read once per `loop()` | FW, DS | ✅ source; ⚠️ loop rate unknown |
 | Barometer | BMP280 on 1.8 V IMU sub-bus @ 0x77 | SCH | ⚠️ populated? |
 | USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230 | GD, SCH | ✅ |
 | OLED | 0.91" SSD1306 128 × 32 @ 0x3C | GD | ✅ |

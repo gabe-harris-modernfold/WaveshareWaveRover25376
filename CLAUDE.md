@@ -18,9 +18,11 @@ the robot or changing code, load the context below.
 
 Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with datasheet), `hardware/schematics/*.md` (schematic transcriptions), `geometry/dimensions.md` (measured from DXF),
 `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` (stock firmware source: `json_cmd.h`, `uart_ctrl.h`, `movtion_module.h`,
-`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/drivetrain/motor-shroud.md` (printed PETG motor shroud / bracket, `cad/shroud.py`), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
+`ugv_config.h`), `docs/subsystems/drivetrain/motors.md` (N20 motors + encoder upgrade), `docs/subsystems/drivetrain/current-sensing.md` (per-motor current sensing plan), `docs/subsystems/drivetrain/motor-shroud.md` (printed PETG motor shroud / bracket, `cad/shroud.py`), `docs/subsystems/sensors/huskylens2.md` (HUSKYLENS 2 AI camera: every capability), `docs/subsystems/sensors/imu-vibration-sensing.md` (IMU vibration: tread signature, carpet/floor detection, QMI8658 settings), `docs/subsystems/payloads/unihiker-k10.md`, `docs/related-products/rasprover.md`, `docs/guides/arduino-ide-setup.md`.
 
 ## Project decisions
+
+- **Mission** ([goals](docs/project/goals.md)): locate and monitor a user, act as a sensor node in a larger system, and haul things (pull a battery pack or sensor rig, move trash). Pulling is motor/traction-limited, so use wheeled trailers.
 
 - **KEY ARCHITECTURE: thin robot, heavy server.** On-robot host = **Raspberry Pi Zero 2 W** (512 MB, 2.4 GHz Wi-Fi, one USB OTG): serial bridge to the ESP32, LiDAR/camera forwarding, link-loss watchdog. **All deep processing (SLAM, Nav2, vision, ML) runs on an off-robot server.** Never design for on-robot SLAM/ML. See `docs/project/architecture.md`, `docs/project/decisions.md`, `docs/guides/raspberry-pi-setup.md`. No Jetson.
 - The Pi's I²C-1 (GPIO2/3) is wired onto the ESP32's I²C bus. Never use `i2c-1` from the Pi; use the ESP32 feedback or a separate bus (i2c3 on GPIO4/5).
@@ -34,6 +36,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - Feedback `T:1001` `L`/`R` are **not usable** on WAVE ROVER: per v0.9 source they are overwritten every loop from unattached encoders (probably ≈ 0, unverified on hardware). `r`/`p`/`y` are degrees.
 - Never send `T:136` with a value ≤ 0: the firmware does not validate it, and a negative value disables the motion failsafe.
 - Geometry: track 0.125 m (firmware; the vendor STL has 0.1299 m), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g. The product page's "chassis height 33.7 mm" is ground clearance; the deck is 88.5 mm up.
+- **Pulling capacity is tiny**: about 0.7 kgf (7 N) at most, and only at stall (0.09 kgf continuous at rated torque). The N20 motors and the 860 g of traction both limit it. A second H-bridge does **not** increase it; only higher-torque motors (BOM #2) plus a driver with the current headroom do. Derived estimate ⚠️, not measured.
 - Realistic top speed ≈ 0.85 m/s (the 1.25 m/s claim is unsupported). Motor table says 66 rpm but the name says 200 rpm; 200 matches measurements.
 - Module type for the gimbal is `T:4 cmd:2` (firmware); the WAVE ROVER wiki wrongly says 3.
 - IMU: QMI8658C + AK09918C, Mahony fusion. Yaw is unreliable (the filter's integral term resets every call, dt is fixed at 0.048 s, magnetometer calibration is commented out).
@@ -45,7 +48,9 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - `core/wave_rover/transport.py`: `SerialTransport` (115200) and `HttpTransport` (`/js?json=`).
 - `core/wave_rover/rover.py`: high-level `Rover` API with keep-alive.
 - `core/wave_rover/kinematics.py`: twist (v, ω) → `T:1` wheel commands.
-- `local/`: local-mode CLI and keyboard teleop.
+- `local/`: local-mode CLI, keyboard teleop, and gamepad teleop for the Steam Deck (`teleop_gamepad.py`, see `docs/guides/steam-deck-teleop.md`).
+- `deck/`: **Rover Deck**, the full-screen Steam Deck controller app (`rover_deck.py`, `install.sh`, safety drills in `test_deck.py`). See `docs/guides/rover-deck.md` and the spec `docs/project/deck-app-spec.md`.
+- `firmware/`: working copy of the ESP32 sketch (`wave_rover/`) plus a local arduino-cli toolchain (ESP32 core 2.0.11 pinned in `firmware/.arduino`). `firmware/tools/{setup,build,flash,monitor,backup,restore}.ps1`; see `firmware/README.md`. Edit this copy, never `reference/`.
 - `cad/`: parametric CadQuery model (`params.py` holds every dimension with its source; `build.py` exports STEP/STL/GLB/URDF meshes; `validate.py` checks against the vendor STL).
 - `ros/src/wave_rover_driver`: ROS 2 node wrapping `core`. `wave_rover_description`: URDF. `wave_rover_bringup`: launch.
 

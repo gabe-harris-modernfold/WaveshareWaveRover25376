@@ -108,6 +108,7 @@ Assumptions: wheel radius 0.04 m, 1 kg·cm = 0.0981 N·m, empty mass 0.86 kg, an
   - Wheels press directly onto the gearbox output shaft, with a warning not to step on it ([DPRG talk](https://www.youtube.com/watch?v=V7W_0DC2Zw4)).
   - One motor was dead on arrival, and loose wheels were reported more than once ([Amazon ZA](https://www.amazon.co.za/Waveshare-WAVE-ROVER-Flexible-Expandable/dp/B0CF55LM6Q), [Amazon ES](https://www.amazon.es/-/en/Waveshare-Flexible-Expandable-Chassis-Multiple/dp/B0CF55LM6Q)).
 - **Subjective feel:** the motors seem "underpowered for their size," yet the light rover still "zipped around" ([DPRG talk](https://www.youtube.com/watch?v=V7W_0DC2Zw4)).
+- **Carrying capacity (speculation):** a YouTube creator speculated the rover could carry **1 kg or less**. This was a guess, not a test ⚠️. Creator and video not yet recorded (source TODO). It is a carried load, not a pull. It sits in line with the vendor payload figure of 0.8 kg and above the derived pull limit of about 0.7 kgf ([robot-spec](../ai-context/robot-spec.md#drivetrain)), so a 1 kg payload would be near the ceiling.
 
 ### 3.5 Encoder upgrade path
 

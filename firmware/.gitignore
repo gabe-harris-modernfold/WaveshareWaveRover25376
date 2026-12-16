@@ -1,0 +1,10 @@
+# Local toolchain (core + libraries, a few GB) and build output
+.arduino/
+build/
+
+# Full-flash dumps from tools/backup.ps1 may contain WiFi credentials; keep them local
+backups/
+
+# Real WiFi config (copy data/wifiConfig.json.example and edit)
+wave_rover/data/wifiConfig.json
+wave_rover/data/devConfig.json

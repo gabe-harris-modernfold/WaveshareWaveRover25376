@@ -32,7 +32,8 @@ esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 write_flash \
 
 ## Build from source
 
-See [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before building, edit `data/wifiConfig.json`: it ships with Waveshare's office STA credentials.
+Scripted toolchain (build, flash, backup, monitor): [`firmware/README.md`](../../../firmware/README.md).
+Manual route: [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before building, edit `data/wifiConfig.json`: it ships with Waveshare's office STA credentials.
 
 ## Known firmware issues
 

@@ -1,3 +1,65 @@
 # firmware/
 
-Custom ESP32 firmware builds and notes. Vendor procedure: `docs/subsystems/firmware/README.md`.
+Custom ESP32 firmware for the General Driver for Robots, with a self-contained build and flash toolchain (Windows, PowerShell).
+Vendor procedure and the factory image: [docs/subsystems/firmware/README.md](../docs/subsystems/firmware/README.md).
+
+| Path | What |
+|---|---|
+| `wave_rover/` | Working copy of the vendor v0.9 sketch (`wave_rover.ino`). **Edit this one.** `reference/vendor-code/` stays pristine |
+| `tools/` | `setup`, `build`, `flash`, `monitor`, `backup`, `restore` scripts (PowerShell) |
+| `libraries.txt` | Library Manager libraries and versions |
+| `.arduino/` | Local ESP32 core 2.0.11 and libraries (git-ignored, created by `setup.ps1`) |
+| `build/`, `backups/` | Compile output and full-flash dumps (git-ignored) |
+
+The toolchain is `arduino-cli` with everything kept in `firmware/.arduino`, so it does not touch a global Arduino IDE
+install and cannot pick up ESP32 core 3.x (which breaks the vendor code). Target: **ESP32 Dev Module**, 4 MB, default partition scheme.
+
+## Status (2026-12-16)
+
+- ✅ `setup.ps1` and `build.ps1` verified: the unmodified vendor sketch compiles on core 2.0.11 (992 KB, 75 % of flash; 48 KB RAM, 14 %).
+  Expect deprecation warnings from ArduinoJson 7 (`StaticJsonDocument`, `containsKey`); they are harmless.
+- ⚠️ `flash.ps1`, `backup.ps1`, `restore.ps1` and `monitor.ps1` are **not tested on hardware**: no board was connected. The no-board path fails with a clear message.
+
+## Workflow
+
+Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to the PC. Install the
+[CP210x driver](https://files.waveshare.com/wiki/common/CP210x_USB_TO_UART.zip) if no COM port shows up.
+
+```powershell
+.\firmware\tools\setup.ps1      # once: core 2.0.11 + libraries (large download)
+.\firmware\tools\build.ps1      # compile only
+.\firmware\tools\flash.ps1      # build, back up the board's current flash the first time, upload
+.\firmware\tools\monitor.ps1    # serial monitor at 115200; send {"T":130}
+```
+
+- `flash.ps1` finds the CP210x port itself. Pass `-Port COM5` to override, `-NoBuild` to skip compiling, `-SkipBackup` to skip the backup.
+- `backup.ps1` saves the full 4 MB flash to `backups/` (stock firmware plus LittleFS). `restore.ps1` writes the newest one back. The backup is the quickest way back to stock without the factory download.
+- Backups can contain WiFi credentials, so they are not committed.
+- **Power:** a USB-only board runs the ESP32 but not the motors. For motor tests, also power the board from the UPS/battery and keep the wheels off the ground.
+
+## WiFi config
+
+The vendor repo ships `data/wifiConfig.json` with Waveshare's office credentials (defect F8). It is not copied here.
+`wave_rover/data/wifiConfig.json.example` is a template. The sketch reads `/wifiConfig.json` from LittleFS, which
+`arduino-cli` does not upload. Set WiFi at runtime with the JSON commands instead (see the
+[command set](../docs/subsystems/communication/json-command-set.md)) or upload a LittleFS image later. The stock
+firmware mounts LittleFS with auto-format, so a missing file is not fatal.
+
+## Changing the sketch
+
+- Keep the folder and `.ino` name equal (`wave_rover/wave_rover.ino`). Arduino requires it.
+- Record what you changed relative to the vendor v0.9 source in [CHANGES.md](wave_rover/CHANGES.md) so it can be upstreamed or diffed.
+- **Licence:** `wave_rover/` is derived from Waveshare's GPL-3.0 firmware (upstream `ugv_base_general`), so it is GPL-3.0, not
+  the Apache-2.0 planned for the rest of the repo. The [contribution plan](../docs/plans/open-source-contribution-plan.md)
+  says to keep firmware patches in a **separate GPL-3.0 repo**. Do that, or add a GPL-3.0 `LICENSE` to this folder, before the repo goes public ([goals](../docs/project/goals.md#publishing-implications-to-resolve-before-going-public)).
+- Planned work: a rear H-bridge, see [rear-h-bridge.md](../docs/subsystems/drivetrain/rear-h-bridge.md).
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `No CP210x serial port found` | Use the middle USB-C, a data cable, and the CP210x driver. Check `arduino-cli board list` |
+| Upload fails at 921600 | Edit `UploadSpeed=` in `tools/env.ps1` to 115200 |
+| `Failed to connect to ESP32` | Hold BOOT, tap EN, release BOOT, then retry |
+| `ledcSetup was not declared` | Wrong core. Run `setup.ps1` and check `arduino-cli core list` shows 2.0.11 |
+| Library `X.h` not found | Add it to `libraries.txt` and rerun `setup.ps1` |

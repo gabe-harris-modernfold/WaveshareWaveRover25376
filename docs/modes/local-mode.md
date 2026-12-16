@@ -20,6 +20,7 @@ pip install -e core            # installs wave_rover + pyserial
 |---|---|
 | `local/cli.py` | Send one JSON command, or `--listen` to print all feedback |
 | `local/teleop_keyboard.py` | WASD driving with keep-alive; space = stop |
+| `local/teleop_gamepad.py` | Gamepad driving with a deadman button, for the Steam Deck: [guide](../guides/steam-deck-teleop.md) |
 
 ```powershell
 python local/cli.py --serial COM5 '{"T":126}'

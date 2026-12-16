@@ -1,5 +1,8 @@
 # Arduino IDE setup for the General Driver for Robots
 
+> **Preferred for this repo:** the scripted `arduino-cli` toolchain in [`firmware/`](../../firmware/README.md)
+> (`setup.ps1`, `build.ps1`, `flash.ps1`). It pins core 2.0.11 locally and needs no IDE. This page is the manual IDE route.
+
 Source: [How To Install Arduino IDE](https://www.waveshare.com/wiki/How_To_Install_Arduino_IDE) (Waveshare), plus
 the `ugv_base_general` README and community notes.
 
