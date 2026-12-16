@@ -59,8 +59,10 @@ python deck/test_deck.py                               # safety drills
 - Whether Steam presents the Deck as a gamepad to a non-Steam shortcut with the Gamepad layout (expected, unconfirmed). If the
   screen says NO CONTROLLER, run `python local/teleop_gamepad.py --probe` to see what is visible.
 - Axis and button numbers (`linux` layout in `local/gamepad_map.py`) are unconfirmed on the Deck.
-- Whether `T:130` over HTTP returns the feedback JSON. If not, the battery shows "no battery data yet" while the link
-  still shows OK.
+- `T:130` over HTTP: from the v0.9 source, `/js` runs the command and returns the feedback frame (roll, pitch, yaw, `v`) as
+  the HTTP body, so the battery should show. Not yet seen on a real rover. If it doesn't, the battery shows "no battery
+  data yet" while the link still shows OK.
+- **Board temperature will show "--"**: v0.9 does not send `temp` in the base feedback (`ugv_advance.h:398`).
 - Wi-Fi range is unknown ([open question 24](../ai-context/open-questions.md)). Test in the router's room first.
 
 ## Releasing on Steam later
