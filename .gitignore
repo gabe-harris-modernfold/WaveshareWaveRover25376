@@ -26,3 +26,6 @@ Thumbs.db
 
 # CAD build outputs (python cad/build.py)
 cad/out/
+
+# Test bot run output
+testbot/runs/

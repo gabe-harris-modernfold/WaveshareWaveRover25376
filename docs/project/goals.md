@@ -36,10 +36,10 @@ Stated by the owner on 2026-12-16. Numbers marked ⚠️ are estimates, not meas
 
 | Goal | Fits / needs |
 |---|---|
-| Locate and monitor a user | Person-detection sensors already owned: HUSKYLENS 2 (person/face), AMG8833 thermal, C4001 mmWave radar, camera, LiDAR. Fits the thin-robot / server split. **Monitoring a person needs their knowledge and consent; decide what is recorded and where it is stored before the camera is used** |
+| Locate and monitor a user | **Owner's choice (2026-12-16): DFRobot human-sensing sensors** (the C4001 mmWave radars are the ones documented here ⚠️ confirm). They report presence, range and speed but no bearing, so following a person also needs a bearing source such as the AMG8833 thermal array or HUSKYLENS 2 ([open question 31](../ai-context/open-questions.md)). Person-detection sensors already owned: HUSKYLENS 2 (person/face), AMG8833 thermal, C4001 mmWave radar, camera, LiDAR. Fits the thin-robot / server split. **Monitoring a person needs their knowledge and consent; decide what is recorded and where it is stored before the camera is used** |
 | Sensor node | The ESP32 only reports IMU and battery over JSON; the add-on sensors are read by the Pi on I²C bus 3 and forwarded by Pi software ([sensors](../subsystems/sensors/README.md)) |
 | Pulling loads | Limited by the motors and traction: about **0.7 kgf (7 N) peak**, **0.09–0.3 kgf sustained** ⚠️ ([robot-spec](../ai-context/robot-spec.md#drivetrain)). See the table below |
-| Grabbing trash | The robot has no gripper. Stock firmware supports the RoArm-M2-S arm (`T:101`–`T:144`), or the rover could push or scoop. Not decided |
+| Grabbing trash | **Owner's choice (2026-12-16): a simple printed hook** that the rover uses to drag items. The pull limits above apply, so only light items. Hook shape, target items and how the rover lines up with a handle or loop are open ([open question 32](../ai-context/open-questions.md)); lining up without a gripper or good vision is the hard part ⚠️. The RoArm-M2-S arm (`T:101`–`T:144`) stays an alternative. The `cad/` tooling can model the hook |
 
 ## Pulling budget (estimate ⚠️)
 
@@ -109,7 +109,8 @@ from the other side, mostly gravity-assisted). Measure the track before choosing
 - Emotes: which channels to use (see below) and the first set of states to express.
 - Mass, voltage and connector of the battery pack. Is it a spare for the rover or a charger/base for the system?
 - Mass of the sensor rig and whether it is on wheels.
-- Trash: what kind and weight, and how it is picked up (arm, scoop or push).
+- Trash: what kind and weight (it has to be hookable). The pickup method is a printed hook; its design is open.
+- **Emergency stop:** there is no power switch or e-stop on the rover ([open question 25](../ai-context/open-questions.md)).
 - Floors: hard floor, carpet, outdoors?
 - Measure real drawbar pull ([open question 22](../ai-context/open-questions.md)).
 - Consent and data handling for monitoring people.
