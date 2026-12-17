@@ -58,3 +58,4 @@ on hardware yet. Context and upstream status: [contribution plan §4](../../plan
 | F6 | `T:1001` `L`/`R` overwritten every loop from unattached encoders | `WAVE_ROVER_V0.9.ino:248,252`, `movtion_module.h:432` | Feedback speed is meaningless | Ignore `L`/`R` |
 | F7 | Mahony integral reset each call; fixed dt; mag calibration disabled | `IMU.cpp:59,130-131` | Yaw drift | Fuse raw gyro on the host |
 | F8 | Committed WiFi credentials | `data/wifiConfig.json` | Leaks vendor network | Edit before building |
+| F9 | Boot screen adds `bool` servo statuses to a `const char*` (pointer arithmetic, not concatenation) | `WAVE_ROVER_V0.9.ino:176` | Cosmetic: without an arm the OLED shows just `Bus servos: ` (found 2026-12-16 while building the [OLED simulator](../../guides/oled-simulator.md)) | None needed |

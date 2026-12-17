@@ -2,6 +2,10 @@
 .arduino/
 build/
 
+# OLED simulator build output and viewer captures
+oled_sim/build/
+oled_sim/captures/
+
 # Full-flash dumps from tools/backup.ps1 may contain WiFi credentials; keep them local
 backups/
 

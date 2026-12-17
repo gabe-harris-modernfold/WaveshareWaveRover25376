@@ -10,6 +10,7 @@ Vendor procedure and the factory image: [docs/subsystems/firmware/README.md](../
 | `libraries.txt` | Library Manager libraries and versions |
 | `.arduino/` | Local ESP32 core 2.0.11 and libraries (git-ignored, created by `setup.ps1`) |
 | `build/`, `backups/` | Compile output and full-flash dumps (git-ignored) |
+| `oled_sim/` | PC simulator for the OLED: real Adafruit GFX/SSD1306 code + firmware `oled_ctrl.h` on an emulated SSD1306. See [oled-simulator.md](../docs/guides/oled-simulator.md) |
 
 The toolchain is `arduino-cli` with everything kept in `firmware/.arduino`, so it does not touch a global Arduino IDE
 install and cannot pick up ESP32 core 3.x (which breaks the vendor code). Target: **ESP32 Dev Module**, 4 MB, default partition scheme.
@@ -52,6 +53,7 @@ firmware mounts LittleFS with auto-format, so a missing file is not fatal.
 - **Licence:** `wave_rover/` is derived from Waveshare's GPL-3.0 firmware (upstream `ugv_base_general`), so it is GPL-3.0, not
   the Apache-2.0 planned for the rest of the repo. The [contribution plan](../docs/plans/open-source-contribution-plan.md)
   says to keep firmware patches in a **separate GPL-3.0 repo**. Do that, or add a GPL-3.0 `LICENSE` to this folder, before the repo goes public ([goals](../docs/project/goals.md#publishing-implications-to-resolve-before-going-public)).
+- OLED screens and animations: prototype them in the [OLED simulator](../docs/guides/oled-simulator.md) first (`python firmware/oled_sim/oled_sim.py`); its scene files are sketch code you can `#include` here.
 - Planned work: a rear H-bridge, see [rear-h-bridge.md](../docs/subsystems/drivetrain/rear-h-bridge.md).
 
 ## Troubleshooting
@@ -63,3 +65,4 @@ firmware mounts LittleFS with auto-format, so a missing file is not fatal.
 | `Failed to connect to ESP32` | Hold BOOT, tap EN, release BOOT, then retry |
 | `ledcSetup was not declared` | Wrong core. Run `setup.ps1` and check `arduino-cli core list` shows 2.0.11 |
 | Library `X.h` not found | Add it to `libraries.txt` and rerun `setup.ps1` |
+| `build.ps1` stops at the first ArduinoJson deprecation warning | You redirected stderr (`2>&1`). In Windows PowerShell 5.1 that turns warnings into errors under the script's `ErrorActionPreference = 'Stop'`. Run it without the redirect |
