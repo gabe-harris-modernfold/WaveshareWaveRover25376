@@ -1,0 +1,97 @@
+# EZ-Robot JD RGB Eyes (planned emote display, not owned)
+
+A small 3.3 V I²C display of two 3 × 3 RGB LED matrices. It is a display, not a sensor. It is proposed as an emote channel
+for the rover's "face" ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16), BOM upgrade #19).
+
+**Status:** not owned, not mounted, nothing tested. Every figure below comes from Synthiam and EZ-Robot published
+documentation (pasted by the owner on 2026-12-16), not from a measurement of a unit ⚠️.
+
+Sources:
+- [Synthiam: RGB Eyes reference design](https://synthiam.com/Support/robot-hardware/rgb-eyes)
+- [Synthiam: RGB Eyes Animator skill](https://synthiam.com/Support/Skills/I2c/Rgb-Eyes-Animator?id=23474)
+- [Synthiam forum: reading RGB values from JD eyes](https://synthiam.com/Community/Questions/Is-it-possible-to-Read-the-RGB-values-from-JD-eyes-19334) (firmware excerpt)
+- [EZ-Robot 18 RGB LED Block](https://www.ez-robot.com/store/p52/18-rgb-led-block.html)
+- [EZ-B v4 datasheet](https://www.ez-robot.com/uploads/1/2/6/9/126941806/ez-bv4_datasheet.pdf)
+
+## Mechanical
+
+| Assembly | Width × length × height | Mass |
+|---|---:|---:|
+| RGB Eyes reference-design board | 65.8 × 33.0 × 9.4 mm | 8 g |
+| Housed 18 RGB LED Block | 80 × 45 × 23 mm | 36 g |
+
+The board and the housed block use the same type of electronics, but the sizes are not interchangeable. The sources give
+no mounting-hole centres or diameters, PCB thickness, LED pitch or eye-centre spacing. Measure them on the unit, and
+include the plugged-in connector and cable bend, before fixing an enclosure depth or drawing a CAD mount.
+
+## Electrical and optical
+
+| Parameter | Specification |
+|---|---|
+| Supply | 3.2–3.4 V DC, 3.3 V nominal |
+| I/O | Listed as 5 V tolerant. That is not a 5 V supply rating: power it from 3.3 V and use 3.3 V bus pull-ups |
+| Layout | Two 3 × 3 matrices, 9 RGB packages per eye, 18 in total |
+| LED | 3528 common-anode RGB, listed part `PLCC4RGBCT-CA` |
+| Controller | Microchip PIC16F1937, firmware PWM for brightness |
+| Colour | 8 levels per channel (0–7), 512 combinations per LED including off |
+
+Published current (at 3.3 V). All-white is the highest published test state, not a guaranteed maximum or a measured
+start-up peak.
+
+| Display state | Current | Power |
+|---|---:|---:|
+| All off | 6.0 mA | 19.8 mW |
+| All blue | 8.4 mA | 27.7 mW |
+| All green | 8.2 mA | 27.1 mW |
+| All red | 12.0 mA | 39.6 mW |
+| All white | 14.6 mA | 48.2 mW |
+
+## I²C
+
+| Parameter | Specification |
+|---|---|
+| Default address | `0x50` as a 7-bit address (Arduino `Wire`); `0xA0` in Synthiam's 8-bit write notation |
+| Connector | 4-pin JST-PH, 2.0 mm pitch. EZ-B header order: GND, 3.3 V, SDA, SCL |
+| Speed | Start at 100 kHz (the EZ-B v4 default). The module's own speed rating is not published ⚠️ |
+| Direction | Write-only. No colour readback, so keep a copy of the last values sent if you want to fade |
+
+### Per-LED write
+
+Two payload bytes in one write (from the firmware excerpt in the Synthiam forum). LED index 0–17, channel values 0–7.
+
+| Byte | Bits [7:0] | Encoding |
+|---|---|---|
+| 0 | `IIIII RRR` | `(index << 3) \| red` |
+| 1 | `0GGG 0BBB` | `(green << 4) \| blue` |
+
+For LED 0: red `07 00`, green `00 70`, blue `00 07`, white `07 77`, off `00 00`. These are payload bytes, and the target
+address (`0x50`) is passed separately. **Do not write to index 30 in a pixel test:** it runs the command that changes the
+I²C address in non-volatile memory.
+
+## Fit with the WAVE ROVER
+
+- **Address clash on the Pi's bus.** HUSKYLENS 2 is fixed at 0x50 on Pi I²C bus 3, so the eyes cannot share that bus at
+  their default address. Options: put them on the **ESP32 bus** (GPIO 32/33), where 0x50 is free (the bus holds 0x0C,
+  0x3C, 0x42, 0x6B and 0x77, and this needs a firmware change to draw faces), or change the eyes' address. The address
+  change is written to non-volatile memory and the procedure is not documented here, so treat it as a last resort ⚠️.
+- **Never `i2c-1` from the Pi** (see the project rules): that is the ESP32's bus.
+- **Power:** 3.3 V, about 15 mA at most, so any 3.3 V pin has room. Take it from the same rail as the bus pull-ups.
+- **Emote split:** the server picks the emotional state, and the robot draws it locally from a small state code, so the
+  face still animates if Wi-Fi drops ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16)).
+- **Versus the K10:** the owned K10 already has a 2.8" screen, speaker and 3 RGB LEDs ([K10](unihiker-k10.md)). The eyes
+  are smaller, lighter (8 g) and need no extra computer, but they only give coloured pixels.
+
+## Measure on the unit before relying on it
+
+- **Mechanical fit:** use calipers for the hole diameters and centres from one PCB corner, both eye centres, and the
+  maximum height with the cable installed.
+- **Electrical load:** measure current in series with the 3.3 V supply with all pixels off, then all 18 white. Check the
+  start-up peak separately if sizing a shared regulator.
+- **Pixel map:** light one index at a time and record its row and column as seen from the front. That gives a reliable
+  lookup table for animations without guessing how the firmware numbers the two eyes.
+
+## Open questions
+
+- Where to buy it, and whether to buy the bare board or the housed block ⚠️
+- Which bus: ESP32 (firmware work) or Pi bus 3 with a changed address ⚠️
+- Mounting holes, PCB thickness and eye spacing (needed for a CAD mount) ⚠️
