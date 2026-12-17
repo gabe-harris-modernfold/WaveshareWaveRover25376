@@ -15,6 +15,7 @@ Architecture walkthrough: [controller §6](../controller/README.md#6-firmware-ar
 
 Captured on 2026-12-17 over the ESP32 USB-C at 115200. Every line matches a string in the v0.9
 source in `reference/`, so the unit runs v0.9 or a build that prints the same boot text. The OLED version line was not checked.
+The unit now runs the project build; this log and the parity section below describe the **shipped** firmware, which is kept in the backup.
 
 | Boot line | Source / meaning |
 |---|---|
@@ -27,6 +28,116 @@ source in `reference/`, so the unit runs v0.9 or a build that prints the same bo
 
 JSON sent during the IMU calibration at boot gets no reply: a `{"T":130}` about 1.5 s after power-on was ignored. A later one returned
 `{"T":1001,"L":0,"R":0,"r":0.10,"p":-0.15,"y":-52.3,"temp":67.8,"v":12.39}` (pack voltage reading 12.39 V).
+`setup()` takes about 10.5 s (servo-bus probe, Wi-Fi, boot mission). There is no ready signal; wait for `[missionPlay finished.]`. Commands sent a few seconds into `setup()` were queued and answered only after it ended, with every IMU field 0 (`T:1001` `r`/`p`/`y`, all of `T:1002`). See F16.
+
+The boot text matches v0.9, but the shipped **app is not the v0.9 source**: it sends `temp` in `T:1001`, and the v0.9 source does not. See the parity check below.
+
+## API parity: project build vs shipped firmware (2026-12-17)
+
+The first hardware deploy of `firmware/wave_rover/` (the v0.9 source, unmodified, ArduinoJson 7.4.3, core 2.0.11).
+Done on battery power with the wheels free. The probes only read, send zero speed, or toggle the feedback stream.
+
+1. **Backup**: `firmware/tools/backup.ps1` read the full 4 MB (`firmware/backups/flash-20261217-161410.bin`, SHA-256 `28656A9F…15B9CA`, git-ignored).
+   `esptool verify_flash` matched it on the chip. The partition table is the stock default (nvs 0x9000, otadata 0xE000, app0 0x10000, app1 0x150000, spiffs 0x290000 1.375 MB, coredump 0x3F0000).
+   Chip: ESP32-D0WD-V3 rev 3.1, MAC `EC:C9:FF:F0:98:48`.
+2. **Flash**: `firmware/tools/flash.ps1 -Port COM3` wrote 997,552 bytes at 0x10000 (hash verified). It also writes the bootloader, partition table and `boot_app0`.
+   NVS and LittleFS were not touched: the `boot.mission` file and the free-flash figures are unchanged.
+3. **Parity**: `python firmware/tools/api_parity.py capture` before and after, then `compare`.
+
+| Probe | Result |
+|---|---|
+| `T:128`, `T:139`, `T:405`, `T:302`, `T:200`, `T:601`, `T:602` | Identical (values and printed text) |
+| `T:1` 0/0, `T:13` 0/0, unknown `T:9999`, malformed JSON | Identical: echo only, or silence |
+| Command echo, boot log (45 lines), `T:131` stream stops on `cmd:0` | Identical, except the boot log's flash `clock div:2` → `1` (see below) |
+| `T:130` → `T:1001` | **Differs**: the project build drops `temp`. The stock unit sends the ESP32 die temperature (`temperatureRead()`: 67.78, 68.33, 68.89 °C are (154, 155, 156 − 32) / 1.8) |
+| `T:126` → `T:1002` | **Differs**: `temp` is always 0 in the project build. In v0.9 the global `temp` (`IMU_ctrl.h:8`) is never assigned. Stock fills it with the same die temperature |
+| Float formatting | Stock prints 9 significant digits (`0.227058858`, which is ArduinoJson 6 style). The project build prints 6–7 (`0.329589`, ArduinoJson 7). Same values, shorter frames |
+| `T:131` stream rate | Stock **79 Hz**, project build **140 Hz**. The stream is limited by the 115200-baud link, so the shorter frames raise the rate |
+
+Other findings:
+
+- The stock bootloader runs flash at 40 MHz (`clock div:2`, image header 0x40). The project build and Waveshare's prebuilt `.bin` use 80 MHz (0x2F). Both work.
+- The stock app is not byte-identical to the prebuilt `WAVE_ROVER_V0.9.ino.bin` in `reference/` (986,928 vs 986,768 bytes). Both carry the same core descriptor (IDF v4.4.5, so core 2.0.11).
+- At rest, `T:1002` `az` read 976–979 on both builds, so accel is in **mg**.
+
+### Temperature fix and re-check (same day)
+
+The project build now fills `temp` like stock and adds `imu_temp` (see [CHANGES.md](../../../firmware/wave_rover/CHANGES.md)). Parity against stock: **13 of 13 probes pass**.
+`T:1002` gains one key, and the `T:131` stream runs at 108 Hz (stock 79 Hz; ArduinoJson 7 still prints shorter floats). `api_parity.py` accepts added keys and a faster stream; it fails on dropped or retyped keys and on a stream more than 30 % slower.
+
+Readings over 60 s at idle, on the bench, with the Wi-Fi AP on:
+
+| Source | Key | Reading | Resolution | Use |
+|---|---|---|---|---|
+| ESP32 internal sensor (`temperatureRead()`) | `T:1001` `temp`, `T:1002` `temp` | 69.4–72.2 °C, rising slowly after boot | 0.56 °C steps. Reported in °C; the steps come from the chip's raw counter, which the ESP32 core converts to °C | Uncalibrated die temperature. The original ESP32's sensor has a large chip-to-chip offset, so use it only for trends, not as ambient |
+| QMI8658 IMU | `T:1002` `imu_temp` | 30.7–31.0 °C, smooth | 1/256 °C, refreshed at 8 Hz | Board temperature near the IMU. The best on-board reading; datasheet range −40 to 85 °C. Accuracy vs a reference thermometer not checked ⚠️ |
+
+No ambient sensor is fitted on the driver board (the BMP280 footprint may be empty, [open question 6](../../ai-context/open-questions.md)).
+
+### Wheels-up drive test (2026-12-17)
+
+Project build (v0.9 plus the temperature fix), on battery, wheels in the air. One command at a time with
+`python firmware/tools/drive_test.py step --port COM3 --cmd '<json>' --secs <s> [--once]`, which resends the command every 0.5 s
+(unless `--once`) and then sends `T:1` 0/0 three times. The owner watched the wheels; there are no encoders.
+Duty = |value| × 512 / 255, so 0.2 is 40 % and 0.1 is 20 %.
+
+| # | Command | Expected | Seen | Result |
+|---|---|---|---|---|
+| 1 | `T:1` L 0.2, R 0.2, 2 s | All four forward | All four forward | ✅ |
+| 2 | `T:1` L −0.2, R −0.2, 2 s | All four backward | All four backward | ✅ |
+| 3 | `T:1` L 0.2, R 0, 2 s | Left pair forward only | Left pair forward only | ✅ |
+| 4 | `T:1` L 0, R 0.2, 2 s | Right pair forward only | Right pair forward only | ✅ |
+| 5 | `T:13` X 0.2, Z 0, 2 s | Same as test 1 | All four forward, same speed as 1 | ✅ |
+| 6 | `T:13` X 0, Z 1.6 (±0.1, 20 %), 4 s | Left back, right forward (counter-clockwise) | Left back, right forward | ✅ (first run at Z 3.2 was too fast to judge) |
+| 7 | `T:11` L 51, R 51 (raw 20 %), 4 s | All four forward | All four forward | ✅ |
+| 8 | `T:1` 0.1 once, no keep-alive | Stop after about 3 s (heartbeat) | Stopped after about 3 s | ✅ |
+| 9 | `T:136` 1000, then `T:1` 0.1 once, then `T:136` 3000 | Stop after about 1 s | Stopped after about 1 s | ✅ |
+
+Findings: the motor direction setting (`SET_MOTOR_DIR = false`) is correct for this unit; `L`/`R` map to the left/right pair;
+`+Z` turns left; 20 % duty starts the motors in the air; `T:1001` `L`/`R` stayed 0 throughout (F6).
+**Not covered:** the same tests on the stock firmware. The motion code is identical in the v0.9 source, but the shipped binary
+is not that source (F12). Also not covered: behaviour on the floor (deadband, `max_wheel_speed`).
+**Minimum starting duty** (same day, `T:11` both sides, 3 s per step, each wheel watched):
+
+| Duty (/255) | % | Front left | Back left | Front right | Back right |
+|---|---|---|---|---|---|
+| 13 | 5.1 | – | – | – | – |
+| 19 | 7.5 | – | – | – | – |
+| 20 | 7.8 | spins | spins | spins | – |
+| 21 | 8.2 | spins | spins | spins | – |
+| 22 | 8.6 | spins | spins | spins | – |
+| 23 | 9.0 | spins | spins | spins | **spins** |
+| 24 | 9.4 | spins | spins | spins | spins |
+| 26 | 10.2 | spins slowly (all) | | | |
+
+So 23/255 (`T:1` ≈ 0.045) starts all four in the air. The back-right motor (or its gearbox) needs about 15 % more than the others. Starting right at the threshold is marginal (one run at 20 started only the left side), so treat the values as ±1.
+
+**Minimum duty to keep turning** (same day): `drive_test.py step --kick '{"T":11,"L":30,"R":30}' --kick-secs 1 --cmd '{"T":11,"L":<n>,"R":<n>}' --secs 3`.
+It spins all four up at 30/255 for 1 s, then drops to the hold value without stopping. Each wheel was watched.
+
+| Hold (/255) | % | Front left | Back left | Front right | Back right |
+|---|---|---|---|---|---|
+| 13 | 5.1 | stalls | stalls | stalls | stalls |
+| 14 | 5.5 | stalls | stalls | stalls | stalls |
+| 15 | 5.9 | stalls | **turns** | stalls | stalls |
+| 16 | 6.3 | **turns** | turns | **turns** | stalls (twice) |
+| 17 | 6.7 | turns | turns | turns | **turns** |
+
+Summary, wheels in the air:
+
+| Wheel | Start (/255) | Keep turning (/255) |
+|---|---|---|
+| Front left | 20 (7.8 %) | 16 (6.3 %) |
+| Back left | 20 (7.8 %) | 15 (5.9 %) |
+| Front right | 20 (7.8 %) | 16 (6.3 %) |
+| Back right | 23 (9.0 %) | 17 (6.7 %) |
+| **All four** | **23 (9.0 %), `T:1` ≈ 0.045** | **17 (6.7 %), `T:1` ≈ 0.033** |
+
+The back right is the weakest on both counts. Once turning, every motor runs at about 75 % of its starting duty. Floor values are not measured.
+
+An automatic version (`drive_test.py run`) that judged motion from IMU vibration could not tell running from idle with the wheels free, so its verdicts are not used.
+
+To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
 ## Flash the factory image (Windows)
 
@@ -63,7 +174,7 @@ Manual route: [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before bui
 
 Found by reading `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` and cross-checked against upstream
 `ugv_base_general` on 2026-12-15. Line numbers below are for v0.9. None of these has been reproduced
-on hardware yet. Context and upstream status: [contribution plan §4](../../plans/open-source-contribution-plan.md#4-defects-found-that-are-worth-fixing-in-public).
+on hardware yet (except F6, reproduced 2026-12-17). Context and upstream status: [contribution plan §4](../../plans/open-source-contribution-plan.md#4-defects-found-that-are-worth-fixing-in-public).
 
 | # | Defect | Where (v0.9) | Effect | Host-side mitigation |
 |---|---|---|---|---|
@@ -72,7 +183,24 @@ on hardware yet. Context and upstream status: [contribution plan §4](../../plan
 | F3 | Serial receive `String` has no length cap; parse errors are silent | `uart_ctrl.h:493-515` | Heap growth without a newline; no error reply | Always terminate with `\n`; keep lines < 256 B |
 | F4 | ESP-NOW mode 1 parses into the shared `jsonCmdReceive` from the WiFi task | `esp_now_ctrl.h:159-161` | Race with serial commands (*inferred*) | Don't drive over serial and ESP-NOW at once |
 | F5 | `T:1` not clamped before `×512` into the 8-bit LEDC | `movtion_module.h:319-320` | Values > 0.5 exceed full duty | Clamp to ±0.5 on the host (`core` does) |
-| F6 | `T:1001` `L`/`R` overwritten every loop from unattached encoders | `WAVE_ROVER_V0.9.ino:248,252`, `movtion_module.h:432` | Feedback speed is meaningless | Ignore `L`/`R` |
+| F6 | `T:1001` `L`/`R` overwritten every loop from unattached encoders | `WAVE_ROVER_V0.9.ino:248,252`, `movtion_module.h:432` | Feedback speed is meaningless. **Reproduced 2026-12-17**: always 0 while driving `T:1`, `T:13`, `T:11` wheels up | Ignore `L`/`R` |
 | F7 | Mahony integral reset each call; fixed dt; mag calibration disabled | `IMU.cpp:59,130-131` | Yaw drift | Fuse raw gyro on the host |
 | F8 | Committed WiFi credentials | `data/wifiConfig.json` | Leaks vendor network | Edit before building |
 | F9 | Boot screen adds `bool` servo statuses to a `const char*` (pointer arithmetic, not concatenation) | `WAVE_ROVER_V0.9.ino:176` | Cosmetic: without an arm the OLED shows just `Bus servos: ` (found 2026-12-16 while building the [OLED simulator](../../guides/oled-simulator.md)) | None needed |
+
+### Found during the first hardware deploy (2026-12-17)
+
+From flashing the unit, the API parity check and the wheels-up test (see [API parity](#api-parity-project-build-vs-shipped-firmware-2026-12-17)), each checked against the pristine source in `reference/`.
+"Project build" says whether `firmware/wave_rover/` fixes it ([CHANGES.md](../../../firmware/wave_rover/CHANGES.md)).
+
+| # | Defect | Where (v0.9) | Effect | Project build |
+|---|---|---|---|---|
+| F10 | The global `temp` is declared but never assigned | `IMU_ctrl.h:8,90` | `T:1002` `temp` is always 0 (seen on hardware) | Fixed: ESP32 die temperature, as stock |
+| F11 | No working temperature source in the published code: the `T:1001` `temp` line is commented out, and the QMI8658 temperature register is defined but never read | `ugv_advance.h:398`, `QMI8658.h:91` | No board temperature, although the IMU has a sensor (1/256 °C) | Fixed: `temp` restored, new `T:1002` `imu_temp` |
+| F12 | The published source does not reproduce the shipped firmware. The shipped app sends `temp` and prints 9-digit floats (an ArduinoJson 6 build). It is not byte-identical to the prebuilt `.bin` in the same zip, and its bootloader runs flash at 40 MHz where the prebuilt uses 80 MHz. No library versions are pinned | Release process | You cannot rebuild what ships; behaviour has to be measured, not read from source | Mitigated: `firmware/libraries.txt` pins versions; `api_parity.py` measures the differences |
+| F13 | The battery is read only inside the OLED routine, every 10 s. Current is read but never reported | `oled_ctrl.h:55-58`, `battery_ctrl.h:21-27` | `v` cannot show load sag; there is no current or power telemetry | Open |
+| F14 | The heartbeat failsafe reads a clock that only the OLED routine updates (`currentTimeMillis`) | `oled_ctrl.h:55`, `movtion_module.h:394` | The motion stop depends on display code. Removing or reordering `oledInfoUpdate()` would break the failsafe. Works today | Open |
+| F15 | Non-void functions can reach the end without a `return` (compiler warns) | `RoArm-M2_module.h:303` (`RoArmM2_shoulderJointCtrlRad`), `:806` (`maxNumInArray`) | Undefined behaviour. Only reached on arm (module 1) code paths | Open |
+| F16 | The RoArm-M2 servo-bus probe runs on every boot, even on a WAVE ROVER with no arm. There is no ready signal | `WAVE_ROVER_V0.9.ino:151-173` | About 10.5 s boot and a `T:1005` error frame. Commands sent during `setup()` are answered late, with the IMU fields all 0 | Open. Host: wait for `[missionPlay finished.]` |
+| F17 | The code uses the ArduinoJson 6 API (`StaticJsonDocument`, `DynamicJsonDocument`, `containsKey`) but pins no version | `wave_rover.ino:2-4`, `wifi_ctrl.h:42`, `uart_ctrl.h` | Dozens of deprecation warnings under ArduinoJson 7. Output format differs by version (shorter floats in 7) | Builds on 7.4.3; not ported |
+| F18 | Misleading or misspelt strings | `QMI8658.cpp:469` ("Position your ICM20948 flat" in the QMI8658 driver), `wifi_ctrl.h` ("cound not found"), `QMI8658reg.h:76` (`Tempearture`) | Confusing logs. The ICM20948 line suggests the wrong IMU is fitted | Open (cosmetic) |

@@ -9,12 +9,11 @@ subsystem doc, then delete the row.
 | 2 | Real `max_wheel_speed` and deadband on target floors | Kinematics params | Timed runs ([drivetrain calibration](../subsystems/drivetrain/README.md#calibration-procedure-to-do-on-your-unit)) |
 | 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified), 0.1299 m (wheel centres in the vendor STL, see [`cad/`](../../cad/README.md)) |
 | 4 | Expansion-plate height; IMU pose in `base_link` (ground clearance is 33.7 mm, vendor drawing + STL) | URDF, Nav2 footprint | Measure |
-| 5 | `T:1002` accel/gyro units (mg? m/s²? °/s? rad/s?) | ROS IMU scaling | Log at rest (az ≈ 1 g) and during a known rotation |
+| 5 | `T:1002` gyro units (°/s? rad/s?). Accel is mg (verified at rest, 2026-12-17) | ROS IMU scaling | Log during a known rotation |
 | 6 | Is the BMP280 populated on this board? | Extra sensor | `i2cdetect` / inspect |
 | 8 | Connector housings not printed on the General Driver schematic (power H1, motors, servo H5/H6, I²C, P3) | BOM / cables | Inspect board (ROS Driver prints PH2.0 / 5264 2.5 mm / XH2.54) |
 | 9 | Which motor port(s) carry the second motor of each pair (2P + 6P, or a Y-harness) | Rewiring / encoder upgrade | Inspect harness |
-| 11 | Firmware version actually on the unit. The serial boot log matches the v0.9 source line for line (2026-12-17, [boot log](../subsystems/firmware/README.md#serial-boot-log-of-the-shipped-unit)), but no version string was read | Command differences | Read "Version" on the OLED at boot |
-| 12 | What `T:1001` `L`/`R` actually report while driving (source says ≈ 0) | Feedback parsing in `core` / ROS driver | Stream `T:131 cmd:1` while sending `T:1` 0.3; log |
+| 11 | Firmware version actually on the unit. The boot log matches v0.9, but the app is **not** the v0.9 source: it adds `temp` to `T:1001` and differs from the prebuilt `.bin` (2026-12-17, [parity](../subsystems/firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17)). Which source produced it is unknown. The stock image is in `firmware/backups/` | Command differences | Read "Version" on the OLED after `restore.ps1`, or compare the backup to the factory zip's image |
 | 13 | Does `{"T":136,"cmd":-1}` really disable the stop (firmware defect F1)? | Safety | On stands only: set -1, send one `T:1` 0.1, wait 5 s; then restore 3000 |
 | 14 | Does the board accept 1 000 000 baud (used by antlassagne/ros2-wave-rover) or only 115200? | Driver compatibility | Try both with `{"T":130}` |
 | 15 | HUSKYLENS 2 SDA/SCL idle voltage when powered at 5 V (3.3 V or 5 V?) | Safe direct connection to the Pi's GPIO4/5 | Power at 5 V, measure SDA/SCL to GND with nothing connected |

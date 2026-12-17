@@ -38,7 +38,8 @@ heartbeat             →  no motion command for HEART_BEAT_DELAY (3000 ms) ⇒ 
 ```
 
 - `T:138` per-side trims (`spd_rate`) correct veer. Save them with `T:140`.
-- Firmware feedback `T:1001.L/R` is **not** usable as commanded or measured speed on WAVE ROVER (probably ≈ 0, *unverified*; see [json-command-set](../communication/json-command-set.md)). Track commanded PWM on the host.
+- Firmware feedback `T:1001.L/R` is **not** usable as commanded or measured speed on WAVE ROVER: it is always 0, also while driving (verified 2026-12-17; see [json-command-set](../communication/json-command-set.md)). Track commanded PWM on the host.
+- **Verified on this unit, wheels up (2026-12-17)**: `+L`/`+R` drive the wheels forward, `L` is the left pair and `R` the right pair, and `T:13` `+Z` spins counter-clockwise seen from above (left wheels back, right forward: the ROS convention). In the air the motors start at 20/255 duty (7.8 %), except the **back right at 23/255 (9.0 %)**, which has the most friction. So `T:1` 0.045 is the lowest value that starts all four. Once turning they keep going down to 17/255 (`T:1` ≈ 0.033; back left 15, front pair 16, back right 17); each side's two motors share one driver output, so the weakest motor sets the side's threshold. The heartbeat stops them about 3 s after the last motion command, or about 1 s after `T:136` 1000. Details: [firmware drive test](../firmware/README.md#wheels-up-drive-test-2026-12-17).
 - The heartbeat check runs only from `loop()`, so blocking commands (missions, `delay()` in arm commands) postpone it.
 
 ## Physical limits (analysis from the field review)

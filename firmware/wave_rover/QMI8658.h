@@ -51,6 +51,7 @@ public:
   void config_reg(unsigned char low_power);
   void enableSensors(unsigned char enableFlags);
   unsigned char get_id(void);
+  float read_temp(void);  // project: chip temperature, deg C
   unsigned char begin(void);
   void dump_reg(void);
   void qmi8658_on_demand_cali(void);

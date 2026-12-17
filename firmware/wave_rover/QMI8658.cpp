@@ -36,6 +36,12 @@ uint8_t QMI8658::read_reg(uint8_t reg)
 	return ret;
 }
 
+// project: TEMP_L/TEMP_H (0x33/0x34), 16-bit two's complement, 256 LSB/deg C, refreshed at 8 Hz (QMI8658C datasheet, Table 18).
+float QMI8658::read_temp(void)
+{
+  return (int16_t)readWord_reg(TEMP_L) / 256.0f;
+}
+
 uint16_t QMI8658::readWord_reg(uint8_t reg)
 {
 	uint8_t retH=0;

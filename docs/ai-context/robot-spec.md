@@ -22,6 +22,7 @@ Single source of truth for numbers. Every row cites its source:
 | Price | $89.99 direct; $99–130 retail | PP, CR | ✅ |
 | Warranty | 12 months; 15-day return | CR | ✅ |
 | Firmware ID | `mainType = 1` (1 WAVE ROVER, 2 UGV02, 3 UGV01) | FW | ✅ |
+| Shipped firmware vs v0.9 source | Same boot text, and 11 of 13 safe probes give identical replies. The shipped app adds `temp` (ESP32 die temperature) to `T:1001`/`T:1002` and prints floats with 9 significant digits. Its bootloader runs flash at 40 MHz. The unit now runs the project build; the stock image is backed up | Bench, [parity](../subsystems/firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17) 2026-12-17 | ✅ |
 | Siblings | UGV01 (tracked), UGV02 (6x4), RaspRover (this chassis with a Pi and encoder motors) | PP | ✅ |
 
 ## Mechanical
@@ -76,8 +77,9 @@ Single source of truth for numbers. Every row cites its source:
 | PWM | 100 kHz, 8-bit, LEDC channels 5/6 | FW | ✅ |
 | Speed claimed / realistic | 1.25 m/s claimed; ~0.8–0.85 m/s realistic | PP, CR | ⚠️ |
 | T:1 scaling | PWM = value × 512 × spd_rate, so 0.5 → 255 (full) | FW | ✅ |
-| Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) | CR | ⚠️ |
-| Heartbeat stop | 3000 ms default, settable with `T:136`. Unvalidated: values ≤ 0 break it (see firmware defects F1) | FW | ✅ |
+| Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) on the floor. **Starting threshold in the air** (`T:11`, raw duty): front left, back left, front right start at 20/255 (7.8 %), back right at 23/255 (9.0 %); none at 19. So **`T:1` ≥ 0.045 starts all four** wheels up (bench 2026-12-17, ±1 step, starting is marginal at the threshold). **Once turning**, all four keep going down to 17/255 (6.7 %, `T:1` ≈ 0.033): back left 15, front left and front right 16, back right 17. Floor values still unmeasured | CR, bench | ⚠️ floor |
+| Heartbeat stop | 3000 ms default, settable with `T:136`. Unvalidated: values ≤ 0 break it (see firmware defects F1). **Bench**: one `T:1` 0.1, then silence: motors stopped after about 3 s; after `T:136` 1000, about 1 s (timed by eye, project build, 2026-12-17) | FW, bench | ✅ |
+| Drive direction and mapping | `+L`/`+R` = forward; `L` = left pair, `R` = right pair; `T:13` `+Z` = counter-clockwise from above (ROS convention); `T:11` raw duty drives all four forward | Bench, wheels up, 2026-12-17 | ✅ |
 
 ## Power
 
@@ -120,5 +122,9 @@ Single source of truth for numbers. Every row cites its source:
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
-| `T:1001` `L`/`R` on WAVE ROVER | Overwritten each loop from unattached encoders, so probably ≈ 0; not commanded PWM | FW | ⚠️ confirm by capture |
+| `T:131` stream rate | ≈ 79 Hz stock, ≈ 108 Hz project build (ArduinoJson 7 prints shorter floats). Limited by the 115200-baud link | Bench 2026-12-17 | ✅ |
+| Temperature | `temp` = ESP32 die sensor, ≈ 70 °C at idle, 0.56 °C steps, uncalibrated (trend only). Project build adds `T:1002` `imu_temp` = QMI8658, ≈ 31 °C on the bench, 1/256 °C. No ambient sensor | Bench 2026-12-17, QMI8658C datasheet Table 18 | ✅ (accuracy ⚠️) |
+| `T:1002` accel units | mg (`az` 976–979 at rest) | Bench 2026-12-17 | ✅ |
+| `T:1001` `L`/`R` on WAVE ROVER | **Always 0**, also while driving: overwritten each loop from the unattached encoders, so not the commanded PWM. Seen in every `T:1001` during `T:1` ±0.2, `T:13`, `T:11` (project build, wheels up) | FW, bench 2026-12-17 | ✅ |
+| `T:1001` `v` refresh | The INA219 is read only every **10 s** (`oledInfoUpdate`, `oled_ctrl.h:56`), so `v` cannot show load sag. Current is read but never reported | FW | ✅ |
 | Servo bus | UART1 1 Mbaud on GPIO 18/19 | FW | ✅ |

@@ -27,6 +27,9 @@ double declination_shenzhen = -3.22;
 float angles[3];
 float q0, q1, q2, q3; 
 
+// project: QMI8658 chip temperature, deg C.
+float imuTempGet() { return qmi8658_.read_temp(); }
+
 void imuInit()
 {
     // Wire.begin(S_SDA, S_SCL);

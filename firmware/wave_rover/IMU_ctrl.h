@@ -87,7 +87,10 @@ void getIMUData() {
 	jsonInfoHttp["my"] = my;
 	jsonInfoHttp["mz"] = mz;
 
-	jsonInfoHttp["temp"] = temp;
+	// project: v0.9 sent the never-assigned global `temp` (always 0). The shipped firmware sends the ESP32 die
+	// temperature, so match that, and add the QMI8658 chip temperature as imu_temp.
+	jsonInfoHttp["temp"] = temperatureRead();
+	jsonInfoHttp["imu_temp"] = imuTempGet();
 
 	String getInfoJsonString;
 	serializeJson(jsonInfoHttp, getInfoJsonString);

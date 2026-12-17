@@ -395,7 +395,8 @@ void baseInfoFeedback() {
 	// jsonInfoHttp["q2"] = qy;
 	// jsonInfoHttp["q3"] = qz;
 
-	// jsonInfoHttp["temp"] = temp.temperature;
+	// project: the shipped firmware sends the ESP32 die temperature here; v0.9 had it commented out.
+	jsonInfoHttp["temp"] = temperatureRead();
 
 	jsonInfoHttp["v"] = loadVoltage_V;
 
