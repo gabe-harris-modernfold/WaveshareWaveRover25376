@@ -183,9 +183,33 @@ about 14 s, then counter-clockwise ("turned it left") in two moves over about 5 
 | Firmware fused yaw `y` | **+64°**, swinging between −170° and +96° during the turn | **−57°**, swinging between −89° and +63° |
 
 So **gyro units are °/s** (rad/s would give about 3.3), and **counter-clockwise is positive `gz`**, as in REP-103 (z up: accel
-`az` is +1 g when flat). The integrals were 4 % and 8 % above 180°; hand turns are not exact, so the scale error is
-unverified ⚠️ (a turntable or a full-circle turn against a mark would settle it). The fused yaw follows the uncalibrated
-magnetometer, ended 115–130° off, and moved the opposite way to `gz` both times: do not use `y` for heading (F7, F22).
+`az` is +1 g when flat). The integrals were 4 % and 8 % above 180°, but hand turns are not exact; the full-circle runs
+below show the scale is within about 1 %.
+
+A third run aimed at a full circle against a desk mark, but logging started after the turn had begun, so the start pose is
+unknown. It still covers 367° of magnetometer data, which gives a good hard-iron fit: centre (−3.6, −25.9) µT, radius
+18.6 µT, within about 1 µT of the fit from turn 1, so the offset is stable (a fourth run, below, gave (−3.4, −25.9) µT). Against that calibrated magnetometer over the same
+span, the gyro read −342.5° vs −333.7° (ratio 1.026) from the first sample, and 1.010 from the end of the first second. Across
+those three runs the gyro scale looked within about 5 % of nominal; that magnetometer reference was only good to a few
+degrees (fit residual 1.5 µT std, up to 10.7 µT while the rover was tilted by hand).
+
+A fourth run started cleanly (still for 2 s), then one clockwise circle by hand over about 23 s, aimed back onto the mark.
+The hard-iron fit was clean: centre (−3.4, −25.9) µT, radius 19.8 µT, residual 1.0 µT std, 3.2 µT max.
+
+| Source | Rotation |
+|---|---|
+| `gz` integrated | −380.2° |
+| Calibrated magnetometer, start to end | −377.2° |
+| Firmware fused yaw `y` | −0.9° (wrong: the raw heading barely moves, F22) |
+
+The magnetometer does not need a perfect calibration over a full circle: had the rover come back to its starting heading, the
+field reading would have come back to the same point, and it did not (start (13.1, −15.8) µT, end (9.7, −10.8) µT). So the
+rover finished about 17° past the mark, and **the gyro agrees with the magnetometer to 0.8 %**: the gyro scale is within
+about 1 % of nominal. The 4–8 % excess in the 180° turns was hand error. The ±256-count spikes (F21) add or remove about 0.4°
+each; this run had about 20, roughly cancelling.
+
+The fused yaw follows the uncalibrated magnetometer. In turns 1 and 2 it ended 115–130° off and moved the opposite way to
+`gz`; in the third run it swung between −164° and +115° during the turn. Do not use `y` for heading (F7, F22).
 
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
