@@ -11,10 +11,27 @@
 
 Architecture walkthrough: [controller §6](../controller/README.md#6-firmware-architecture-v09-arduino).
 
+## Serial boot log of the shipped unit
+
+Captured on 2026-12-17 over the ESP32 USB-C at 115200. Every line matches a string in the v0.9
+source in `reference/`, so the unit runs v0.9 or a build that prints the same boot text. The OLED version line was not checked.
+
+| Boot line | Source / meaning |
+|---|---|
+| `rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)` | ESP32 ROM, normal flash boot |
+| `Qmi8658Register_WhoAmI = 0x5` | `QMI8658.cpp:416`. ID 0x05 is the QMI8658, so this unit has the QMI8658 IMU, not an ICM-20948 |
+| `Position your ICM20948 flat and don't move it - calibrating...` | `QMI8658.cpp:469`. A leftover message in the QMI8658 driver. It does **not** mean an ICM-20948 is fitted |
+| `{"T":1005,"id":11,"status":0}`, `Init failed, skip moveInit.` | RoArm-M2 bus-servo probe (`RoArm-M2_module.h`). Normal with no arm attached |
+| `cound not found wifiConfig.json.`, `wifi mode on boot: AP` | No saved Wi-Fi config, so the default `WIFI_MODE_ON_BOOT = 1` (AP only) applies (`wifi_ctrl.h:19,105`). AP `UGV` / `12345678`, 192.168.4.1 |
+| `UGV started.`, then the `boot` mission file is printed | End of `setup()` |
+
+JSON sent during the IMU calibration at boot gets no reply: a `{"T":130}` about 1.5 s after power-on was ignored. A later one returned
+`{"T":1001,"L":0,"R":0,"r":0.10,"p":-0.15,"y":-52.3,"temp":67.8,"v":12.39}` (pack voltage reading 12.39 V).
+
 ## Flash the factory image (Windows)
 
 1. Download https://files.waveshare.com/wiki/common/WAVE_ROVER_FACTORY-25.zip.
-2. Open the rover and connect the driver board's **middle** USB-C to the PC. Install the CP210x driver if no COM port appears.
+2. Open the rover and connect the driver board's ESP32 USB-C (the one nearest the TF slot) to the PC. Install the CP210x driver if no COM port appears.
 3. Run `flash_download_tool_3.9.5.exe`. Chip Type **ESP32**, WorkMode **Factory**.
 4. Keep **LockSettings** checked, select the COM port, baud up to 921600 (up to 8 boards at once).
 5. **START** → *FINISH*. Unplug, power on. The OLED shows the version.

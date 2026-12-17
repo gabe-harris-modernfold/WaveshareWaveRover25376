@@ -149,7 +149,7 @@ Caveats (Analysis):
 
 Notes on conflicting details:
 
-- The linorobot2 changelog calls the USB bridge a CH340G running at 1.5 Mbaud ([changelog](https://github.com/hippo5329/linorobot2-cockpit/wiki/Change-Log)), while Waveshare support and other owners say CP2102. This may differ between board revisions, so check `lsusb`.
+- The linorobot2 changelog calls the USB bridge a CH340G running at 1.5 Mbaud ([changelog](https://github.com/hippo5329/linorobot2-cockpit/wiki/Change-Log)), while Waveshare support and other owners say CP2102. This may differ between board revisions, so check `lsusb`. This project's unit has the CP2102N (Windows reported VID 10C4 / PID EA60, "CP2102N USB to UART Bridge Controller", 2026-12-17).
 - Waveshare's firmware lists libraries for both ICM-20948 and QMI8658-class IMUs ([ugv_base_general](https://github.com/waveshareteam/ugv_base_general)). My inference is that IMU chips have changed across production runs.
 - linorobot2 found that a generic pin order drove both wheels backward on this board. Their fix is motor 1 = 17/21 and motor 2 = 23/22, with IN A as the forward input ([changelog](https://github.com/hippo5329/linorobot2-cockpit/wiki/Change-Log)).
 

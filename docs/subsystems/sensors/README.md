@@ -34,7 +34,7 @@
 | Quality (community) | Roll and pitch a few degrees off on level ground but stable (roll usable to 90°, pitch ~80°). **Fused yaw drifts and swings badly**: don't trust it for heading |
 | ROS advice | Publish raw gyro/accel, do a gyro-bias calibration, fuse with `robot_localization` or use LiDAR odometry |
 | Vibration / floor sensing | Stock config: 6DOF at **896.8 Hz** (the "1000 Hz" code, gyro-locked), ±16 g, ±2048 dps, extra LPF off → **≈ 246.6 Hz** bandwidth; FIFO left in Bypass ⚠️. The host only sees ~20 Hz snapshots. Tread signature, carpet detection and every IMU setting option: [imu-vibration-sensing.md](imu-vibration-sensing.md) |
-| Possible variants | Upstream firmware also supports ICM-20948, so check your board. A BMP280 barometer footprint is on the schematic |
+| Possible variants | Upstream firmware also supports ICM-20948, so check your board. **This unit has the QMI8658**: boot log `Qmi8658Register_WhoAmI = 0x5` (verified 2026-12-17, [firmware boot log](../firmware/README.md#serial-boot-log-of-the-shipped-unit)). The boot message "Position your ICM20948 flat" is a leftover string in the QMI8658 driver and does not mean an ICM-20948 is fitted. A BMP280 barometer footprint is on the schematic |
 
 ### INA219: see [power](../power/README.md#ina219-driver-board).
 

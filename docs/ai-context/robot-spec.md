@@ -103,10 +103,10 @@ Single source of truth for numbers. Every row cites its source:
 |---|---|---|---|
 | MCU | ESP32-WROOM-32UE (IPEX1 antenna), 240 MHz dual-core, 4 MB flash | GD, CR | ✅ |
 | Board size | 65 × 65 mm, holes 49 × 58 mm, Ø3 mm | GD | ✅ |
-| IMU | QMI8658C 6-axis + AK09918C magnetometer | GD, FW | ✅ |
+| IMU | QMI8658C 6-axis + AK09918C magnetometer. This unit confirmed QMI8658 (boot log WhoAmI 0x05, 2026-12-17), not the ICM-20948 variant | GD, FW, boot log | ✅ |
 | IMU sampling (stock FW) | QMI8658C 6DOF, ODR code "1000 Hz" = **896.8 Hz** gyro-locked, ±16 g / ±2048 dps, extra LPF off → 246.6 Hz BW; accel mg, gyro dps (`QMI8658.cpp:5,380-394`, DS Table 11); read once per `loop()` | FW, DS | ✅ source; ⚠️ loop rate unknown |
 | Barometer | BMP280 on 1.8 V IMU sub-bus @ 0x77 | SCH | ⚠️ populated? |
-| USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230 | GD, SCH | ✅ |
+| USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230. The ESP32 USB-C is the one **nearest the TF slot**; both enumerate as VID 10C4 / PID EA60. Windows 11 needed the CP210x driver installed by hand (Code 28) | GD, SCH, bench test 2026-12-17 | ✅ |
 | OLED | 0.91" SSD1306 128 × 32 @ 0x3C | GD | ✅ |
 | Storage | microSD (HSPI 14/12/13/15) + LittleFS in flash | GD, FW | ✅ |
 | Arduino core | ESP32 Arduino 2.0.11, board "ESP32 Dev Module" | GD | ✅ |
@@ -116,7 +116,7 @@ Single source of truth for numbers. Every row cites its source:
 | Item | Value | Src | Status |
 |---|---|---|---|
 | Serial | 115200 8N1, newline JSON (USB-C CP2102 or 40-pin GPIO1/3) | FW | ✅ |
-| WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1; boot mode 3 (AP+STA) | WK, FW | ✅ |
+| WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1. New unit boots mode 1 (AP only); switches to mode 3 (AP+STA) after the first successful STA join (`wifi_ctrl.h:19,26`; boot log 2026-12-17) | WK, FW, boot log | ✅ |
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |

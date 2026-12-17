@@ -11,10 +11,9 @@ subsystem doc, then delete the row.
 | 4 | Expansion-plate height; IMU pose in `base_link` (ground clearance is 33.7 mm, vendor drawing + STL) | URDF, Nav2 footprint | Measure |
 | 5 | `T:1002` accel/gyro units (mg? m/s²? °/s? rad/s?) | ROS IMU scaling | Log at rest (az ≈ 1 g) and during a known rotation |
 | 6 | Is the BMP280 populated on this board? | Extra sensor | `i2cdetect` / inspect |
-| 7 | USB bridge on your revision (schematic: CP2102N; one community report says CH340) | udev rules | `lsusb` |
 | 8 | Connector housings not printed on the General Driver schematic (power H1, motors, servo H5/H6, I²C, P3) | BOM / cables | Inspect board (ROS Driver prints PH2.0 / 5264 2.5 mm / XH2.54) |
 | 9 | Which motor port(s) carry the second motor of each pair (2P + 6P, or a Y-harness) | Rewiring / encoder upgrade | Inspect harness |
-| 11 | Firmware version actually on the unit (v0.9 vs newer upstream) | Command differences | OLED at boot; `{"T":600}` boot text |
+| 11 | Firmware version actually on the unit. The serial boot log matches the v0.9 source line for line (2026-12-17, [boot log](../subsystems/firmware/README.md#serial-boot-log-of-the-shipped-unit)), but no version string was read | Command differences | Read "Version" on the OLED at boot |
 | 12 | What `T:1001` `L`/`R` actually report while driving (source says ≈ 0) | Feedback parsing in `core` / ROS driver | Stream `T:131 cmd:1` while sending `T:1` 0.3; log |
 | 13 | Does `{"T":136,"cmd":-1}` really disable the stop (firmware defect F1)? | Safety | On stands only: set -1, send one `T:1` 0.1, wait 5 s; then restore 3000 |
 | 14 | Does the board accept 1 000 000 baud (used by antlassagne/ros2-wave-rover) or only 115200? | Driver compatibility | Try both with `{"T":130}` |

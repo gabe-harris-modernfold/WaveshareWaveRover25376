@@ -76,7 +76,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R) |
 | I²C expansion | 4-pin (**PH2.0 4P** ⚠️) | 4 | 3V3, GND, SDA 32, SCL 33 | OLED cable |
 | LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 / D500 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with the LD19, **not** with the D500 kit) |
-| USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | Middle USB-C. Reaching it requires disassembly |
+| USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | The USB-C nearest the TF slot (verified 2026-12-17). Reaching it requires removing the top panel |
 | USB (LiDAR) | **USB Type-C** | n/a | CP2102 LiDAR passthrough to host | n/a |
 | Antenna | **IPEX1 / U.FL** | 1 | 2.4 GHz WiFi / BT | External dipole / FPC |
 | Host header | **2 × 20 2.54 mm** female (Raspberry Pi pinout) | 40 | 5 V out, GND, ESP32 UART0 TX/RX (Pi pins 10/8), I²C | Pi mounts upside down; Jetson via adapter |

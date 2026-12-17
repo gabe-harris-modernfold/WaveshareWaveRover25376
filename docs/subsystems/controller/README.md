@@ -157,8 +157,9 @@ Per the schematic, the LiDAR port is **receive-only**: LiDAR TX goes to the seco
 
 ## 10. Gotchas
 
-- No COM port: install the CP210x driver (`https://files.waveshare.com/wiki/common/CP210x_USB_TO_UART.zip`).
-- Reaching the USB-C port on a WAVE ROVER means removing the top. The middle Type-C is the ESP32 one.
+- No COM port: install the CP210x driver (`https://files.waveshare.com/wiki/common/CP210x_USB_TO_UART.zip`). On Windows 11 the CP2102N enumerated as "CP2102N USB to UART Bridge Controller" with error Code 28 (no driver) and Windows did not fetch one. The zip's `CP210x_WIN10…/silabser.inf` (v10.1.10.103, WHQL-signed) fixed it: `pnputil /add-driver silabser.inf /install` from an elevated prompt. It then shows as "Silicon Labs CP210x USB to UART Bridge (COMx)" (verified on this unit, 2026-12-17).
+- Reaching the USB-C port on a WAVE ROVER means removing the top. With the clear top panel off you look at the board's **underside**, so the silkscreen labels can't be read. Two USB-C ports sit next to the TF slot: the one **nearest the TF slot is the ESP32 port** (verified on this unit, 2026-12-17: boot log on connect and a `T:1001` reply to `{"T":130}`). The other is the receive-only LiDAR port.
+- Both ports enumerate identically (CP2102N, VID 10C4 / PID EA60, same driver name), so the COM name doesn't say which one you're on. Plug in one at a time: `Find-RoverPort` (`firmware/tools/env.ps1`, used by the build, flash and monitor scripts) takes the first CP210x it finds.
 - The 40-pin UART shares UART0 with the USB CP2102. Do not drive both at once. Garbled 40-pin links are common: disable the Pi serial console, or just use USB.
 - An upside-down Jetson adapter can hold the ESP32 boot pin wrong (community).
 - Uploading the bare tutorial sketches overwrites the rover firmware. Re-flash the factory image to restore the web UI.
