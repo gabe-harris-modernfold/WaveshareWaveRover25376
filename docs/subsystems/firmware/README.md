@@ -170,21 +170,22 @@ Before that reset the board had booted tilted on the stand. Lying flat it then r
 cleared all of it: the boot calibration takes whatever pose the board is in as level (F20). Replugging USB does not reset the
 board while it runs on battery; pulse RTS (as `api_parity.py` does) or power-cycle it.
 
-**Hand turn (gyro units)**
+**Hand turns (gyro units and sign)**
 
-The owner turned the rover 180° by hand on the desk (screen towards them, then screen away), in several moves over about 14 s.
+The owner turned the rover by hand on the desk, 180° each time: first clockwise (seen from above) in several moves over
+about 14 s, then counter-clockwise ("turned it left") in two moves over about 5 s.
 
-| Source | Rotation |
-|---|---|
-| `gz` integrated on the host, bias from the quietest second | **−188°** (peak 76 °/s) |
-| Magnetometer, after fitting a hard-iron circle to the log | −201° (field rotated +201° in the sensor frame) |
-| Magnetometer, raw `atan2(my, mx)` | −63° |
-| Firmware fused yaw `y` | **+64°**, and it swung between −170° and +96° during the turn |
+| Source | Turn 1: 180° clockwise | Turn 2: 180° counter-clockwise |
+|---|---|---|
+| `gz` integrated on the host, bias from the quietest second | **−188°** (peak 76 °/s) | **+194.5°** (peak 124 °/s) |
+| Magnetometer, after fitting a hard-iron circle to the log | −201° (field rotated +201° in the sensor frame) | not fitted |
+| Magnetometer, raw `atan2(my, mx)` | −63° | |
+| Firmware fused yaw `y` | **+64°**, swinging between −170° and +96° during the turn | **−57°**, swinging between −89° and +63° |
 
-So **gyro units are °/s** (rad/s would give about 3.3), and the scale is within about 4 % of the true 180°. The direction of
-the turn was not recorded, so the sign of `gz` is unverified ⚠️. With z up (accel `az` is +1 g when flat) and right-handed axes,
-negative `gz` means clockwise seen from above. The fused yaw follows the uncalibrated magnetometer and ended about 130° off:
-do not use `y` for heading (F7, F22).
+So **gyro units are °/s** (rad/s would give about 3.3), and **counter-clockwise is positive `gz`**, as in REP-103 (z up: accel
+`az` is +1 g when flat). The integrals were 4 % and 8 % above 180°; hand turns are not exact, so the scale error is
+unverified ⚠️ (a turntable or a full-circle turn against a mark would settle it). The fused yaw follows the uncalibrated
+magnetometer, ended 115–130° off, and moved the opposite way to `gz` both times: do not use `y` for heading (F7, F22).
 
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
