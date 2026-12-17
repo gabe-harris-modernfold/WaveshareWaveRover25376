@@ -66,7 +66,8 @@ class Body:
 
         s = p.stack
         self.z_top = stack.deck_top(p)
-        self.z_lo = 50.0
+        low = trace()["rear_low"]
+        self.z_lo = min(z for z, _ in low) - 2.0 if s.pod_rear_apron else 50.0   # the loft's bottom (the edges cut it)
         z, xf = _series("front_x")
         keep = z >= z[np.argmax(xf)] - 0.01   # below the front's lowest traced corner the chin carries on straight down
         self.xf = (z[keep], xf[keep])
@@ -83,9 +84,20 @@ class Body:
         self.bottom = (x, b)
         fb = np.array(trace()["front_bottom"], float)
         self.front_bottom = (fb[:, 0], fb[:, 1])
+        sel = b[(x >= 95.0) & ~np.isnan(b)]
+        self.chin_side = float(sel.min())            # side view: the lowest point of the nose (its chin), z 69.9
+        self.chin = s.pod_chin
         z, wr = _series("half_width_rear_view")
-        sel = (z >= self.xr[0][0]) & (z <= z[np.argmax(wr)])
-        zz, ww = z[sel], np.maximum.accumulate(wr[sel])
+        if s.pod_rear_apron:                         # lower panel (traced separately: it is not joined to the body)
+            low = np.array(trace()["rear_low"], float)
+            top_low = low[:, 0].max()
+            sel = (z > top_low) & (z <= z[np.argmax(wr)])
+            zz = np.concatenate([low[:, 0], z[sel]])
+            ww = np.concatenate([low[:, 1], wr[sel]])
+        else:
+            sel = (z >= self.xr[0][0]) & (z <= z[np.argmax(wr)])
+            zz, ww = z[sel], wr[sel]
+        ww = np.maximum.accumulate(ww)
         self.rear_bottom = (np.concatenate([[0.0], ww + 1e-3 * np.arange(len(ww))]), np.concatenate([[zz[0]], zz]))
         self.skirt_clear = s.pod_skirt_clear
 
@@ -178,7 +190,10 @@ class Body:
         return z
 
     def front_edge(self, y: float) -> float:
-        return _interp(abs(y), *self.front_bottom)
+        """Front bottom edge: the front view's chin line; with pod_chin "side" it never dips below the side view's chin
+        (the two views of the concept disagree by 12 mm), so only the corners keep the front view's line."""
+        z = _interp(abs(y), *self.front_bottom)
+        return max(z, self.chin_side) if self.chin == "side" else z
 
     def rear_edge(self, y: float) -> float:
         return _interp(abs(y), *self.rear_bottom)
@@ -419,10 +434,19 @@ def lamp(p: Params) -> tuple[cq.Shape, cq.Shape]:
     bezel. Returns (bezel to add, hole to cut)."""
     d = trace()["lamp"]
     b = body(p)
-    z = d["z"]
-    x = b.front(z)
-    ring = cyl(d["ring_d"], 2.0, (x - 1.0, 0.0, z), (1, 0, 0))
-    hole = cyl(d["d"], 12.0, (x - 8.0, 0.0, z), (1, 0, 0))
+    s = p.stack
+    z, rd, hd = d["z"], d["ring_d"], d["d"]
+    if s.pod_lamp == "none":
+        return None, None
+    if s.pod_lamp == "fit":   # scale into the gap between the chin and the face recess's wall, same proportions
+        z0 = b.front_edge(0.0) + 2.5                                       # skin left under the bezel
+        z1 = min(zz for _, zz in trace()["face"]) - s.wrap_t - 1.5        # below the face recess's wall
+        if z1 - z0 < rd:
+            k = (z1 - z0) / rd
+            z, rd, hd = (z0 + z1) / 2, rd * k, hd * k
+    x = b.surface_x(0.0, z)
+    ring = cyl(rd, 2.0, (x - 1.0, 0.0, z), (1, 0, 0))
+    hole = cyl(hd, 12.0, (x - 8.0, 0.0, z), (1, 0, 0))
     return ring, hole
 
 
@@ -463,8 +487,8 @@ def hood(p: Params) -> cq.Shape:
     adds, cuts = stack._seal_fixings(p)
     wall, air = face_pocket(p)
     ring, lamp_hole = lamp(p)
-    h = union_all([sk, shelf(p), *adds, wall, ring])
-    for k in cuts + [air, lamp_hole, *rear_openings(p), bottom_cut(p)]:
+    h = union_all([x for x in (sk, shelf(p), *adds, wall, ring) if x is not None])
+    for k in [c for c in (*cuts, air, lamp_hole, *rear_openings(p), bottom_cut(p)) if c is not None]:
         h = h.cut(k)
     return h
 

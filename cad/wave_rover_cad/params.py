@@ -508,7 +508,14 @@ class Stack:
     #                                 chassis.rear_holes along the cap normal (antenna: its own slot; DC jack; power button
     #                                 with finger room; the SMA caps stay covered). 0 = none
     pod_antenna_clear: float = 1.5  # the SMA antenna's slot: clearance round its base nut, open down to the skirt's edge
-    pod_recess: float = 1.5         # depth of the vent, side-panel and rear-panel recesses (the skin folds in, stays 1.2)
+    pod_recess: float = 3.0         # depth of the camera-face, vent, side-panel and rear-panel recesses (the skin folds
+    #                                 in and stays 1.2). 3 so they read like the concept's shadows (owner's choice 2026-12-17)
+    pod_chin: str = "side"          # front bottom edge: "side" = the side view's chin height (z 69.9, owner's choice
+    #                                 2026-12-17) with the front view's corners; "front" = the front view's chin (z 57.9)
+    pod_rear_apron: bool = True     # rear view's lower panel: the rear skirt carries on down to z 31 between the wheels
+    #                                 (traced "rear_low"; owner's choice 2026-12-17). False = the rear edge stops at z ≈ 68
+    pod_lamp: str = "fit"           # round light under the face: "fit" = scaled to sit between the chin and the camera
+    #                                 face (needed with pod_chin "side"); "traced" = the traced Ø21.6 bezel at z 71; "none"
     pod_turret: tuple[float, float, float] = (60.0, 56.0, 184.0)   # collar round the D500 on its mount: inner Ø at the
     #                                 base (clears the ears r 28.5 and the cable grommet), inner Ø at the top, top z
     #                                 (D500 body top 184.0; the head and its window band 185.6..195.6 stay clear)

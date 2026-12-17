@@ -3,7 +3,8 @@
     python cad/tools/concept_compare.py --config cad/config/payload_stack.yaml
 
 For the front, left side and rear views:
-- left: the concept image, the model hood's silhouette over it (blue), and the hand-traced features (green);
+- left: the concept image, the outline of the model hood as seen (blue: the rest of the rover hides what is behind
+  it, as in the concept), and the hand-traced features (green);
 - right: the model's shaded elevation, the concept's silhouette over it (red dashed).
 
 The silhouettes are compared on the concept's own pixel grid (0.502 mm/px, cad/concept/pod_trace.json). Measures:
@@ -53,13 +54,28 @@ def view_frame(d: dict, view: str):
     return "rear", a["rear_centre_col"], a["front_ground_row_from_lens"]
 
 
-def raster(tris2d: np.ndarray, c: float, g: float, S: float) -> np.ndarray:
+def visible(parts: dict, names: tuple, view: str, c: float, g: float, S: float) -> np.ndarray:
+    """Pixels where one of `names` is the nearest surface, the rest of the rover hiding it (painter's order on 3 mm
+    triangles): a render of the model, as the concept is, not its x-ray silhouette."""
+    import trimesh
+
+    f, r, u, _ = pod_drawing.VIEWS[view]
+    f, r, u = (np.asarray(v, float) for v in (f, r, u))
+    tris, lab = [], []
+    for n, (m, _) in parts.items():
+        v, fc = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=3.0)
+        t = v[fc]
+        tris.append(t)
+        lab.append(np.full(len(t), 255 if n in names else 0, np.uint8))
+    t, lab = np.concatenate(tris), np.concatenate(lab)
+    order = np.argsort(-(t.mean(axis=1) @ f))       # farthest first
+    t, lab = t[order], lab[order]
+    cols = (c + (t @ r) / S) * SS
+    rows = (g - (t @ u) / S) * SS
     img = Image.new("L", (tc.Q * SS, tc.Q * SS), 0)
     dr = ImageDraw.Draw(img)
-    cols = (c + tris2d[..., 0] / S) * SS
-    rows = (g - tris2d[..., 1] / S) * SS
-    for cc, rr in zip(cols, rows):
-        dr.polygon(list(zip(cc.tolist(), rr.tolist())), fill=255)
+    for cc, rr, k in zip(cols.tolist(), rows.tolist(), lab.tolist()):
+        dr.polygon(list(zip(cc, rr)), fill=k)
     a = np.asarray(img, float).reshape(tc.Q, SS, tc.Q, SS).mean(axis=(1, 3))
     return a > 127
 
@@ -101,12 +117,11 @@ def main(argv=None) -> int:
         quad, c, g = view_frame(d, view)
         f, r, u, title = pod_drawing.VIEWS[view]
         r, u = np.asarray(r, float), np.asarray(u, float)
-        hood = np.concatenate([meshes[n][0].triangles for n in HOOD if n in meshes])
-        skirts = np.concatenate([meshes[n][0].triangles for n in SKIRTS if n in meshes])
-        mh = raster(np.stack([hood @ r, hood @ u], -1), c, g, S)
-        ms = raster(np.stack([skirts @ r, skirts @ u], -1), c, g, S)
+        mh = ndi.binary_fill_holes(visible(meshes, HOOD, view, c, g, S))   # filled, as the concept's outline is
+        mhs = ndi.binary_fill_holes(visible(meshes, HOOD + SKIRTS, view, c, g, S))
+        ms = mhs & ~mh
         concept = tc.body(tan, quad)
-        report[view] = {"hood": compare(mh, concept, S), "hood + chassis skirts": compare(mh | ms, concept, S)}
+        report[view] = {"hood": compare(mh, concept, S), "hood + chassis skirts": compare(mhs, concept, S)}
         r0, c0 = tc.QUAD[quad]
         crop = im[r0:r0 + tc.Q, c0:c0 + tc.Q]
         ext = [(-0.5 - c) * S, (tc.Q - 0.5 - c) * S, (g - tc.Q + 0.5) * S, (g + 0.5) * S]
