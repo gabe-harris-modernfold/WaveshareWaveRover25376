@@ -109,6 +109,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | *(available)* SEN0609 radar → Pi header | 2.54 mm header | Dupont female: VIN→pin 1 (3V3), GND→pin 14, OUT→pin 11 (GPIO17). RX/TX only for PC config | 1 |
 | *(available)* SEN0610 radar → Pi header | PH2.0 4P Gravity | Dupont female to the I²C bus 3 (3V3, GND, GPIO5 SCL, GPIO4 SDA) | 1 |
 | *(upgrade)* encoder motor cable | ZH1.5 6P (motor) | PH2.0 6P (driver) | 2–4 |
+| *(upgrade, Pololu alternative)* encoder motor cable | JST SH 6P (Pololu back connector) | PH2.0 6P (driver H3/H4), **re-pinned, not 1:1** ([motors.md](subsystems/drivetrain/motors.md#alternative-pololu-1501-micro-metal-gearmotor-hpcb-12v)) | 2 |
 | OLED cable | PH2.0 4P ⚠️ | OLED header | 1 |
 | Antenna pigtail | IPEX1 | Antenna | 1 |
 
@@ -148,8 +149,8 @@ Ranked by impact for ROS / autonomy use.
 
 | Priority | Upgrade | Why | Parts / notes |
 |---|---|---|---|
-| 1 | **Wheel encoders** | No odometry is the #1 community complaint | Waveshare **DCGM-N20-12V-EN-200RPM** (SKU 26377, $6.99): 1:150, 1050 PPR, stall ≥ 1.2 kg·cm, **ZH1.5-6P** connector, so you need a **ZH1.5-6P ↔ PH2.0-6P** cable for the driver's encoder ports. Only 2 encoder inputs. Firmware: PID mode or linorobot2. See [motors.md](subsystems/drivetrain/motors.md) |
-| 2 | **Higher-torque motors** | Stall torque (0.7 kg·cm) limits turning under payload | N20 12 V 100–150 rpm at a higher ratio (≥ 1.5 kg·cm). Trades speed for torque. Keep TB6612 stall current ≤ 1.2 A avg per channel (2 motors) |
+| 1 | **Wheel encoders** | No odometry is the #1 community complaint | Waveshare **DCGM-N20-12V-EN-200RPM** (SKU 26377, $6.99): 1:150, 1050 PPR, stall ≥ 1.2 kg·cm, **ZH1.5-6P** connector, so you need a **ZH1.5-6P ↔ PH2.0-6P** cable for the driver's encoder ports. Only 2 encoder inputs. Firmware: PID mode or linorobot2. **Alternative:** Pololu 150:1 HPCB 12V with 12 CPR encoder (see #2). See [motors.md](subsystems/drivetrain/motors.md) |
+| 2 | **Higher-torque motors** | Stall torque (0.7 kg·cm) limits turning under payload | **Pololu 150:1 Micro Metal Gearmotor HPCB 12V**, same N20 frame: 220 rpm, **1.8 kg·cm stall**, 150.58:1, Ø3 × 9 mm D-shaft. Buy 2 × with the 12 CPR back-connector encoder (≈ 1807 counts/wheel rev, JST SH 6P, needs a re-pinned PH2.0-6P cable) + 2 × plain, same ratio. Roughly $100+ for four ⚠️; encoder runs at 2.7–18 V, so the driver's 3V3 is fine ([Pololu #5217](https://www.pololu.com/product/5217)); stall current unconfirmed ⚠️. Keep TB6612 stall current ≤ 1.2 A avg per channel (2 motors). See [motors.md](subsystems/drivetrain/motors.md#alternative-pololu-1501-micro-metal-gearmotor-hpcb-12v) |
 | 3 | **Separate host power** | UPS 5 V rail latches off with Jetson | Feed the host from the BAT rail through a dedicated buck: Pololu D36V50F5 (5 V 5.5 A) or a Jetson 9–20 V input directly |
 | 4 | **LiDAR odometry / SLAM** | Replaces missing wheel odometry | LD19 + rf2o_laser_odometry + slam_toolbox, Cyclone DDS |
 | 5 | **Better IMU heading** | Onboard fused yaw is poor | External BNO085 / ICM-20948 on I²C 32/33, or use raw gyro + robot_localization with bias calibration |

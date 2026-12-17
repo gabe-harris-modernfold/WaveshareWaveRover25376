@@ -1,4 +1,4 @@
-# Motors: N20 gear motors (stock and encoder upgrade)
+# Motors: N20 gear motors (stock, Waveshare encoder upgrade, Pololu alternative)
 
 ## Is there a Waveshare page for the stock motor?
 
@@ -106,6 +106,70 @@ photo. Check continuity before powering, because VCC on a motor pin would damage
 | Odometry | 1050 PPR per wheel rev → 0.24 mm per pulse (80 mm wheel) |
 | Firmware | Stock v0.9 runs `mainType 1` open-loop. Closed loop needs `mainType 3`-style PID with `WHEEL_D 0.080` and `ONE_CIRCLE_PLUSES 1050` (or 4200 with ×4 decoding), or custom / linorobot2 firmware |
 | Mixing | An encoder motor and a stock motor on one channel won't match speed exactly, because the gear ratios may differ. Better to replace all four |
+
+## Alternative: Pololu 150:1 Micro Metal Gearmotor HPCB 12V
+
+A same-size N20 upgrade with more torque and more trustworthy specs than generic N20 motors. It costs much more than
+the Waveshare encoder motor and needs a custom cable. Source: the RobotShop listing for "Pololu 150:1 Micro Metal
+Gearmotor HPCB 12V w/ 12 CPR Encoder, Back Connector" (text pasted by the owner, 2026-12-17). RobotShop blocks
+automated fetches, so values not in that text are marked ⚠️ and must be checked on pololu.com.
+
+| Parameter | Stock GF12-N20 | DCGM-N20-EN (Waveshare) | **Pololu 150:1 HPCB 12V + encoder** |
+|---|---|---|---|
+| Gear ratio | not published | 1:150 | **150.58:1**, metal gears |
+| No-load speed @ 12 V | 66 / 200 rpm | 200 rpm | **220 rpm** |
+| Stall torque | 0.7 kg·cm | ≥ 1.2 kg·cm | **1.8 kg·cm** (2.6× stock, 1.5× Waveshare) |
+| Stall current | 0.45 A | ≤ 1.1 A | ⚠️ not in listing (about 0.75 A for the 12 V HPCB line, from memory) |
+| Encoder | none | 7 PPR × 150 = 1050 pulses/rev | 2-channel Hall, **12 CPR on the motor shaft** (all edges of A and B) → 12 × 150.58 ≈ **1807 counts per output rev** |
+| Encoder supply / logic level | n/a | 3.3 or 5 V | **2.7–18 V**; A/B are driven low or pulled up to Vcc through 10 kΩ, so at the driver's 3V3 the outputs are 3.3 V logic and safe for GPIO 34/35. Source: [Pololu #5217](https://www.pololu.com/product/5217) (100:1, side connector, same integrated 12 CPR encoder); same rating assumed for the 150:1 back-connector version ⚠️ |
+| Connector | PH2.0 2P | ZH1.5 6P | **6-pin JST SH-style male** on the back (carries motor power and encoder). Per #5217: pin 4 (blue) encoder Vcc, pin 5 (black) M2, pin 6 (red) M1; A = yellow, B = white, plus GND; pins 1–3 order ⚠️ and back-connector pinout ⚠️ check on the 150:1 product page |
+| Gearbox face | 12 × 10 | 12 × 10 | 10 × 12 (same N20 frame) |
+| Output shaft | Ø3 D | Ø3 D × 10 | **Ø3 D × 9** (1 mm shorter: check wheel-hub engagement) |
+| Length | 24 (motor + gearbox) | 24 + encoder PCB | ⚠️ longer than stock because of the back-connector board; check against the chassis and [shroud](motor-shroud.md) |
+| Price | (part of rover) | $6.99 | ⚠️ roughly $30+ each |
+
+Pololu also sells the same gearmotor **without an encoder** (150:1 HPCB 12V, ⚠️ check the exact part on pololu.com).
+Since the board has only two encoder inputs, the sensible set is **two encoder motors (one per side, on H3/H4) plus two
+plain motors with the same gearbox**, so all four wheels share one ratio.
+
+| Consideration | Detail |
+|---|---|
+| Speed | 220 rpm × 0.2513 m = **0.92 m/s** theoretical top speed (realistic lower under load) |
+| Odometry | 1807 counts per wheel rev → **0.14 mm per count** (80 mm wheel). Firmware constant: `ONE_CIRCLE_PLUSES 1807` with ×4 decoding (the 12 CPR already counts every edge) |
+| Current | If stall is about 0.75 A ⚠️, two motors per TB6612 channel draw about 1.5 A at stall: under the 3.2 A peak, closer to the 1.2 A average than the Waveshare motor (about 2.2 A) |
+| Cable | JST SH 6P (motor) → PH2.0 6P (driver H3/H4). **Not a straight 1:1 cable**: re-pin to the driver order MA2/MB2, GND, enc A, enc B, 3V3, MA1/MB1 (see the driver table above). Map by function: Pololu M1 (pin 6, red) → driver pin 6 (MA1/MB1), M2 (pin 5, black) → driver pin 1 (MA2/MB2), Vcc (pin 4, blue) → driver pin 5 (3V3), GND (green ⚠️) → driver pin 2, A (yellow) → driver pin 3, B (white) → driver pin 4. Check continuity before powering: 3V3 on a motor pin would damage the encoder |
+| Pulling | 4 × 1.8 kg·cm on a 40 mm radius ≈ 1.8 kgf at stall, more than the ≈ 0.7 kgf traction of an 860 g rover. The gain is less stalling and better hill-climbing, not more pull, unless you add weight ⚠️ derived estimate |
+| Firmware | Same as for the Waveshare motor: encoders are disabled in stock v0.9 (`mainType 1`, `initEncoders()` commented out) |
+
+### Budget variant: two Pololu motors on the rear only
+
+Replace only the two rear motors with Pololu 150:1 HPCB 12V **encoder** versions and keep the stock motors on the
+front. This gives one encoder per side, which is all the board can read, and most of the torque gain, for about half the cost. The
+analysis below is reasoned from DC-motor behaviour, not measured ⚠️.
+
+Each TB6612 channel drives one side's front and rear motor in parallel (A = left pair, B = right pair, see
+[current-sensing](current-sensing.md)). So a stock and a Pololu motor always see the same voltage, and the ground
+forces both wheels on a side to roll at about the same speed.
+
+| Effect | Detail |
+|---|---|
+| Speed mismatch | 220 vs about 200 rpm no-load, about 10 %. That is close to the normal spread between cheap N20 motors |
+| Load sharing | The rear (Pololu) motors carry most of the load. When they push the front stock motors above their no-load speed, the front motors resist slightly, acting as a mild brake: a small efficiency and heat loss, not damage ⚠️ |
+| Torque per side (stall) | 0.7 + 1.8 = **2.5 kg·cm**, against 1.4 stock and 3.6 with four Pololu motors |
+| Stall current per channel | About 0.45 + 0.75 ≈ **1.2 A** ⚠️, less than four Pololu (about 1.5 A) or four Waveshare encoder motors (about 2.2 A) |
+| Driving straight | Unchanged: both sides have the same mixed motors, and left/right balance is still set by `T:138` trim |
+| Encoders | Rear wheels on H3 (left, GPIO 34/35) / H4 (right, GPIO 27/16). Check that the cable reaches from the rear motors to the H3/H4 ports ⚠️ |
+
+Rules:
+- Use the same motor on both rear wheels, so left and right stay symmetric.
+- With the [rear H-bridge](rear-h-bridge.md) (BOM upgrade 17), the rear motors get their own channels. The firmware can then
+  match their speed to the front motors using the encoders, which removes most of the mismatch.
+- Upgrading the front later is just a swap: buy two plain (no encoder) Pololu motors with the same 150:1 gearbox.
+- To check the brake effect on the rover, compare front and rear motor current ([INA219s](current-sensing.md)) or
+  motor temperature after a drive.
+
+**Choice:** Waveshare DCGM-N20-EN for budget and a plug-in cable (about $28 for four). Pololu (2 × encoder + 2 × plain)
+for 50 % more torque and reliable specs, at roughly $100+ ⚠️ plus cable work. Pololu rear-only (2 × encoder) for about half that.
 
 ## Downloads (in repo)
 
