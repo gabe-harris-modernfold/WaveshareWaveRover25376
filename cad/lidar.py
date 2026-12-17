@@ -3,11 +3,13 @@
     python cad/lidar.py                                         # roof mount (deck front)
     python cad/lidar.py --set payload.expansion_plate=true      # on the expansion plate
     python cad/lidar.py --set payload.dfr0969=true --render     # what the roof battery holder shadows
+    python cad/lidar.py --config cad/config/payload_stack.yaml --render   # full stack: plate, DFR0969, LiDAR deck
 
 Writes to cad/out/lidar/<mount>/ (git-ignored):
-    d500_adapter.stl     print-ready PETG adapter, mm, base down
-    d500_adapter.step
-    report.json          mount, scan-plane height, URDF laser origin, bolt clearances, interference, scan shadows
+    <printed part>.stl   print-ready PETG parts, mm, base down: d500_adapter (roof, plate) or stack_deck and
+    <printed part>.step  dfr0969_carrier (stack)
+    report.json          mount, scan-plane height, URDF laser origin, bolt clearances, interference, scan shadows,
+                         holder-to-deck gap and centre of mass / tip angles (stack)
     render_*.png         (--render) previews
 
 Docs: docs/subsystems/sensors/d500-lidar.md.
@@ -26,14 +28,19 @@ sys.path.insert(0, str(HERE))
 import cadquery as cq  # noqa: E402
 
 from wave_rover_cad import build_parts, load_params  # noqa: E402
-from wave_rover_cad import lidar  # noqa: E402
+from wave_rover_cad import lidar, stack  # noqa: E402
 from wave_rover_cad.mesh import VIEWS, render, to_mesh  # noqa: E402
 
 
+MINE = ("d500_", "stack_", "dfr0969_carrier")
+PRINTED = ("d500_adapter", "stack_deck", "stack_hood_rear", "stack_lidar_mount", "dfr0969_carrier", "stack_plug_front", "stack_plug_charge",
+           "stack_grommet", "stack_caps")
+
+
 def interference(parts) -> list[dict]:
-    """Volume shared by each D500 part and every other part (bounding boxes first)."""
-    mine = [q for q in parts if q.name.startswith("d500_")]
-    rest = [q for q in parts if not q.name.startswith("d500_")]
+    """Volume shared by each LiDAR / stack part and every other part (bounding boxes first)."""
+    mine = [q for q in parts if q.name.startswith(MINE)]
+    rest = [q for q in parts if not q.name.startswith(MINE)]
     out = []
     for a in mine:
         ba = a.shape.BoundingBox()
@@ -63,18 +70,23 @@ def main(argv: list[str] | None = None) -> int:
     parts, _ = build_parts(p)
     meshes = {q.name: to_mesh(q.shape) for q in parts}
 
-    adapter = next(q.shape for q in parts if q.name == "d500_adapter")
-    bb = adapter.BoundingBox()
-    printable = adapter.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
-    to_mesh(printable).export(out / "d500_adapter.stl")
-    cq.exporters.export(printable, str(out / "d500_adapter.step"))
-
     report = lidar.fit_report(p)
-    report["adapter"] = {"size_mm": [round(bb.xlen, 1), round(bb.ylen, 1), round(bb.zlen, 1)],
-                         "mass_g": round(adapter.Volume() / 1000 * lidar.PETG_DENSITY, 1)}
+    report["printed"] = {}
+    for q in parts:
+        if q.name not in PRINTED:
+            continue
+        bb = q.shape.BoundingBox()
+        printable = q.shape.translate((-(bb.xmin + bb.xmax) / 2, -(bb.ymin + bb.ymax) / 2, -bb.zmin))
+        to_mesh(printable).export(out / f"{q.name}.stl")
+        cq.exporters.export(printable, str(out / f"{q.name}.step"))
+        report["printed"][q.name] = {"size_mm": [round(bb.xlen, 1), round(bb.ylen, 1), round(bb.zlen, 1)],
+                                     "mass_g": round(q.shape.Volume() / 1000 * stack.PETG_DENSITY, 1)}
     report["interference"] = interference(parts)
     report["occlusion"] = lidar.occlusion(p, meshes)
-    report["valid"] = {q.name: q.shape.isValid() for q in parts if q.name.startswith("d500_")}
+    if lidar.mount(p) == "stack":
+        report["stack"] = stack.holder_clearance(p, parts)
+    report["centre_of_mass"] = stack.centre_of_mass(p, parts)
+    report["valid"] = {q.name: q.shape.isValid() for q in parts if q.name.startswith(MINE)}
     (out / "report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
 

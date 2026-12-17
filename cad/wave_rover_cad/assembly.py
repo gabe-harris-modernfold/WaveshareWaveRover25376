@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import cadquery as cq
 
-from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, lidar, shroud, wheel
+from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, lidar, shroud, stack, wheel
 from .geom import mirror_x, mirror_y
 from .params import Params
 
@@ -78,11 +78,13 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
             k = clamp if sy > 0 else mirror_y(clamp)
             parts.append(Part(f"{name}_clamp", k.translate((c[0], 0, 0)), PLASTIC, "drivetrain", 1.2))
 
-    board, info["driver_board_vendor_step"] = electronics.driver_board(p)
-    parts.append(Part("driver_board", board, PCB_BLUE, "electronics"))
+    board, info["driver_board_vendor_step"] = electronics.driver_board_parts(p)
+    for name, (shape, color) in board.items():
+        parts.append(Part(name, shape, color, "electronics"))
     parts.append(Part("gpio_header", electronics.gpio_header(p), PLASTIC, "electronics"))
-    ups, info["ups_vendor_step"] = electronics.ups_module(p)
-    parts.append(Part("ups_module", ups, PCB, "electronics"))
+    ups, info["ups_vendor_step"] = electronics.ups_parts(p)
+    for name, (shape, color) in ups.items():
+        parts.append(Part(name, shape, color, "electronics"))
     parts.append(Part("ups_insulator", electronics.insulator(p), ACRYLIC, "electronics"))
     parts.append(Part("antenna", electronics.antenna(p), PLASTIC, "electronics"))
     for name, s in electronics.rear_items(p).items():
@@ -94,8 +96,13 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
     if p.payload.pi_zero:
         parts.append(Part("pi_zero_2w", electronics.pi_zero(p), PCB, "payload"))
     if p.payload.dfr0969:
+        carrier = stack.carrier_active(p)   # printed carrier: its posts replace the brass ones, no acrylic base
         for name, (shape, color, dens) in battery_holder.holder_parts(p).items():
+            if carrier and name in ("dfr0969_posts", "dfr0969_acrylic_base"):
+                continue
             parts.append(Part(name, shape, color, "payload", dens))
+        if carrier:
+            parts.append(Part("dfr0969_carrier", stack.carrier(p), stack.CARRIER_C, "payload", stack.PETG_DENSITY))
     if p.payload.d500:
         for name, (shape, color, dens) in lidar.lidar_parts(p).items():
             parts.append(Part(name, shape, color, "payload", dens))

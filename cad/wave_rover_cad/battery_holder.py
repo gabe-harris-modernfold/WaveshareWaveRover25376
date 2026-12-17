@@ -151,10 +151,17 @@ def on_plate(p: Params) -> bool:
     return p.payload.expansion_plate and p.payload.dfr0969_on_plate
 
 
+def on_carrier(p: Params) -> bool:
+    """True when the holder stands on the printed carrier on the expansion plate (params.Stack.carrier)."""
+    return on_plate(p) and p.stack.carrier
+
+
 def stack(p: Params) -> tuple[float, float]:
     """(post height, acrylic thickness) under the PCB. On the expansion plate the acrylic base is left off by default
     and the posts stand straight on the plate (`dfr0969_plate_post_h`); on the roof it is the stock 8 mm posts + base."""
     h, pl = p.holder, p.payload
+    if on_carrier(p):   # printed carrier (stack.carrier): its own posts, no acrylic base
+        return p.stack.carrier_post_h, 0.0
     if on_plate(p):
         return pl.dfr0969_plate_post_h, h.acrylic_t if pl.dfr0969_plate_acrylic else 0.0
     return h.post_h, h.acrylic_t
@@ -169,7 +176,8 @@ def pose(p: Params) -> tuple[float, float, float, float]:
     """
     pl = p.payload
     if on_plate(p):
-        return expansion_plate.plate_centre_x(p), 0.0, expansion_plate.plate_top(p), 0.0
+        z = expansion_plate.plate_top(p) + (p.stack.carrier_t if on_carrier(p) else 0.0)
+        return expansion_plate.plate_centre_x(p), 0.0, z, 0.0
     return pl.dfr0969_x, pl.dfr0969_y, p.chassis.deck_height + pl.dfr0969_standoff, pl.dfr0969_yaw
 
 

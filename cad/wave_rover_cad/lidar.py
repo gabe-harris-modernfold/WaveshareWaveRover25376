@@ -91,35 +91,53 @@ def module_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
     band = cq.Solid.makeCone(r_at(z_w0) + 0.05, r_at(z_w1) + 0.05, z_w1 - z_w0, cq.Vector(0, 0, z_w0), cq.Vector(0, 0, 1))
     band = band.cut(cyl(2 * r_at(z_w1) - 1.2, z_w1 - z_w0 + 2, (0, 0, z_w0 - 1), (0, 0, 1)))
     head = union_all([head, neck]).cut(band)
+    # density 0: the centre-of-mass estimate uses the datasheet mass (45 g) split in Stack.masses, not the solid volume
     return {
-        "d500_body": (body, BODY_C, 1.2),
-        "d500_head": (head, HEAD_C, 1.2),
-        "d500_window": (band, WINDOW_C, 1.2),
+        "d500_body": (body, BODY_C, 0.0),
+        "d500_head": (head, HEAD_C, 0.0),
+        "d500_window": (band, WINDOW_C, 0.0),
     }
 
 
 # ------------------------------------------------------------------ placement
 def mount(p: Params) -> str:
-    m = p.payload.d500_mount
+    from .battery_holder import on_plate
+
+    pl = p.payload
+    m = pl.d500_mount
     if m == "auto":
-        return "plate" if p.payload.expansion_plate else "roof"
-    if m not in ("roof", "plate"):
-        raise ValueError(f"payload.d500_mount must be roof, plate or auto, not {m!r}")
-    if m == "plate" and not p.payload.expansion_plate:
-        raise ValueError("payload.d500_mount=plate needs payload.expansion_plate=true")
+        if pl.expansion_plate and pl.dfr0969 and on_plate(p):
+            return "stack"
+        return "plate" if pl.expansion_plate else "roof"
+    if m not in ("roof", "plate", "stack"):
+        raise ValueError(f"payload.d500_mount must be roof, plate, stack or auto, not {m!r}")
+    if m in ("plate", "stack") and not pl.expansion_plate:
+        raise ValueError(f"payload.d500_mount={m} needs payload.expansion_plate=true")
     return m
 
 
 def surface_z(p: Params) -> float:
-    """Top of whatever the adapter stands on (deck or plate)."""
-    return expansion_plate.plate_top(p) if mount(p) == "plate" else p.chassis.deck_height
+    """Top of whatever the adapter stands on (deck or plate). On the stack the printed deck is the adapter."""
+    m = mount(p)
+    if m == "stack":
+        from . import stack
+
+        return stack.deck_z(p)
+    return expansion_plate.plate_top(p) if m == "plate" else p.chassis.deck_height
 
 
 def pose(p: Params) -> tuple[float, float, float, float]:
     """(x, y, z of the sensor's mounting face, yaw of +u) in base_footprint."""
     pl, L = p.payload, p.lidar
-    x, y = (pl.d500_plate_x, 0.0) if mount(p) == "plate" else (pl.d500_x, pl.d500_y)
-    return x, y, surface_z(p) + L.adapter_t + L.riser_h, pl.d500_yaw
+    m = mount(p)
+    if m == "stack":
+        s = p.stack
+        return s.lidar_x, s.lidar_y, surface_z(p) + s.deck_t + L.riser_h, s.lidar_yaw
+    if m == "plate":
+        x, y, yaw = pl.d500_plate_x, 0.0, pl.d500_plate_yaw
+    else:
+        x, y, yaw = pl.d500_x, pl.d500_y, pl.d500_yaw
+    return x, y, surface_z(p) + L.adapter_t + L.riser_h, yaw
 
 
 def to_world(p: Params, u: float, v: float) -> tuple[float, float]:
@@ -130,6 +148,10 @@ def to_world(p: Params, u: float, v: float) -> tuple[float, float]:
 
 def bolt_holes(p: Params) -> list[tuple[float, float]]:
     """World (x, y) of the two M3 bolts that hold the adapter down."""
+    if mount(p) == "stack":
+        from . import stack
+
+        return stack.standoff_xy(p)
     if mount(p) == "plate":
         cx = expansion_plate.pattern_centre_x(p)
         return [(cx - u, -v) for u, v in _PLATE_BOLTS_UV]   # plate is turned 180°: x = cx - u, y = -v
@@ -191,7 +213,12 @@ def adapter(p: Params) -> cq.Shape:
 
 def lidar_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
     out = {n: (place(p, s), c, d) for n, (s, c, d) in module_parts(p).items()}
-    out["d500_adapter"] = (adapter(p), ADAPTER_C, PETG_DENSITY)
+    if mount(p) == "stack":
+        from . import stack
+
+        out.update(stack.stack_parts(p))
+    else:
+        out["d500_adapter"] = (adapter(p), ADAPTER_C, PETG_DENSITY)
     return out
 
 

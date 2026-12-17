@@ -253,14 +253,20 @@ class Electronics:
     board_standoff: float = 10.0       # deck underside -> PCB top. STL
     board_hole_margin: float = 3.5     # holes 3.5 from three edges, 12.5 from the header edge. vendor STEP
     header_height: float = 14.0        # 2×20 header, pokes 2 mm through the deck. STL
-    # UPS Module 3S + 3 × 18650. Position is ⚠️ ESTIMATED: the vendor STL does not include it
-    ups_size: Pt = (93.0, 60.0)
-    ups_cell_drop: float = 21.5        # board top -> bottom of the cell holder. vendor STEP
+    # UPS Module 3S + 3 × 18650. Position is ⚠️ ESTIMATED: the vendor STL does not include it. A photo of the open
+    # compartment confirms cells down, cell axes along x, holder roughly centred, module fixed to the tub (not the plate):
+    # docs/subsystems/power/README.md#mounting-in-the-chassis. Standoff height and exact x are still unmeasured
+    ups_size: Pt = (93.0, 60.0)        # board. Holder 77.8 × 60, full rectangle, centred (STEP; product images agree)
+    ups_cell_drop: float = 21.5        # PCB underside -> bottom of the cell holder. vendor STEP
+    ups_holder: Pt = (60.0, 77.8)      # cell holder across × along the cells (STEP; product images agree)
     ups_insulator: float = 1.0         # acrylic sheet under the module (power/README)
     ups_x: float = 0.0                 # ⚠️
-    # rear panel parts, in the chassis.rear_holes (shape and size come from the hole): (y, protrusion, name). STL / photos
+    # rear panel parts, in the chassis.rear_holes (shape and size come from the hole): (y, protrusion ⚠️, name).
+    # Order from the vendor top view (WAVE-ROVER-details-size-1) and the labelled render (details-19), from -y:
+    # antenna, DC5521 charging jack (Ø7.98 hole: M8 panel jack), power ON/OFF latching metal button (Ø11.98 hole:
+    # 12 mm), then two "reserved interfaces" for host Wi-Fi antennas (spare SMA D-holes, capped)
     rear_items: tuple[tuple[float, float, str], ...] = (
-        (-15.24, 6.0, "power_switch"), (0.0, 4.0, "dc_jack"), (15.24, 2.5, "led_a"), (28.2, 2.5, "led_b"))
+        (-15.24, 4.0, "dc_jack"), (0.0, 3.0, "power_switch"), (15.24, 2.5, "sma_cap_a"), (28.2, 2.5, "sma_cap_b"))
     antenna_y: float = -28.2           # in the D hole at y = -28.2 (SMA bulkhead). STL; vertex fit of the rod gave -28.4
     antenna_tilt: float = 46.8         # from vertical, leaning back. STL
     antenna_len: float = 22.0          # rod beyond the base nut; tip lands at z ≈ 100 (DWG 100.00), x ≈ -102.5 (DWG 194 overall)
@@ -388,15 +394,160 @@ class Lidar:
 
 
 @dataclass
+class Stack:
+    """Printed payload stack on the expansion plate (payload.d500_mount = "stack"):
+
+        deck (aluminium)      Pi Zero 2 W, upside down on the 40-pin header
+        expansion plate       vendor aluminium plate on its standoffs
+          carrier (PETG)      bolts through the plate's existing Ø3.2 holes and slots (no drilling) and carries the DFR0969
+                              on printed posts with M3 heat-set inserts (replaces the holder's brass posts and acrylic base)
+          DFR0969 + 2 × 18650
+        LiDAR deck (PETG)     the D500 on top, over the rotation centre, nothing above its scan plane. Its four legs are
+                              printed with it and stand on the plate's own standoff holes (u ±29, v ±43), outside the
+                              holder (|y| 24); an M2.5 × 10 down each leg's bore clamps leg + plate to the lower standoff.
+                              `legs = "standoffs"` swaps the legs for 4 × M2.5 brass standoffs. With `wrap`, a printed
+                              wall round the tower is printed with the deck: one hood that closes over the holder, with
+                              windows for the USB-A output, the switches and the charge inputs, and rear vents.
+        sealed hood (`seal`)  the wrap runs down to the roof on a foam gasket, held by four captive M3s in the roof's
+                              corner holes; no legs. `split` cuts it at x 0 into a front piece (keeps the LiDAR) and a
+                              rear piece that lifts off alone. TPU covers close the windows, cable slot and key holes
+
+    ⚠️ = design choice or estimate; nothing here is measured yet.
+    """
+
+    # LiDAR deck
+    legs: str = "printed"           # "printed": four legs printed with the deck (one part, any height). "standoffs": 4 × M2.5 brass
+    standoff: float = 37.0          # plate top -> deck underside. Printed legs: 4 mm above the cells (⚠️ holder height). With
+    #                                 brass standoffs use a stock length (40, leaving 7)
+    standoff_af: float = 5.0        # brass standoff hex across flats
+    leg_d: float = 10.0             # printed leg outside Ø (the plate ear under it is 7 wide: the foot overhangs it by 1.5 a side)
+    leg_bore: float = 5.6           # screwdriver / M2.5 head bore down the leg, from the deck top to the foot floor
+    leg_floor: float = 3.0          # foot floor the M2.5 × 10 screw clamps through (into the plate's lower standoff)
+    leg_flare: tuple[float, float] = (8.0, 4.0)   # leg-to-deck flare: height, extra radius (26.6° from vertical: prints
+    #                                               without support with the deck face-down)
+    deck_t: float = 5.0             # holds the M2 heat-set inserts (4 deep) for the LiDAR
+    deck_margin: float = 3.0        # outline margin around the LiDAR ears and the standoff bosses
+    boss_r: float = 5.0             # deck outline radius round each standoff
+    screw_d: float = 2.8            # M2.5 clearance
+    screw_head_d: float = 5.0       # M2.5 head counterbore, 2 deep
+    lidar_x: float = 0.0            # sensor axis over the skid-steer rotation centre (between the axles)
+    lidar_y: float = 0.0
+    lidar_yaw: float = -90.0        # module +u (connector) to the right: sensor 0° FORWARD (laser yaw 0)
+    cable_slot: tuple[float, float] = (14.0, 7.0)   # slot for the ZH1.5 cable beside the connector face (length, width)
+    window: tuple[float, float, float, float] = (-47.0, -31.0, -30.0, 30.0)   # lightening window in the deck: x0, x1, y0, y1
+    #                                 (left out when the wrap is on: the deck is then the enclosure's lid)
+    # wrap: a printed wall round the whole tower, printed with the deck (the deck becomes a hood). The legs are fused into
+    # its sides; it hangs just clear of the plate and closes round the carrier and holder
+    wrap: bool = True
+    wrap_t: float = 1.2             # wall thickness: 3 perimeters of 0.4 mm lines (0.4 nozzle). Scale to your slicer's line width
+    wrap_gap: float = 0.8           # wall inner face to the carrier / holder outline
+    wrap_floor_gap: float = 0.5     # wall bottom above the plate top (the legs bear, not the wall)
+    wrap_windows: tuple[str, ...] = ()   # wall windows to cut, each with a TPU plug: "front" (USB-A, switches), "charge"
+    #                                 (USB-C, micro-USB). None by default (owner, 2026-12-16): solid walls; reach the ports by
+    #                                 lifting a hood piece off
+    wrap_front: tuple[float, float, float] = (50.0, 6.0, 14.0)   # front window for the USB-A output and the two slide
+    #                                 switches: width, below / above the holder PCB top ⚠️ (switches 13 mm behind the wall)
+    wrap_charge: tuple[float, float, float, float] = (5.0, 8.0, 7.0, 5.0)  # left window for the USB-C and micro-USB charge
+    #                                 inputs: margin behind USB-C, ahead of micro-USB, below the PCB underside, above the PCB top
+    wrap_vents: tuple[int, float, float, float] = (4, 40.0, 3.0, 6.0)      # rear vent slots: count, width, height, pitch
+    #                                 (left out when sealed)
+    # seal: the wrap runs down to the rover's roof and seals on a foam gasket. Four captive M3 screws go through bosses
+    # in its corners into the roof's Ø3.19 corner holes (vendor STL; they hold the deck to the tub web, so the M3s
+    # replace the stock screws). The legs are dropped: the walls carry the lid. TPU covers close the windows, the
+    # cable slot and the hex-key holes
+    seal: bool = True
+    seal_box: tuple[float, float, float, float] = (-66.5, 66.5, 53.0, 6.0)  # outer outline: x0, x1, half width, corner r.
+    #                                 Inside the deck's flat 136 × 136; clears the plate (x −58.7..56, y ±46.5)
+    seal_foot: tuple[float, float] = (4.8, 2.0)   # inward foot at the bottom: width, thickness. Gasket land = wall + foot = 6
+    gasket: tuple[float, float] = (3.0, 1.5)       # ⚠️ closed-cell foam tape (EPDM / neoprene): free, compressed thickness
+    seal_screws: tuple[tuple[float, float], ...] = ((61.725, 28.0), (61.725, -28.0), (-61.725, 28.0), (-61.725, -28.0))
+    seal_boss: tuple[float, float, float] = (9.0, 14.0, 6.0)  # boss Ø, height above the roof, spigot Ø (the spigot
+    #                                 stands on the roof through the foam and sets its compression)
+    seal_seat: float = 6.0          # screw head seat above the roof (M3 × 10: 6 boss + 2 deck + 2 tub web ⚠️)
+    seal_cbore: float = 6.2         # head bore, seat -> boss top (M3 socket / pan head Ø5.5)
+    seal_pilot: float = 2.7         # tight M3 hole in the boss: the screw threads in a few turns and stays captive
+    seal_access: float = 4.0        # hex-key hole in the lid above each screw (2.5 mm key)
+    lid_t: float = 1.2              # ceiling away from the LiDAR pad, = wrap_t: the whole hood is one 3-line skin (owner,
+    #                                 2026-12-16; was 2.0). The pad under the sensor stays deck_t for the 4 mm M2 inserts
+    split: bool = True              # sealed hood in two pieces, front and rear, each with two roof screws
+    split_x: float = 0.0            # vertical seam through the walls
+    split_keep: tuple[float, float, float] = (-32.0, -31.0, 32.0)   # ceiling around the LiDAR pad and cable slot stays
+    #                                 with the front piece: x0, y0, y1 (the seam steps round it), so the rear lifts off
+    #                                 without touching the sensor
+    seam_lap: tuple[float, float, float] = (6.0, 1.2, 0.2)   # front piece's lap flange inside the seam: width,
+    #                                 thickness, fit clearance to the rear piece ⚠️
+    lidar_mount: str = "centre"     # sealed hood: "centre" = the LiDAR stands on its own printed mount (pad on four legs to
+    #                                 the plate's standoff holes, arms over the cells) and both hood halves wrap round it
+    #                                 with a straight seam, so either half lifts off without touching the sensor (owner,
+    #                                 2026-12-16); "hood" = the pad is part of the front piece (seam steps round it)
+    mount_clearance: float = 0.4    # gap between the mount pad and the hole in the lid
+    mount_flange: tuple[float, float, float] = (3.0, 1.5, 0.3)   # drip flange round the pad, under the lid: width past
+    #                                 the hole, thickness, gap under the lid (a labyrinth: nothing above the lid to lift past)
+    mount_arm: tuple[float, float] = (10.0, 3.0)   # arms from the pad to the legs: width, thickness (under the pad)
+    rim: bool = True                # flared rim round the hood's bottom out to the roof's edges (x ±68.4, y ±68), so it
+    #                                 covers the whole top (owner, 2026-12-16)
+    rim_edge: tuple[float, float] = (68.4, 68.0)   # roof edges: x where the front/rear bends start, y of the side edges
+    #                                 (upper_shell sliced 0.3 below the roof)
+    rim_t: float = 1.2              # rim thickness (3 lines), at 45° so it prints with the hood lid-down
+    rim_lip: float = 0.3            # outer drip lip stops this far above the roof
+    # pod body: TRACED from the owner's concept render (cad/concept/pod_concept.webp) by cad/tools/trace_concept.py into
+    # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
+    # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.
+    # What is NOT in the trace is set here. "box" = the earlier straight-walled hood
+    style: str = "pod"
+    pod_corner: float = 10.0        # rear plan corner r (no top view in the render: chosen)
+    pod_nose_n: tuple[tuple[float, float], ...] = ((95.0, 8.0), (101.0, 3.0), (120.0, 3.6), (170.0, 3.6))   # (z, n): the
+    #                                 front half's plan is the superellipse (x/xf)^n + (y/w)^n = 1. n 3.0 at z 105 and 3.6 at
+    #                                 z 120 put both corner vents, as traced in the front AND the side view, on the surface;
+    #                                 8 = the boxy skirt under the flare (front view: width 70 -> 56 over z 96..104)
+    pod_skirt_clear: tuple[float, float] = (31.0, 85.5)   # between the wheels the side skirt's edge stays above z 85.5 for
+    #                                 |x| ≤ 31: the rover's own aluminium side skirt (chassis.side_skirt: y 66..82, z 62..88)
+    #                                 is there. It is the dip between the wheels in the concept
+    pod_shelf: float = 4.0          # seal wall height above its bottom; from its top a 45° shelf runs out to the skin
+    pod_rear_holes: tuple[float, ...] = (0.0, 14.0, 18.0, 0.0, 0.0)   # ⚠️ rear-skirt openings, one per
+    #                                 chassis.rear_holes along the cap normal (antenna: its own slot; DC jack; power button
+    #                                 with finger room; the SMA caps stay covered). 0 = none
+    pod_antenna_clear: float = 1.5  # the SMA antenna's slot: clearance round its base nut, open down to the skirt's edge
+    pod_recess: float = 1.5         # depth of the vent, side-panel and rear-panel recesses (the skin folds in, stays 1.2)
+    pod_turret: tuple[float, float, float] = (60.0, 56.0, 184.0)   # collar round the D500 on its mount: inner Ø at the
+    #                                 base (clears the ears r 28.5 and the cable grommet), inner Ø at the top, top z
+    #                                 (D500 body top 184.0; the head and its window band 185.6..195.6 stay clear)
+    nose: tuple[float, float] = (123.0, 32.0)   # sloped front: height above the ground where the vertical front wall
+    #                                 turns back, and x where the slope meets the lid top (ahead of the LiDAR pad, x ≤ 30)
+    lens: tuple[float, float, float] = (57.0, 0.0, 107.9)   # ⚠️ camera lens front, in the expansion plate's front-flange
+    #                                 window (EPFV window centre, 12.5 below the plate top; flange front face x 56)
+    lens_hole: float = 14.0         # ⚠️ funnel's small end, just ahead of the lens
+    lens_fov: float = 90.0          # funnel's included angle: the concave recess flares so it doesn't block the view
+    plug: tuple[float, float, float] = (0.05, 3.0, 1.5)   # TPU covers: fit clearance ⚠️ (friction fit), flange, flange t
+    # DFR0969 carrier
+    carrier: bool = True            # print the carrier (otherwise the holder stands on its stock posts, drilled into the plate)
+    carrier_t: float = 3.0          # frame thickness on the plate
+    carrier_post_h: float = 8.0     # carrier top -> holder PCB underside (stock posts are 8). The USB-C socket under the PCB is 3.3
+    carrier_post_d: float = 8.0     # printed posts under the holder's four Ø3 holes
+    carrier_insert_d: float = 4.0   # ⚠️ M3 heat-set insert pilot (M3 × 5 insert)
+    carrier_insert_depth: float = 5.5
+    carrier_outer: tuple[float, float] = (-56.0, 51.0)    # frame x extent (world); y extent is ±carrier_half_w
+    carrier_half_w: float = 29.5     # the slot bolts at |y| 24.5 need 3.25 for their counterbores; plate body edge is 30.2
+    carrier_inner: tuple[float, float, float, float] = (-43.0, 38.0, -10.0, 10.0)  # centre window: x0, x1, y0, y1
+    carrier_bolt_d: float = 3.4     # M3 clearance
+    carrier_bolt_head_d: float = 6.0
+    carrier_bolt_head_depth: float = 2.0
+    # plate-local (u, v) of the carrier bolts: the Ø3.2 pair at u 13.25 and the middle of the two front slots (EPDXF)
+    carrier_bolts_uv: tuple[tuple[float, float], ...] = ((13.25, 17.0), (13.25, -17.0), (-19.465, 24.5), (-19.465, -24.5))
+    # point masses (g) of parts the model draws without a density, for the centre-of-mass estimate ⚠️. The UPS module
+    # with its cells is put at the cells' centre (most of its mass), not at its PCB
+    masses: tuple[tuple[str, float], ...] = (("driver_board", 25.0), ("ups_module_cells", 160.0), ("pi_zero_2w", 11.0),
+                                             ("gpio_header", 3.0), ("antenna", 10.0), ("ep_standoffs", 4.0),
+                                             ("stack_standoffs", 6.0), ("d500_body", 30.0), ("d500_head", 15.0))
+
+
+@dataclass
 class Payload:
     expansion_plate: bool = False      # WAVE ROVER EP mounting plate
     ep_t: float = 2.0                  # EPDXF side view
     ep_standoff: float = 30.0          # ⚠️ deck top -> plate underside, not in any drawing (must be ≥ 20 to clear the flange)
     ep_flange_drop: float = 21.6       # EPDXF side view
-    ep_flange_width: float = 42.2      # EPDXF
-    ep_notch_width: float = 26.9       # EPDXF: the front window runs on through the bend, leaving a notch in the top of the flange
-    ep_notch_depth: float = 8.25       # ⚠️ plate top -> notch bottom. The drawing has no front view; 8.25 is where the side view's
-                                       # flange edges are split (3.5 = bend end is the least the top view allows)
+    ep_flange_width: float = 42.2      # EPDXF, across the bend (the flange tapers below it: expansion_plate._FLANGE)
     pi_zero: bool = False              # Raspberry Pi Zero 2 W, upside down on the 40-pin header (docs/guides/raspberry-pi-setup.md)
     pi_zero_gap: float = 8.5           # ⚠️ header top -> Pi PCB, depends on the header used
     dfr0969: bool = False              # DFRobot DFR0969 2-way 18650 holder on the roof (see BatteryHolder)
@@ -411,13 +562,18 @@ class Payload:
                                          # part under the PCB is the 3.3 mm USB-C socket
     d500: bool = False                 # LDROBOT D500 LiDAR (STL-19P) on a printed adapter (see Lidar)
     d500_mount: str = "auto"           # "roof" (deck front, two Ø3.2 deck holes), "plate" (expansion plate front, two Ø3.2 plate
-    #                                    holes) or "auto" (plate when the expansion plate is fitted, else roof)
-    d500_x: float = 38.0               # roof: rotation axis, base_footprint. Front ear hole at x 61.4 (deck bend at 68)
+    #                                    holes), "stack" (printed deck on standoffs above the DFR0969 on the plate, see Stack) or
+    #                                    "auto": stack when the plate and the holder on it are both fitted, else plate, else roof
+    d500_x: float = 45.5               # roof: rotation axis, base_footprint. Body rear face (x 26.2) is 2.2 clear of the upside-down Pi
+    #                                    Zero (front edge x 23.95); the rear ear (y +8.5) passes beside the Pi (y <= 1.9). The front
+    #                                    ear (x 68.9, outer 72.5) and the adapter overhang the deck bend (x 68) by a few mm
     d500_y: float = 0.0
+    d500_yaw: float = 90.0             # roof: yaw of the module +u axis (connector face), deg. 90 = connector to the LEFT (+y, plug
+    #                                    clear of the Pi), single ear right, side ears front/back: sensor 0° points BACKWARD
+    #                                    (laser yaw = 90 + Lidar.zero_deg = 180°). The only orientation that fits ahead of the Pi
     d500_plate_x: float = 26.0         # plate: rotation axis x (y = 0). Front ear inside the plate edge (x 54.0); body 1.5 clear
     #                                    of the M3 heads; over the plate's Ø11 cross cut-out (x 29.1)
-    d500_yaw: float = -90.0            # yaw of the module +u axis (connector face) in base_footprint, deg. -90 = connector to the
-    #                                    right (-y), single ear left, sensor 0° forward. Laser frame yaw = d500_yaw + Lidar.zero_deg
+    d500_plate_yaw: float = -90.0      # plate: -90 = connector to the right (-y), single ear left, sensor 0° forward (laser yaw 0)
 
 
 @dataclass
@@ -430,6 +586,7 @@ class Params:
     payload: Payload = field(default_factory=Payload)
     holder: BatteryHolder = field(default_factory=BatteryHolder)
     lidar: Lidar = field(default_factory=Lidar)
+    stack: Stack = field(default_factory=Stack)
 
     # ---- derived datums (base_footprint z) ----
     @property

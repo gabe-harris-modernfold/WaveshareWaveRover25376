@@ -4,6 +4,8 @@
     python cad/explode.py --factor 2 --no-viewer   # further apart, render only
     python cad/explode.py --set payload.expansion_plate=true --set payload.pi_zero=true
     python cad/explode.py --set payload.expansion_plate=true --set payload.pi_zero=true --set payload.dfr0969=true --set shroud.enabled=true   # everything
+    python cad/explode.py --set payload.d500=true --set payload.pi_zero=true   # D500 LiDAR on the roof adapter
+    python cad/explode.py --config cad/config/payload_stack.yaml   # plate + DFR0969 on its carrier + D500 on the deck
 
 Writes into cad/out/ (git-ignored):
     render_exploded_<view>.png       still render(s)
@@ -35,6 +37,7 @@ from wave_rover_cad.mesh import VIEWS, render, to_mesh  # noqa: E402
 # Offsets at factor 1, mm in base_footprint (x forward, y left, z up). Parts move along their assembly direction:
 # the shell and everything mounted on it lifts off, the walls and wheels move out sideways, the bottom plate drops.
 LIFT_SHELL = 45.0
+PARAMS = None                            # set in main(); the LiDAR offset depends on its mount
 
 
 def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
@@ -52,15 +55,15 @@ def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
         return (0, side * 20, 0)
     if n == "bottom_plate":
         return (0, 0, -28)
-    if n in ("antenna", "power_switch", "dc_jack", "led_a", "led_b"):
+    if n in ("antenna", "power_switch", "dc_jack", "sma_cap_a", "sma_cap_b"):
         return (-14, 0, LIFT_SHELL + 8)      # out of the rear-slope holes, then up with the shell
     if n == "gpio_header":
         return (0, 0, 36)
-    if n == "driver_board":
+    if n.startswith("driver_board"):
         return (0, 0, 14)
     if n == "ups_insulator":
         return (0, 0, -18)
-    if n == "ups_module":
+    if n.startswith("ups_module"):
         return (0, 0, -8)
     if n == "expansion_plate":
         return (0, 0, 85)
@@ -68,12 +71,39 @@ def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
         return (0, 0, 66)
     if n == "pi_zero_2w":
         return (0, 0, 72)
+    if n == "dfr0969_carrier":               # between the plate and the holder
+        return (0, 0, holder_lift - 18)
     if n.startswith("dfr0969_"):             # the holder lifts off as a unit, then its layers spread. The charge
         # sockets, chips and LEDs are soldered to the PCB underside, so they stay with the PCB (no entry = layer 0)
         layer = {"dfr0969_acrylic_base": -14, "dfr0969_posts": -8, "dfr0969_cell_1": 22, "dfr0969_cell_2": 22}
         return (0, 0, holder_lift + layer.get(n, 0))
-    if n.startswith("d500_"):                # LiDAR: adapter lifts off the deck/plate, the sensor above it, head off the body
-        return (0, 0, {"d500_adapter": 45, "d500_body": 75, "d500_head": 95, "d500_window": 95}[n])
+    if n.startswith("d500_"):                # LiDAR rides with what it stands on (deck or plate), then the adapter, the
+        # sensor body and the head spread upward
+        from wave_rover_cad.lidar import mount
+        m = mount(PARAMS)
+        if m == "stack":                     # above the holder, which lifts `holder_lift` (+22 for its cells)
+            if PARAMS.stack.lidar_mount == "centre" and PARAMS.stack.seal:   # rides on its own mount
+                return (0, 0, holder_lift + {"d500_body": 118, "d500_head": 141, "d500_window": 141}[n])
+            return (0, 0, holder_lift + {"d500_body": 178, "d500_head": 201, "d500_window": 201}[n])
+        base = 85 if m == "plate" else LIFT_SHELL
+        return (0, 0, base + {"d500_adapter": 32, "d500_body": 56, "d500_head": 76, "d500_window": 76}[n])
+    if n == "stack_standoffs":
+        return (0, 0, holder_lift + 30)
+    if n == "stack_lidar_mount":             # centre mount: above the cells, the LiDAR on it
+        return (0, 0, holder_lift + 100)
+    centre = PARAMS.stack.lidar_mount == "centre" and PARAMS.stack.seal
+    if n == "stack_deck":                    # sealed hood, front piece
+        return (45, 0, holder_lift + 215) if centre else (0, 0, holder_lift + 145)
+    if n == "stack_hood_rear":               # rear piece: up with the front, then back off the seam
+        return (-45, 0, holder_lift + 215 if centre else holder_lift + 145)
+    if n == "stack_plug_front":
+        return (35, 0, holder_lift + 145)
+    if n == "stack_plug_charge":
+        return (-45, 30, holder_lift + 145)
+    if n in ("stack_grommet", "stack_caps"):
+        return (0, 0, holder_lift + (235 if PARAMS.stack.lidar_mount == "centre" and PARAMS.stack.seal else 165))
+    if n == "stack_gasket":                  # on the roof, lifted with the shell
+        return (0, 0, LIFT_SHELL + 6)
     if part.group == "wheel":
         return (0, side * (62 if n.endswith("_nut") else 48 if n.endswith("_rim") else 40), 0)
     if n.endswith("_clamp") or n.endswith("_shroud") or n.endswith("_shroud_clip"):
@@ -97,7 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-viewer", action="store_true")
     args = ap.parse_args(argv)
 
-    p = load_params(args.config, args.set)
+    global PARAMS
+    p = PARAMS = load_params(args.config, args.set)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()

@@ -37,8 +37,14 @@ TB6612 BO1 ──┬── [shunt INA219 #3] ── M+ motor FR ── M− ─�
 Generic INA219 breakout (CJMCU-219 / Adafruit 904 style, usually a **0.1 Ω R100 shunt**, A0/A1 address jumpers), about $3–5 each.
 INA219 datasheet: [`hardware/datasheets/`](../../../hardware/datasheets/) (same chip as the stock monitors).
 
-**On hand:** 5 boards added on 2026-12-16 (4 for the motors, 1 spare). Brand, listing and the address pads are not recorded
-yet ⚠️; see the [BOM](../../bom.md#4a-owned-add-ons-this-unit).
+**On hand:** 6 boards: 5 generic boards added on 2026-12-16 and 1 **Adafruit INA219** found afterwards (4 for the motors,
+2 spare). Brand, listing and the address pads of the generic boards are not recorded yet ⚠️; see the
+[BOM](../../bom.md#4a-owned-add-ons-this-unit).
+
+**Use the Adafruit board as the reference.** Wire and test it first, to prove the code, the 3.3 V supply and the
+address, then compare a generic board's readings against it at the same load. It has the same chip and 0.1 Ω shunt,
+so it adds no address options: 0x40/0x41/0x44/0x45 by pads, and 0x48 only with A1 wired to SDA ⚠️ (its pad layout is
+from memory, so confirm it on the board).
 
 ### Why it works on an H-bridge lead
 

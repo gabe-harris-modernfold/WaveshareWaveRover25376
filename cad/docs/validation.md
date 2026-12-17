@@ -70,6 +70,17 @@ boards, header, rear panel and antenna share no volume. Parts that should touch 
 72.6 mm, while the UPS holder is about 77 mm, so the real module must sit higher, offset or elsewhere. Measure it on the
 robot and update `electronics` in `params.py`.
 
+A photo of the open compartment ([power: mounting](../../docs/subsystems/power/README.md#mounting-in-the-chassis))
+confirms the orientation the model uses: cells down toward the bottom plate, cell axes along x, holder roughly centred.
+It also shows that the module is fixed to the tub, not to the bottom plate, which comes away with the motors on it. The
+clash is only at the holder's corners (x 36.2 to 38.9, |y| 24.7 to 30, below the clamp tops at z 47.1). The module
+cannot rise above the clamps, because 23.1 mm of module would then reach the driver board (lowest part z 63.1). So the
+fix is in plan. The product images rule out a smaller holder: it is a full 77.6 × 60 rectangle with square,
+full-height corners, as in the STEP ([power: mounting](../../docs/subsystems/power/README.md#mounting-in-the-chassis)).
+The holder is 60 wide in a 72 mm tub, so moving it sideways would only swap one pair of clamps for the other. That
+leaves the clamps. The real clamps are shorter than 24.6 mm along x (clear length needs ≥ 77.8, so clamp ≤ about
+19 mm), or they sit further out than the wheel centres. Measure the clamp length and its x position on the plate.
+
 ## Vendor-model defects
 
 The vendor STL contradicts itself in a few places. The model keeps the parts apart instead of copying these.

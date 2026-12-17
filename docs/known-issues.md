@@ -14,6 +14,7 @@ Consolidated from the [community field review](references/community-field-review
 | UPS squeal / 5 V latches off with a Jetson | SY8286 5 V overload | Power the Jetson from the battery rail; pull the cells to reset |
 | Rover only runs while charging | Protection tripped / dead cell | Measure the cells; press BOOT; replace the cell |
 | No output after inserting cells | Protection IC asleep | Press BOOT on the UPS |
+| Cells are hard to reach | The UPS hangs in the tub with the cells facing the bottom plate, and the motors are clamped to that plate | Take off the bottom plate; it comes away with the motors and wheels and swings aside on the motor leads. Charge in place through the DC jack ([power](subsystems/power/README.md#mounting-in-the-chassis)) |
 | No CP210x port on Windows | Driver | Install the Silicon Labs VCP driver |
 | Web UI gone after a custom upload | Firmware overwritten | Flash the factory image |
 | `ledcSetup` compile error | ESP32 core 3.x | Use core 2.0.11 |

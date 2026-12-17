@@ -28,7 +28,25 @@ _SLOTS = [(-19.465, 24.5, 17.85, 4.2), (0.285, 24.5, 17.85, 4.2)]           # (u
 _ARC_CENTRE, _ARC_R, _ARC_W = (-13.35, 0.0), 14.75, 4.5
 _ARCS = [(60, 120), (240, 300), (-30, 30)]
 _CROSS = (-51.75, 0.0, 11.0, 4.95, 3.2)                                      # centre, d, lobe offset, lobe d
-_WINDOWS = [(-76.68, -64.06, -13.45, 13.45), (17.94, 30.66, -15.36, 17.36)]  # u0, u1, v0, v1; the first runs into the flange notch
+_WINDOWS = [(-76.68, -64.06, -13.45, 13.45), (17.94, 30.66, -15.36, 17.36)]  # u0, u1, v0, v1; the first runs on into the flange
+
+# Front flange, seen from the front: (v, d) with d measured down from the plate top, v >= 0 half (mirrored).
+# EPFV = Waveshare's front view of the flange (geometry/mounting-plate/EP_flange_front_view.png): a picture with no
+# scale, read at 24.5 px/mm across (fits the 26.9 notch, 14.8 neck and 18 window that EPDXF's top view gives) and
+# 23.4 px/mm down (fits the 21.6 drop); everything from it is ⚠️. EPDXF's side view splits the flange's edge where the
+# outline turns: 8.25/9.31 (shoulder), 17.41/18.47 (bottom chamfer), 21.19 (chamfer into the bottom edge).
+_FLANGE = [(21.10, -3.0), (21.10, 1.0), (16.0, 8.6), (16.0, 17.9), (12.3, 21.6)]   # top (EPDXF), shoulder from the plate, 45° chamfer (EPFV)
+_FLANGE_OPEN = [   # one opening from the top: notch, lugs with a hook slot, neck, window
+    (13.45, -5.0), (13.45, 2.8),   # notch: window width (EPDXF), ⚠️ depth EPFV (at least the bend's run-out: the top view sees the lugs' flat top edges)
+    (11.58, 2.8), (11.58, 4.7),    # hook slot, open at the top: 2.16 wide (EPDXF lines at ±9.42/±11.58), end depth ⚠️ EPFV
+    (9.42, 4.7), (9.42, 2.8),
+    (7.39, 2.8), (7.39, 6.8),      # neck (EPDXF lines at ±7.39), ⚠️ EPFV depth
+    (9.008, 8.6), (9.008, 13.7),   # window side (EPDXF split at ±9.008), diagonal in and out ⚠️ EPFV
+    (6.6, 17.6), (5.9, 18.3), (0.0, 18.3),      # window bottom (EPDXF split at ±5.891), ⚠️ EPFV depth
+]
+_FLANGE_HOOK_END = (10.5, 4.7, 2.32)   # round end of each hook slot: v, d, Ø (EPDXF lines at ±9.34/±11.66)
+_FLANGE_HOLES = (10.63, 18.0, 2.75)    # 2 holes: v (EPDXF split at ±12.004 = outer edge), ⚠️ d (EPFV), Ø2.75 (EPFV)
+_FLANGE_ROUND = (1.5, 0.9)             # ⚠️ EPFV corner radii: outline, opening
 
 
 def _outline() -> list[tuple[float, float]]:
@@ -66,10 +84,34 @@ def plate_local(p: Params) -> cq.Shape:
         cuts.append(box((u0 + u1) / 2, (v0 + v1) / 2, t / 2, u1 - u0, v1 - v0, t + 2))
     for k in cuts:
         plate = plate.cut(k)
-    flange = box(-78.68 + t / 2, 0, t - pl.ep_flange_drop / 2, t, pl.ep_flange_width, pl.ep_flange_drop)
-    # Front window carried on through the bend: a notch in the top of the flange, as wide as the window (EPDXF top view)
-    flange = flange.cut(box(-78.68 + t / 2, 0, t - pl.ep_notch_depth / 2 + 1, t + 2, pl.ep_notch_width, pl.ep_notch_depth + 2))
-    return union_all([plate, flange])
+    return union_all([plate, _flange(p)])
+
+
+def _flange(p: Params) -> cq.Shape:
+    """Bent front flange: tapered outline, the front window's opening with two hook slots, two holes (EPFV, EPDXF)."""
+    from shapely.geometry import Point, Polygon, box as sbox
+
+    pl = p.payload
+    t, drop, u0 = pl.ep_t, pl.ep_flange_drop, -78.68
+
+    def mirrored(half):
+        return half + [(-v, d) for v, d in reversed(half) if v]
+
+    def rounded(poly, r):   # round every corner, convex and concave
+        return poly.buffer(-r, join_style=1).buffer(r, join_style=1).buffer(r, join_style=1).buffer(-r, join_style=1)
+
+    r_out, r_open = _FLANGE_ROUND
+    body = rounded(Polygon(mirrored(_FLANGE + [(0.0, drop)])), r_out)
+    hv, hd_, hdia = _FLANGE_HOOK_END
+    opening = Polygon(mirrored(_FLANGE_OPEN)).union(Point(hv, hd_).buffer(hdia / 2)).union(Point(-hv, hd_).buffer(hdia / 2))
+    face = body.difference(rounded(opening, r_open)).intersection(sbox(-50, 0, 50, drop))   # trim the run-on above the plate top
+    face = face.simplify(0.005)
+    pts = [(v, t - d) for v, d in list(face.exterior.coords)[:-1]]
+    flange = cq.Workplane("YZ", origin=(u0, 0, 0)).polyline(pts).close().extrude(t).val()
+    hx, hy, hdia = _FLANGE_HOLES
+    for s in (1, -1):
+        flange = flange.cut(cyl(hdia, t + 2, (u0 - 1, s * hx, t - hy), (1, 0, 0)))
+    return flange
 
 
 def pattern_centre_x(p: Params) -> float:

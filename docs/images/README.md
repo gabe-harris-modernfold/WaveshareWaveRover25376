@@ -38,6 +38,15 @@ Source: https://www.waveshare.com/wave-rover.htm
 | `wave-rover-6.jpg` | ![](wave-rover/wave-rover-6.jpg) |
 | `wave-rover-7.jpg` | ![](wave-rover/wave-rover-7.jpg) |
 
+Not from the product page: `battery-compartment-underside.webp` is a photo the owner supplied on 2026-12-16 (it looks
+like a video frame; the source was not recorded). It shows the rover upside down with the bottom plate off and swung
+aside, with the motors and wheels still on it, and the UPS Module 3S cells in the tub. Notes:
+[power](../subsystems/power/README.md#mounting-in-the-chassis).
+
+| File | Preview |
+|---|---|
+| `battery-compartment-underside.webp` | ![](wave-rover/battery-compartment-underside.webp) |
+
 ## general-driver-for-robots
 
 Source: https://www.waveshare.com/general-driver-for-robots.htm

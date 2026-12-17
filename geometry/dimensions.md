@@ -45,6 +45,7 @@ drawing in this folder (verified 1:1 against the 49 × 58 mm driver-board hole p
 | Expansion plate: Raspberry Pi | Ø2.6 | 58 × 49 (shared holes) | DXF |
 | Expansion plate: LiDAR / accessory | Ø3.2 pairs | 40, 34, 36.1 spacings | DXF |
 | Expansion plate: centre | 1 × Ø6.0 | n/a | DXF (cable pass / pan-tilt) |
+| Expansion plate: front flange | 2 × Ø2.75 near the bottom, 2 hook slots (2.16 wide, Ø2.32 end) open at the top | holes ≈ 21.3 apart, hooks 21.0 apart; flange 42.2 at the plate, 32 below the shoulders ⚠️ | DXF top view (widths), [front view](mounting-plate/EP_flange_front_view.png) (depths, unscaled ⚠️) |
 | UPS Module 3S | 4 × Ø3.1 | 86 × 46 (board 93 × 60) | DXF |
 
 ## Aluminium case holes
@@ -69,9 +70,9 @@ with `python cad/tools/measure_vendor.py`.
 | Bottom plate | 4 wall-tab slots | 22.2 × 2.4 | x ±48.5, y ±37.2 |
 | Nose legs | 2 holes each | Ø2.39 | y ±24.5 |
 | Bottom-plate flanges | 2 slots each | 8.4 × 3.2 | y ±24.5, matching the leg holes |
-| Rear slope | Power switch | Ø7.98 | y −15.24 |
-| Rear slope | DC jack | Ø11.98 | y 0 |
-| Rear slope | 3 D-holes (LEDs, SMA antenna) | Ø6.6, 5.88 across the flat | y −28.2, 15.24, 28.2 |
+| Rear slope | DC5521 charging jack (M8 panel jack) | Ø7.98 | y −15.24 |
+| Rear slope | Power ON/OFF button (12 mm latching metal push button) | Ø11.98 | y 0 |
+| Rear slope | 3 D-holes (SMA): Wi-Fi antenna, then two capped "reserved interfaces" for host Wi-Fi antennas | Ø6.6, 5.88 across the flat | y −28.2 (antenna), 15.24, 28.2 |
 
 ## Driver board
 

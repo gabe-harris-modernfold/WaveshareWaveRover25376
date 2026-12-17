@@ -26,6 +26,75 @@ feeds the driver board through an XH2.54 lead.
 | Size | 60 × 93 mm, Ø 3.0 mm holes |
 | Interfaces | DC5521 in · XH2.54 battery out · Type-C 5 V out · header (5V, 3V3, SDA, SCL, GND) · switch · BOOT |
 
+### Mounting in the chassis
+
+From a photo of the open battery compartment
+([`battery-compartment-underside.webp`](../../images/wave-rover/battery-compartment-underside.webp), owner-supplied,
+2026-12-16, source not recorded) and the vendor drawings:
+
+- **The cells face the bottom plate**, and the module sits in the tub under the driver board. The bottom plate comes
+  off from below **with all four motors and wheels still on it** (the motors are clamped to the plate), and swings
+  aside on the motor leads. The UPS module stays in the tub. **Changing cells means taking off the bottom plate.**
+- **The cell axes run along the rover (x).** The three cells lie side by side across it (y), and the holder takes up
+  most of the width between the side walls. Scale check: with the cells as 65 mm, the two motor clamps on the
+  swung-out plate are about 97 mm apart, which is the wheelbase.
+- **The holder looks roughly centred in x** between the end walls. The vendor STEP has the holder centred on the board:
+  77.8 × 60 mm, which leaves a 7.6 mm strip of board at each end.
+- The module is screwed in from the cell side. Screw heads show on the board strips beside the holder, so it is fixed
+  to the tub structure, **not to the bottom plate** ⚠️ (the standoffs and their length are not visible). The mounting
+  holes are at x ±43 (86 × 46 pattern). They fall just outside the driver board's footprint (x −41.1 to 24.8 in the
+  CAD model), so standoffs from the tub web could pass beside the driver board ⚠️ (inference, not seen).
+- The wiring (red and white leads) leaves at one end of the board: the 5V / BAT / SWITCH / INPUT edge on the
+  [size drawing](../../images/ups-module-3s/UPS-Module-3S-details-size.jpg). SWITCH and INPUT go to the rear-panel
+  switch and DC jack, so that end probably faces the rear ⚠️.
+- **Holder and connector layout** (from the [product page](https://www.waveshare.com/ups-module-3s.htm) images
+  [`details-pack`](../../images/ups-module-3s/UPS-Module-3S-details-pack.jpg) and
+  [`details-13`](../../images/ups-module-3s/UPS-Module-3S-details-13.jpg)):
+  - The holder is one black moulding, a full rectangle about 77.6 × 60 mm, scaled from the 93 mm board. That matches
+    the vendor STEP (77.8 × 60). Its ends are inset from the board ends, so the four Ø3.0 corner holes stay clear.
+  - The corners are square and full height. Only the long side walls are cut down in the middle, so the cells show
+    from the side.
+  - The four white XH2.54 sockets (5V, BAT, SWITCH, INPUT) are on the **cell side**, in the 7.6 mm strip at one short
+    end. The BOOT button, the cell contacts and the 2 × 4 I²C header are at the other end.
+  - The cells alternate (− +, + −, − +) for the series string.
+  - In the rover photo, the red and white wiring is at the XH end.
+- The cells in the photo print as LG INR18650MJ1 (3500 mAh, flat top). This may be a demo build, not what ships.
+- The photo does not show the acrylic insulating board (rule 5 below). It would be on the bottom plate, which faces away
+  from the camera.
+- The retail module ships with its own acrylic case kit: 2 frames, 2 plates, 4 black hex standoffs and 8 screws. The
+  case's cell-side standoffs rise past the cells to a cover plate. It also comes with cables: a latching push-button
+  switch, a DC5521 panel jack, an XH2.54 double-ended lead and an XH2.54-to-USB-C lead (all about 15 to 20 cm), plus the
+  optional 12.6 V 2 A charger ([pack photo](../../images/ups-module-3s/UPS-Module-3S-details-pack.jpg)). Which of the
+  case parts the WAVE ROVER kit includes, and whether one acrylic plate is its "insulating board", is not known ⚠️.
+- **Cable to socket** ([`details-9`](../../images/ups-module-3s/UPS-Module-3S-details-9.jpg)), along the XH end in
+  the size drawing's order:
+
+  | Socket | Kit cable | On the rover |
+  |---|---|---|
+  | 5V | XH2.54 → USB Type-C male, 5 V out | Not seen in the rover photos ⚠️ |
+  | BAT | XH2.54 ↔ XH2.54, switched pack voltage | Probably the driver board's power input ⚠️ |
+  | SWITCH | 2-wire latching metal push button, flat head, blue ring, panel nut. Two wires only, so no LED | Rear panel, **power ON/OFF** |
+  | INPUT | DC5521 female panel jack with nut | Rear panel, **charging port** |
+
+  The sockets are vertical (top-entry), so on the rover the plugs point down toward the bottom plate. In the inset the
+  housings are shorter than the holder's end wall, so the plugs and the wire bends stay inside the holder depth.
+- **Rear panel** (vendor top view [`WAVE-ROVER-details-size-1`](../../images/wave-rover/WAVE-ROVER-details-size-1.jpg)
+  and labelled render [`-19`](../../images/wave-rover/WAVE-ROVER-details-19.jpg)). From the rover's right (−y): Wi-Fi
+  antenna (ESP32), **charging port** in the Ø7.98 hole, **power ON/OFF** button in the Ø11.98 hole, then two capped
+  "reserved interfaces" for the host computer's Wi-Fi antennas (spare SMA D-holes).
+  - The hole sizes fit the kit parts: an M8-thread DC5521 jack and a 12 mm latching button ⚠️ (inference; thread sizes
+    not measured).
+  - Vendor note on the charging port: "also can be used to connect extra batteries" (details-19).
+  - Until 2026-12-16 the CAD model had the switch and jack swapped and called the two spare SMA holes LEDs. Fixed in
+    `electronics.rear_items`.
+- **CAD model** (`electronics.ups_parts`): the vendor STEP is a single solid whose holder is a plain block, so the model
+  keeps only its PCB and the two end strips and draws the holder itself: a black 77.8 × 60 moulding with full-height end
+  walls and corners, long side walls cut down in the middle (wall thicknesses and cut depth ⚠️, from the photos), bay
+  ribs, nickel spring contacts and three Ø18.4 × 65 cells (green, as in the rover photo). The four XH2.54 sockets are
+  white, and that end faces the rear ⚠️. PCB and holder are black (product photos; owner, 2026-12-16).
+
+  ![UPS module as modelled, from below](../../../cad/docs/render_ups_module.png)
+
 ### LEDs
 
 | LED | Meaning |
@@ -50,7 +119,7 @@ feeds the driver board through an XH2.54 lead.
 |---|---|
 | Pack voltage | 12.6 V full · 11.1 V nominal · ~9.0 V UPS cutoff |
 | "7800 mAh" | Marketing: 3 × 2600 mAh summed. Series cells add volts, not mAh. A 3 × 2600 mAh pack is 2600 mAh @ 11.1 V ≈ 29 Wh |
-| Recommended cells | Flat-top, unprotected, high-drain, ≈ 65 mm (Panasonic NCR18650GA, Samsung 30Q, Molicel P28A) |
+| Recommended cells | Flat-top, unprotected, high-drain, ≈ 65 mm (Panasonic NCR18650GA, Samsung 30Q, Molicel P28A). Product page: length **under 67 mm**, and some protected cells are not supported |
 | Runtime estimate | `h ≈ (Wh × 0.75) / (≈1 W board + 2.6–6.5 W motors + host W)` |
 | Reported runtimes | Pi Zero 2 W line follower: 30–40 min. Jetson Orin Nano 15 W SLAM: ~56 min (3 × 3500 mAh) |
 

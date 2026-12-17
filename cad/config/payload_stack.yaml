@@ -1,0 +1,21 @@
+# Full payload stack: printed motor shrouds (docs/subsystems/drivetrain/motor-shroud.md), Pi Zero 2 W on the deck, expansion plate, DFR0969 on its printed carrier,
+# D500 LiDAR on a printed deck whose four printed legs stand on the plate's standoff holes (params.Stack).
+#   python cad/build.py --config cad/config/payload_stack.yaml --render
+#   python cad/lidar.py --config cad/config/payload_stack.yaml --render
+#   python cad/explode.py --config cad/config/payload_stack.yaml
+payload:
+  expansion_plate: true
+  pi_zero: true
+  dfr0969: true
+  d500: true
+  d500_mount: stack
+stack:
+  legs: printed       # or: standoffs (4 x M2.5 brass, then standoff: 40)
+  standoff: 37.0
+  wrap: true          # printed wall round the tower, printed with the deck (a hood)
+  seal: true          # hood down to the roof on a foam gasket, 4 roof screws, TPU covers
+  split: true         # front piece (LiDAR) + rear piece
+  carrier: true
+  carrier_post_h: 8.0
+shroud:
+  enabled: true       # printed PETG motor shrouds + belly clips instead of the stock U-strap clamps
