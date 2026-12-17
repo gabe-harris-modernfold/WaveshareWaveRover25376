@@ -137,6 +137,55 @@ The back right is the weakest on both counts. Once turning, every motor runs at 
 
 An automatic version (`drive_test.py run`) that judged motion from IMU vibration could not tell running from idle with the wheels free, so its verdicts are not used.
 
+### IMU streaming and raw sensor test (2026-12-17)
+
+Project build, over USB serial, no motors. Tool: `python firmware/tools/imu_stream_test.py rates --port COM3 --out <json>`
+(rates and latency) and `... turn --port COM3 --secs 30 --out <json>` (hand-turn log). Raw logs are in the git-ignored `firmware/backups/`.
+
+**Rates and latency**
+
+| Mode | Result |
+|---|---|
+| `T:126` request/response (send, wait for the reply) | **38.5 replies/s**, latency p50 25.9 ms, p95 26.9 ms, max 35.4 ms, no timeouts. Every accel/gyro sample fresh |
+| `T:126` sent at a fixed rate without waiting | 25 Hz and 50 Hz: all answered, all fresh. 100 Hz: 61/s, 39 % lost, every reply a repeat of the last one. 200 Hz: 62/s, 69 % lost |
+| `T:131` stream alone, `T:142` = 0 / 10 / 20 / 50 ms | 109.7 / 71.3 / 47.3 / 18.0 frames/s |
+| `T:131` stream plus `T:126` polling at 25 Hz | 57 `T:1001`/s and 25 `T:1002`/s (`T:142` 0); 37 and 25 (`T:142` 20) |
+| `T:131` stream plus `T:126` at 50 / 100 Hz | Stream falls to 15.7 / **0.3** frames/s; 70 % / 99 % of `T:1002` are repeats. The backlog takes seconds to drain (F19) |
+
+The 115200-baud link carries about 11.5 kB/s, and a `T:1002` reply is about 200 bytes. For server-side fusion, poll `T:126` at
+**25 Hz** request/response with the `T:131` stream off (or at most 50 Hz with the stream off). Stream mode carries only `r`/`p`/`y`, not raw data.
+
+**Still readings, rover flat on the desk after a flat boot (5 s at 25 Hz)**
+
+| Channel | Mean | Noise (std) | Notes |
+|---|---|---|---|
+| `ax` / `ay` / `az` | 0.2 / 0.4 / 980 mg | 1.6 / 1.7 / 4.5 mg | `az` is forced to 980, not 1000, at boot (F20) |
+| `gx` / `gy` / `gz` | 0.0 / −0.7 / 0.0 °/s | 0.26 / 3.7 / 0.17 °/s | Step 0.0625 °/s (16 LSB per °/s at ±2048 °/s). `gy` std comes from ±256-count spikes (F21) |
+| `mx` / `my` / `mz` | 13.3 / −18.4 / −51.1 µT | 0.9 µT | Whole µT only. \|B\| = 56 µT. Large hard-iron offset (F22) |
+| `r` / `p` / `y` | 0.0° / 0.0° / −125.7° | 0.2° / 0.3° / 0.4° | |
+| `imu_temp` | 30.83 °C | 0.017 °C | |
+
+Before that reset the board had booted tilted on the stand. Lying flat it then read roll 21.4°, pitch 11.0°, accel
+(−121, 447, 1093) mg (\|a\| = 1187 mg), gyro bias up to 3 °/s and fused yaw std 14° while still. A reset with the board flat
+cleared all of it: the boot calibration takes whatever pose the board is in as level (F20). Replugging USB does not reset the
+board while it runs on battery; pulse RTS (as `api_parity.py` does) or power-cycle it.
+
+**Hand turn (gyro units)**
+
+The owner turned the rover 180° by hand on the desk (screen towards them, then screen away), in several moves over about 14 s.
+
+| Source | Rotation |
+|---|---|
+| `gz` integrated on the host, bias from the quietest second | **−188°** (peak 76 °/s) |
+| Magnetometer, after fitting a hard-iron circle to the log | −201° (field rotated +201° in the sensor frame) |
+| Magnetometer, raw `atan2(my, mx)` | −63° |
+| Firmware fused yaw `y` | **+64°**, and it swung between −170° and +96° during the turn |
+
+So **gyro units are °/s** (rad/s would give about 3.3), and the scale is within about 4 % of the true 180°. The direction of
+the turn was not recorded, so the sign of `gz` is unverified ⚠️. With z up (accel `az` is +1 g when flat) and right-handed axes,
+negative `gz` means clockwise seen from above. The fused yaw follows the uncalibrated magnetometer and ended about 130° off:
+do not use `y` for heading (F7, F22).
+
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
 ## Flash the factory image (Windows)
@@ -174,7 +223,7 @@ Manual route: [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before bui
 
 Found by reading `reference/vendor-code/WAVE_ROVER_V0.9_firmware/` and cross-checked against upstream
 `ugv_base_general` on 2026-12-15. Line numbers below are for v0.9. None of these has been reproduced
-on hardware yet (except F6, reproduced 2026-12-17). Context and upstream status: [contribution plan §4](../../plans/open-source-contribution-plan.md#4-defects-found-that-are-worth-fixing-in-public).
+on hardware yet (except F6 and F7, seen 2026-12-17). Context and upstream status: [contribution plan §4](../../plans/open-source-contribution-plan.md#4-defects-found-that-are-worth-fixing-in-public).
 
 | # | Defect | Where (v0.9) | Effect | Host-side mitigation |
 |---|---|---|---|---|
@@ -184,13 +233,13 @@ on hardware yet (except F6, reproduced 2026-12-17). Context and upstream status:
 | F4 | ESP-NOW mode 1 parses into the shared `jsonCmdReceive` from the WiFi task | `esp_now_ctrl.h:159-161` | Race with serial commands (*inferred*) | Don't drive over serial and ESP-NOW at once |
 | F5 | `T:1` not clamped before `×512` into the 8-bit LEDC | `movtion_module.h:319-320` | Values > 0.5 exceed full duty | Clamp to ±0.5 on the host (`core` does) |
 | F6 | `T:1001` `L`/`R` overwritten every loop from unattached encoders | `WAVE_ROVER_V0.9.ino:248,252`, `movtion_module.h:432` | Feedback speed is meaningless. **Reproduced 2026-12-17**: always 0 while driving `T:1`, `T:13`, `T:11` wheels up | Ignore `L`/`R` |
-| F7 | Mahony integral reset each call; fixed dt; mag calibration disabled | `IMU.cpp:59,130-131` | Yaw drift | Fuse raw gyro on the host |
+| F7 | Mahony integral reset each call; fixed dt; mag calibration disabled | `IMU.cpp:59,130-131` | Yaw drift. **Seen 2026-12-17**: −2° in 10 s still; +64° reported for a 180° hand turn (with F22) | Fuse raw gyro on the host |
 | F8 | Committed WiFi credentials | `data/wifiConfig.json` | Leaks vendor network | Edit before building |
 | F9 | Boot screen adds `bool` servo statuses to a `const char*` (pointer arithmetic, not concatenation) | `WAVE_ROVER_V0.9.ino:176` | Cosmetic: without an arm the OLED shows just `Bus servos: ` (found 2026-12-16 while building the [OLED simulator](../../guides/oled-simulator.md)) | None needed |
 
 ### Found during the first hardware deploy (2026-12-17)
 
-From flashing the unit, the API parity check and the wheels-up test (see [API parity](#api-parity-project-build-vs-shipped-firmware-2026-12-17)), each checked against the pristine source in `reference/`.
+From flashing the unit, the API parity check, the wheels-up test and the IMU test (see [API parity](#api-parity-project-build-vs-shipped-firmware-2026-12-17)), each checked against the pristine source in `reference/`.
 "Project build" says whether `firmware/wave_rover/` fixes it ([CHANGES.md](../../../firmware/wave_rover/CHANGES.md)).
 
 | # | Defect | Where (v0.9) | Effect | Project build |
@@ -204,3 +253,7 @@ From flashing the unit, the API parity check and the wheels-up test (see [API pa
 | F16 | The RoArm-M2 servo-bus probe runs on every boot, even on a WAVE ROVER with no arm. There is no ready signal | `WAVE_ROVER_V0.9.ino:151-173` | About 10.5 s boot and a `T:1005` error frame. Commands sent during `setup()` are answered late, with the IMU fields all 0 | Open. Host: wait for `[missionPlay finished.]` |
 | F17 | The code uses the ArduinoJson 6 API (`StaticJsonDocument`, `DynamicJsonDocument`, `containsKey`) but pins no version | `wave_rover.ino:2-4`, `wifi_ctrl.h:42`, `uart_ctrl.h` | Dozens of deprecation warnings under ArduinoJson 7. Output format differs by version (shorter floats in 7) | Builds on 7.4.3; not ported |
 | F18 | Misleading or misspelt strings | `QMI8658.cpp:469` ("Position your ICM20948 flat" in the QMI8658 driver), `wifi_ctrl.h` ("cound not found"), `QMI8658reg.h:76` (`Tempearture`) | Confusing logs. The ICM20948 line suggests the wrong IMU is fitted | Open (cosmetic) |
+| F19 | `serialCtrl()` loops `while (Serial.available() > 0)`, so `loop()` does not continue while input keeps arriving. Output-heavy commands sent faster than their replies fit in 115200 baud keep it there | `uart_ctrl.h:493-496` | **Measured**: `T:126` at 100 Hz with the stream on drops the `T:131` stream from 110 to 0.3 frames/s, and 99 % of `T:1002` replies repeat stale IMU data. The IMU update, OLED and the heartbeat check (all in `loop()`) stall too. Effect on the motor stop while driving not tested | Open. Host: poll `T:126` at ≤ 25–40 Hz request/response, keep total serial output well under 11.5 kB/s |
+| F20 | Boot calibration assumes the board is level and still: `autoOffsets()` averages 50 accel samples and sets the Z offset so `az` reads 980 (not 1000 mg); gyro bias comes from 50 samples 1 ms apart and is never updated | `QMI8658.cpp:496-522` | **Measured**: after a tilted boot, the rover lying flat read roll 21°, pitch 11°, \|a\| 1187 mg; a flat reset fixed it. Accel magnitude is 2 % low. Gyro bias grows to 1–2 °/s after warm-up | Open. Boot flat and still; calibrate accel and gyro bias on the server |
+| F21 | Each accel and gyro axis is read as a separate 2-byte transfer while the chip updates at about 900 Hz; sync-sample mode is commented out | `QMI8658reg.h:6`, `QMI8658.cpp:62-68,355-361` | **Measured**: isolated spikes of 246–259 counts (±16 °/s) on `gy` (20 of 576 samples) and `gz` (6), none on `gx`. 256 counts is a carry between the low and high byte, so the probable cause is low and high bytes from different samples ⚠️ | Open. Host: reject single samples that jump about 256 counts. Firmware: enable sync-sample or a burst read after data-ready |
+| F22 | Magnetometer hard-iron offsets are hard-coded (`offset_x = −12`, y and z 0) and `calibrateMagn()` is commented out; `getData()` scales to µT with integer maths, dropping the 0.15 µT resolution | `IMU.cpp:18,58-59,77`, `AK09918.cpp:80-82` | **Measured** on a 180° turn: the horizontal field traces a circle centred at (−4.7, −24.8) µT with radius 19.6 µT, so the raw heading moved only 63°, and the fused yaw (which follows it) reported +64° | Open. Fit hard-iron offsets on the server from a full turn; integrate `gz` for heading |

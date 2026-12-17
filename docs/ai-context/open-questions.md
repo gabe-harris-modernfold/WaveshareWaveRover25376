@@ -9,7 +9,7 @@ subsystem doc, then delete the row.
 | 2 | Real `max_wheel_speed` and deadband on target floors | Kinematics params | Timed runs ([drivetrain calibration](../subsystems/drivetrain/README.md#calibration-procedure-to-do-on-your-unit)) |
 | 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified), 0.1299 m (wheel centres in the vendor STL, see [`cad/`](../../cad/README.md)) |
 | 4 | Expansion-plate height; IMU pose in `base_link` (ground clearance is 33.7 mm, vendor drawing + STL) | URDF, Nav2 footprint | Measure |
-| 5 | `T:1002` gyro units (°/s? rad/s?). Accel is mg (verified at rest, 2026-12-17) | ROS IMU scaling | Log during a known rotation |
+| 5 | `T:1002` `gz` sign: is a counter-clockwise turn (seen from above) positive? Units are settled (°/s, 2026-12-17); the direction of the test turn was not recorded | ROS IMU frame (REP-103 wants CCW positive) | Run `imu_stream_test.py turn` and turn the rover 90° to the left, or drive `T:13` Z +1.6 wheels down |
 | 6 | Is the BMP280 populated on this board? | Extra sensor | `i2cdetect` / inspect |
 | 8 | Connector housings not printed on the General Driver schematic (power H1, motors, servo H5/H6, I²C, P3) | BOM / cables | Inspect board (ROS Driver prints PH2.0 / 5264 2.5 mm / XH2.54) |
 | 9 | Which motor port(s) carry the second motor of each pair (2P + 6P, or a Y-harness) | Rewiring / encoder upgrade | Inspect harness |

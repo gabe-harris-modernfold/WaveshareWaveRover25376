@@ -38,6 +38,8 @@ Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to 
 
 - `flash.ps1` finds the CP210x port itself. Pass `-Port COM5` to override, `-NoBuild` to skip compiling, `-SkipBackup` to skip the backup.
 - `api_parity.py` checks a build against a known-good one. `capture --port COMx --out firmware/backups/<name>.json` waits for boot, sends 13 safe probes (reads, zero speed, bad input) and toggles the `T:131` stream. `compare A B` reports PASS/FAIL per probe. Capture before flashing, then after.
+- `drive_test.py step --port COMx --cmd '<json>' --secs <s>` runs one motor command with keep-alive, then stops. Wheels up, one step at a time.
+- `imu_stream_test.py` (no motors): `rates --port COMx --out <json>` measures `T:126` latency and poll rates and the `T:131` stream with `T:142`; `turn --port COMx --secs 30 [--out <json>]` integrates `gz` while you turn the rover by hand. Results: [IMU test](../docs/subsystems/firmware/README.md#imu-streaming-and-raw-sensor-test-2026-12-17).
 - `backup.ps1` saves the full 4 MB flash to `backups/` (stock firmware plus LittleFS). `restore.ps1` writes the newest one back. The backup is the quickest way back to stock without the factory download.
 - Backups can contain WiFi credentials, so they are not committed.
 - **Power:** a USB-only board runs the ESP32 but not the motors. For motor tests, also power the board from the UPS/battery and keep the wheels off the ground.

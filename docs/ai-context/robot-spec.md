@@ -124,7 +124,12 @@ Single source of truth for numbers. Every row cites its source:
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
 | `T:131` stream rate | ≈ 79 Hz stock, ≈ 108 Hz project build (ArduinoJson 7 prints shorter floats). Limited by the 115200-baud link | Bench 2026-12-17 | ✅ |
 | Temperature | `temp` = ESP32 die sensor, ≈ 70 °C at idle, 0.56 °C steps, uncalibrated (trend only). Project build adds `T:1002` `imu_temp` = QMI8658, ≈ 31 °C on the bench, 1/256 °C. No ambient sensor | Bench 2026-12-17, QMI8658C datasheet Table 18 | ✅ (accuracy ⚠️) |
-| `T:1002` accel units | mg (`az` 976–979 at rest) | Bench 2026-12-17 | ✅ |
+| `T:1002` units | Accel **mg** (`az` reads 980 flat: the boot calibration forces 980, not 1000). Gyro **°/s**, 0.0625 °/s steps (180° hand turn integrated to 188°). Mag **µT**, whole numbers only (driver scales ×0.15 with integer maths), \|B\| ≈ 56 µT on the desk. `gz` sign unverified ⚠️ | Bench 2026-12-17, `AK09918.cpp:80-82` | ✅ |
+| `T:1002` noise, flat and still | Accel 1.6–4.5 mg std; gyro 0.2 °/s std on x and z; `gy`/`gz` have rare ±256-count (±16 °/s) spikes (firmware F21); mag 0.9 µT | Bench 2026-12-17 | ✅ |
+| IMU calibration | Done once at boot and assumes the board is **level and still**: a tilted boot gave roll 21°/pitch 11° and \|a\| 1187 mg when flat. Gyro bias drifts to 1–2 °/s after warm-up. Mag hard-iron offsets are hard-coded and wrong for this unit (fitted centre (−4.7, −24.8) µT vs 19.6 µT horizontal field), so fused `y` reported +64° for a 180° turn. Use raw gyro and server-side calibration | Bench 2026-12-17, firmware F20/F22 | ✅ |
+| `T:126` poll rate | Request/response: **38.5 replies/s**, latency p50 26 ms, max 35 ms. Fixed-rate polling: 25 and 50 Hz all fresh; 100 Hz gives 61/s, 39 % lost, all stale. Use 25 Hz with the `T:131` stream off | Bench 2026-12-17 | ✅ |
+| `T:142` (stream extra delay) | 0 / 10 / 20 / 50 ms → 110 / 71 / 47 / 18 `T:1001` frames/s (project build) | Bench 2026-12-17 | ✅ |
+| Serial overload | Polling `T:126` at 100 Hz with the stream on stalls `loop()` (stream 110 → 0.3 frames/s, IMU stale, heartbeat check stalls too): firmware F19. Keep total output well under 11.5 kB/s | Bench 2026-12-17 | ✅ |
 | `T:1001` `L`/`R` on WAVE ROVER | **Always 0**, also while driving: overwritten each loop from the unattached encoders, so not the commanded PWM. Seen in every `T:1001` during `T:1` ±0.2, `T:13`, `T:11` (project build, wheels up) | FW, bench 2026-12-17 | ✅ |
 | `T:1001` `v` refresh | The INA219 is read only every **10 s** (`oledInfoUpdate`, `oled_ctrl.h:56`), so `v` cannot show load sag. Current is read but never reported | FW | ✅ |
 | Servo bus | UART1 1 Mbaud on GPIO 18/19 | FW | ✅ |
