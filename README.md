@@ -22,7 +22,7 @@ The repository has two goals:
 │   ├── ai-context/           # overview, master spec (sourced), open questions
 │   ├── subsystems/           # chassis, drivetrain, power, controller, sensors, communication, host, firmware, payloads
 │   ├── modes/                # local mode vs ROS mode
-│   ├── guides/               # Arduino IDE setup, ...
+│   ├── guides/               # first power-on checklist, Arduino IDE setup, ...
 │   ├── related-products/     # RaspRover (same chassis + Pi + encoders)
 │   ├── references/           # all links, community field review
 │   ├── images/               # vendor product photos (indexed)
