@@ -117,7 +117,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 
 | Item | Spec | Recommended |
 |---|---|---|
-| 18650 cells | 3 ×, flat-top, unprotected, high-drain, ~65 mm long, matched, genuine (nothing labelled above ~3600 mAh) | **Samsung 30Q** preferred (more capacity; the rover never needs more than about 5 A), Molicel P28A, Panasonic NCR18650GA. See [choosing cells](subsystems/power/README.md#choosing-cells-samsung-30q-vs-molicel-p28a) |
+| 18650 cells | 3 ×, flat-top, unprotected, high-drain, ~65 mm long, matched, genuine (nothing labelled above ~3600 mAh) | **Samsung 30Q** preferred (more capacity; the rover never needs more than about 5 A), Molicel P28A, Panasonic NCR18650GA. See [choosing cells](subsystems/power/README.md#choosing-cells-samsung-30q-vs-molicel-p28a) and [where to buy](subsystems/power/README.md#where-to-buy-cells) (buy 4, use the best-matched 3) |
 | microSD | FAT32, ≥ 8 GB | Any A1 card |
 | Host computer | **Raspberry Pi Zero 2 WH** (header pre-soldered; project decision, thin node) | + 2 × M2.5 standoffs (~11–12 mm, measure), 16–32 GB A1 microSD, **micro-USB OTG → USB-C cable** (LiDAR), optional Zero camera cable (22 → 15 pin) |
 | Offload server | TBD (any x86/ARM machine on the LAN; GPU if running vision/ML) | Runs ROS 2 Jazzy, SLAM, Nav2, perception. See [architecture](project/architecture.md) |

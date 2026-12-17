@@ -158,6 +158,32 @@ that measures mAh; a brand and model printed on the wrap.
 genuine high-drain cells. **Do not use them in the 3S drivetrain pack.** At most, use them in the low-current
 DFR0969 holder after a weight and capacity check ([open question 35](../../ai-context/open-questions.md)).
 
+### Where to buy cells
+
+Samsung does not sell loose 18650 cells to consumers, so buy from a dedicated battery retailer. The list below is
+based on community reputation (vaping and flashlight forums), not on test purchases ⚠️. Prices and stock not checked.
+
+| Store | Region | Notes |
+|---|---|---|
+| [18650 Battery Store](https://www.18650batterystore.com/products/samsung-30q) | US | Authorised distributor; stocks the flat-top Samsung 30Q |
+| [IMR Batteries](https://www.imrbatteries.com/) | US | Long-standing; bulk discounts |
+| [Illumn](https://www.illumn.com/) | US | Flashlight-focused, good reputation |
+| [Liion Wholesale](https://liionwholesale.com/) | US | Cheap in multiples |
+| [Battery Junction](https://www.batteryjunction.com/) | US | Reputable, frequent sales |
+| [Fogstar](https://www.fogstar.co.uk/) | UK | UK option |
+| [NKON](https://www.nkon.nl/) | EU | EU option |
+
+Buying rules:
+
+- **Avoid marketplace sellers** (Amazon, eBay, AliExpress, Walmart marketplace): fake and rewrapped 30Qs are common there.
+- **Buy the flat-top, unprotected model** (Samsung INR18650-30Q). Protected cells are longer than about 65 mm and may
+  not fit the UPS holder.
+- **Buy four, not three.** Charge them all and fit the three with the closest voltages; keep the fourth as a spare.
+- **Expect about $4–6 per cell** plus about $5–10 ground shipping ⚠️ (lithium cells usually can't ship by air).
+- **On arrival:** each cell should weigh about 45–48 g and read about 3.4–3.7 V out of the box
+  ([counterfeit cells](#counterfeit-cells)). Don't use one that is far off the others.
+- **If the 30Q is out of stock:** Molicel P28A or Panasonic NCR18650GA (see the comparison above).
+
 ## Driver-board regulation
 
 See [controller §5](../controller/README.md#5-power-tree). Input 7–13 V passes through the AO4407 reverse FET, then
