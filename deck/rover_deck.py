@@ -464,7 +464,7 @@ class App:
         self.od = Overdrive()         # the trigger's last 15 %, after 4 s straight (2026-12-18)
         self.boost = False            # BOOST button: top speed x BOOST_K. Off at every start, never saved
         self.sound = None             # the engine sound (engine_sound.EngineProcess), or None: silent
-        self.bee_at = (366, 50)       # where the header bee was last drawn: a tap on it turns the muscle-car effects off and on
+        self.bee_at = (366, 50)       # where the header bee was last drawn: a tap on it turns the muscle-car sound off and on
         self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
         self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
         self.holds_seen = 0
@@ -690,8 +690,9 @@ class App:
             save_config(self.cfg)
 
     def toggle_fx(self) -> None:
-        """The bee: the muscle-car effects (bangs, pops, limiter, blow-off, supercharger whine) off and on. The engine
-        itself keeps running. Saved."""
+        """The bee: the whole muscle-car sound (the V8, its bangs, pops, limiter, blow-off, whine and the tyre sounds)
+        off and on. Off it is silent at once; on again the engine cranks and catches. The D-pad volume is kept. Saved.
+        (First version left the V8 itself running, which still sounded like the muscle car: user, 2026-12-18.)"""
         self.cfg["engine_fx"] = not self.cfg.get("engine_fx", True)
         save_config(self.cfg)
 
@@ -701,12 +702,13 @@ class App:
         if not self.sound:
             return
         lvl = self.cfg.get("engine", "loud")
+        fx = bool(self.cfg.get("engine_fx", True))     # the bee: off silences the whole sound, whatever the volume
         vfull = max(0.01, self.cfg["linear"] * BOOST_K)
         try:
-            self.sound.set(on=bool(self.link.ok) and self.focused and self.mode != "warning" and lvl != "off",
+            self.sound.set(on=bool(self.link.ok) and self.focused and self.mode != "warning" and lvl != "off" and fx,
                            rev=self.throttle() if self.focused else 0.0, drive=abs(self.drive[0]) / vfull,
                            spin=abs(self.drive[1]) / max(0.1, self.cfg["angular"]), boost=self.boost, od=self.od.on,
-                           gain=ENGINE_GAIN.get(lvl, 1.0), fx=bool(self.cfg.get("engine_fx", True)))
+                           gain=ENGINE_GAIN.get(lvl, 1.0) if fx else 0.0, fx=fx)
             self.sound.pump()
         except Exception:  # noqa: BLE001  (a sound fault must never stop the driving: go silent)
             self.sound = None
@@ -906,8 +908,8 @@ class App:
         self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
         self.bee_at = ((r.right if r else 296) + 70, 50)
         self.bee(*self.bee_at)
-        if not self.cfg.get("engine_fx", True):              # the effects tapped off: say so under the bee
-            self.text("FX OFF", 18, BLK, self.bee_at[0] + 8, 72, "midtop")
+        if not self.cfg.get("engine_fx", True):              # the sound tapped off: say so under the bee
+            self.text("SOUND OFF", 18, BLK, self.bee_at[0] + 8, 72, "midtop")
         self.key(BOOST_RECT, OD_COL if self.boost else BLK)  # BOOST: lit orange while on
         bx, by, bw, bh = BOOST_RECT
         self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")

@@ -10,7 +10,7 @@ Nothing here is recorded: every sound is made from the inputs, a chunk at a time
 - OVERDRIVE: a shift (revs drop and climb again) with a tyre chirp.
 - Hard spins on the spot: tyre squeal.
 - The muscle-car effects (the bangs, pops, limiter, blow-off and supercharger whine) can be turned off on their own
-  (fx=False, the bee in the header): the engine, its revs and the tyre sounds carry on.
+  (fx=False): the engine, its revs and the tyre sounds carry on. The app's bee goes further and silences all of it.
 - Link lost or app in the background: the engine winds down and stalls; it cranks again when the link returns.
 
   python deck/engine_sound.py --wav engine-demo.wav      # a 21 s scripted drive, to listen to on any PC

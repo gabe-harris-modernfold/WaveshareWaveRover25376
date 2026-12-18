@@ -870,7 +870,7 @@ def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
     assert syn.counts["chirp"] == 1                                        # overdrive: a shift with a chirp
     run_engine(syn, 1.0, on=True, rev=1.0, spin=1.0)                       # a hard spin squeals
     assert syn.squeal > 0.5 and syn.counts["blowoff"] == 1                 # (and BOOST off blew off)
-    plain = es.EngineSynth()                                               # the bee: no muscle-car effects
+    plain = es.EngineSynth()                                               # fx=False: no muscle-car effects
     run_engine(plain, 2.0, on=True, fx=False)
     run_engine(plain, 1.0, on=True, rev=1.0, drive=0.5, fx=False)
     run_engine(plain, 1.5, on=True, fx=False)                              # lift off: no pops
@@ -945,19 +945,22 @@ def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
         rows = {r[3]: i for i, r in enumerate(app.control_rows())}
         assert app.control_rows()[rows["engine"]][1] == "Engine LOW"
         assert app.tap(1000, rd.ROW_Y0 + rows["engine"] * rd.ROW_DY + 20) and app.cfg["engine"] == "med"
-        app.draw()                                                     # the bee: the effects off, the engine runs on
+        app.draw()                                                     # the bee: the whole sound off
         assert snd.calls[-1]["fx"]
         assert app.tap(*app.bee_at) and not app.cfg["engine_fx"] and not rd.load_config()["engine_fx"]
         step(app, 1)
-        assert snd.calls[-1]["on"] and not snd.calls[-1]["fx"] and app.cfg["engine"] == "med"
+        last = snd.calls[-1]
+        assert not last["on"] and last["gain"] == 0.0 and not last["fx"] and app.cfg["engine"] == "med"
         assert app.drive == (0.0, 0.0)                                 # (a tap never drives)
         shown = []
         app.text = lambda txt, *a, **k: shown.append(txt) or pygame.Rect(0, 0, 10, 10)
         app.draw_header()
         del app.text
-        assert "FX OFF" in shown
+        assert "SOUND OFF" in shown
         app.on_button("y")                                             # on the DATA page too
         assert app.tap(*app.bee_at) and app.cfg["engine_fx"]
+        step(app, 1)                                                   # on again: the engine runs at the kept volume
+        assert snd.calls[-1]["on"] and snd.calls[-1]["gain"] == rd.ENGINE_GAIN["med"] and snd.calls[-1]["fx"]
         app.on_button("y")
         app.open_settings()                                            # in settings the D-pad edits settings
         app.on_hat(0, 1)

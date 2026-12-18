@@ -248,10 +248,11 @@ the idle lopes.
 - **Overdrive**: a shift (revs drop by a quarter and climb again) with a tyre chirp.
 - **Hard spins**: tyre squeal.
 
-**Tap the bee** in the header to turn the muscle-car effects off and on: the backfire bangs (BOOST engage and the
-start-up catch), the overrun pops, the rev limiter, the blow-off and the supercharger whine. The engine itself, its
-revs (BOOST still revs higher and plays louder) and the tyre sounds (brake squeal, spin squeal, overdrive chirp) carry
-on. "FX OFF" shows under the bee while they are off; the choice is saved (`engine_fx` in `deck.json`; 2026-12-18).
+**Tap the bee** in the header to turn the whole muscle-car sound off and on: the V8 and everything with it (bangs,
+pops, limiter, blow-off, supercharger whine, tyre sounds) go quiet at once, and "SOUND OFF" shows under the bee. Tap
+it again and the engine cranks and catches at the volume set with the D-pad. The choice is saved (`engine_fx` in
+`deck.json`). The first version (2026-12-18) only dropped the bangs, pops, limiter, blow-off and whine and left the V8
+running, which still sounded like the muscle car, so the bee now silences all of it.
 
 Volume: D-pad up and down, or tap the D-pad row (OFF, LOW, MED, LOUD; LOUD by default, saved in `deck.json` as
 `engine`). The Deck's own volume buttons work as usual. To hear it on a PC: `python deck/engine_sound.py --wav
