@@ -1349,7 +1349,6 @@ def main() -> None:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
 
     import pygame
-    pygame.mixer.pre_init(44100, -16, 2, 512)   # small buffer: the engine sound keeps up with the trigger
     pygame.init()
     pygame.joystick.init()
     pygame.display.set_caption("Rover Deck")

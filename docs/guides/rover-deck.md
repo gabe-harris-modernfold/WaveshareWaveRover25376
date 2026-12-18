@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 46 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 47 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
 user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
 logged during those runs, so short dips are not ruled out ⚠️.
@@ -237,17 +237,25 @@ the idle lopes.
 - **Start**: when the link comes up, the starter cranks for 0.9 s, the engine catches with a bang and a flare, then
   settles to an 850 rpm idle. If the link is lost or the app goes to the background, the engine winds down and stalls.
 - **Trigger**: revs it, standing or moving (standing still the rover does not move, it just revs). While driving the revs
-  follow the speed sent. Off the trigger from high revs it pops and crackles on the overrun.
+  follow the speed sent. Off the trigger from high revs it pops and crackles on the overrun. Without BOOST the engine
+  plays at 80 % of its BOOST level (toned down a bit at the user's request, 2026-12-18).
+- **Brakes**: letting go of the trigger or pressing B while moving (or ending a spin) gives a short, light brake squeal,
+  stronger the faster it was going (added 2026-12-18).
 - **BOOST**: a backfire **BANG** and a rev flare on engage, a supercharger whine that climbs with the revs, a higher rev
   ceiling (about 4700 rpm without BOOST, 7200 with it), harder pops, and the rev limiter's brap-brap if the trigger is
-  floored standing still. BOOST off: a blow-off valve hiss and a crackle. Flat out in BOOST is about 1.8 times as loud as
+  floored standing still. BOOST off: a blow-off valve hiss and a crackle. Flat out in BOOST is about twice as loud as
   flat out without it, with twice the share of sound above 1 kHz (drill `test_engine_sound_follows_the_trigger_...`).
 - **Overdrive**: a shift (revs drop by a quarter and climb again) with a tyre chirp.
 - **Hard spins**: tyre squeal.
 
 Volume: D-pad up and down, or tap the D-pad row (OFF, LOW, MED, LOUD; LOUD by default, saved in `deck.json` as
 `engine`). The Deck's own volume buttons work as usual. To hear it on a PC: `python deck/engine_sound.py --wav
-demo.wav` writes a 21 s scripted drive. Its cost on the Deck: 2.7 ms of CPU per 35 ms of sound. Not yet heard on the
+demo.wav` writes a 21 s scripted drive. It is made and played in a process of its own,
+about 11 % of one core on the Deck. **Dropouts fixed (2026-12-18):** played from the app's own process, it cut out now
+and then (user report), because the app's other threads kept Python busy just when the next 35 ms chunk was due.
+Recorded off the Deck's speaker with the app's threads kept busy, the old way had hundreds of gaps in 12 s; in its
+own process, none. The app writes the controls to a little shared memory each frame and never waits on the sound; if
+the app stops writing for 1.5 s the engine stalls, and the sound process ends with the app. Not yet heard on the
 Deck's speakers by the user ⚠️: they play little below about 150 Hz, so the body of each firing carries harmonics up to
 about 400 Hz.
 

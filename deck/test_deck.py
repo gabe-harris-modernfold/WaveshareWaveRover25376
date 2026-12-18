@@ -851,8 +851,13 @@ def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
     assert 4000 < syn.rpm < 5200 and not syn.limiting
     normal = run_engine(syn, 1.0, on=True, rev=1.0, drive=1 / rd.BOOST_K)  # flat out at normal top speed
     pops = syn.counts["pop"]
+    assert syn.counts["brake"] == 0
     run_engine(syn, 1.5, on=True)                                          # lift off from high revs: it pops
     assert syn.counts["pop"] > pops and abs(syn.rpm - es.IDLE_RPM) < 200
+    assert syn.counts["brake"] == 1                                        # and the brakes squeal, once
+    run_engine(syn, 1.0, on=True, rev=1.0)                                 # revving standing still: no brakes
+    run_engine(syn, 1.0, on=True)
+    assert syn.counts["brake"] == 1
     run_engine(syn, 0.1, on=True, boost=True)                              # BOOST: a bang on engage
     assert syn.counts["bang"] == 2
     run_engine(syn, 1.5, on=True, rev=1.0, boost=True)                     # floored standing: on the limiter
@@ -867,6 +872,19 @@ def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
     assert syn.squeal > 0.5 and syn.counts["blowoff"] == 1                 # (and BOOST off blew off)
     run_engine(syn, 3.0, on=False)                                         # link lost: winds down and stalls
     assert syn.state == "off" and not run_engine(syn, 0.3, on=False).any()
+
+
+def test_engine_process_reads_the_controls_and_stalls_when_the_app_stops():
+    arr = [0.0] * (len(es.FIELDS) + 2)
+    ep = es.EngineProcess.__new__(es.EngineProcess)      # the app's side only: no sound process in the drills
+    ep.arr = arr
+    ep.set(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55)
+    kw = es.inputs_from(arr, time.monotonic())
+    assert kw == dict(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55)
+    assert not es.inputs_from(arr, time.monotonic() + es.STALE_S + 0.1)["on"]   # the app froze or quit: it stalls
+    syn = es.EngineSynth()                                # and the synth takes them as they are
+    syn.set(**kw)
+    assert syn.inp["boost"] and syn.inp["rev"] == 0.7
 
 
 class FakeSound:

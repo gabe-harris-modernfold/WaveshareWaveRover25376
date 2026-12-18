@@ -6,6 +6,7 @@ Nothing here is recorded: every sound is made from the inputs, a chunk at a time
 - Trigger: revs the engine, standing or moving. Revs follow the speed sent while driving; letting go overruns with pops.
 - BOOST: higher rev ceiling, a supercharger whine that climbs with the revs, a backfire BANG and a rev flare on engage,
   the rev limiter's "brap-brap" if the trigger is floored standing still, harder pops. Off: a blow-off valve and crackle.
+- Let go of the trigger, or B, while moving: a little brake squeal.
 - OVERDRIVE: a shift (revs drop and climb again) with a tyre chirp.
 - Hard spins on the spot: tyre squeal.
 - Link lost or app in the background: the engine winds down and stalls; it cranks again when the link returns.
@@ -13,9 +14,16 @@ Nothing here is recorded: every sound is made from the inputs, a chunk at a time
   python deck/engine_sound.py --wav engine-demo.wav      # a 21 s scripted drive, to listen to on any PC
 
 Needs numpy. Without it (or with no audio device) Rover Deck runs silent.
+
+The sound is made and played in a process of its own (EngineProcess), which reads the controls from a little shared
+memory. Played from the app's own process it cut out now and then (user, 2026-12-18): the app's other threads kept
+Python busy at the moment the next chunk was due. Recorded off the Deck's speaker under load: hundreds of gaps in 12 s
+in-process, none in idle.
 """
 import math
+import os
 import random
+import time
 import wave
 
 try:
@@ -26,6 +34,7 @@ except ImportError:            # the app runs silent without it
 SR = 44100
 CHUNK = 1536                   # samples per chunk (35 ms): two are kept queued, so the revs lag the trigger by about 70 ms
 IDLE_RPM, RED_RPM = 850.0, 7200.0
+NORMAL_LEVEL = 0.8             # the engine without BOOST, against with it (toned down a bit, user 2026-12-18)
 NORMAL_CAP = 0.6               # without BOOST the revs stop at 60 % of the range (~4700 rpm); BOOST opens all of it
 DRIVE_K = 0.93                 # flat out on the move stays just under the limiter
 VOLUMES = ("off", "low", "med", "loud")
@@ -67,7 +76,7 @@ class EngineSynth:
         self.noise = hiss / np.abs(hiss).max()
         self.npos = 0
         self.inp = dict(on=False, rev=0.0, drive=0.0, spin=0.0, boost=False, od=False, gain=1.0)
-        self.counts = {"pop": 0, "bang": 0, "blowoff": 0, "chirp": 0}   # for the tests
+        self.counts = {"pop": 0, "bang": 0, "blowoff": 0, "chirp": 0, "brake": 0}   # for the tests
 
     # ---- controls, once a frame
     def set(self, on: bool, rev: float = 0.0, drive: float = 0.0, spin: float = 0.0, boost: bool = False,
@@ -93,6 +102,10 @@ class EngineSynth:
         if running and od and not old["od"]:
             self.add("chirp", 1.0)
             self.rpm *= 0.72                   # the shift: revs drop, then climb back
+        was = max(old["drive"], old["spin"] * 0.6)          # how fast it was going
+        now = max(drive, spin * 0.6)
+        if running and was > 0.08 and ((old["rev"] >= 0.15 > rev) or now < was * 0.5):
+            self.add("brake", min(1.0, was * 2.5))          # let go or B while moving: a little brake squeal
         self.inp = dict(on=on, rev=max(0.0, min(1.0, rev)), drive=max(0.0, min(1.0, drive)),
                         spin=max(0.0, min(1.0, spin)), boost=boost, od=od, gain=max(0.0, min(1.0, gain)))
 
@@ -213,8 +226,9 @@ class EngineSynth:
         if starter is not None:
             left, right = left + starter, right + starter
         el, er = self._events(n)
-        mix_l = (left * 0.42 * level + el)
-        mix_r = (right * 0.42 * level + er)
+        quiet = 0.42 * level * (NORMAL_LEVEL + (1.0 - NORMAL_LEVEL) * bm)   # without BOOST a little quieter
+        mix_l = (left * quiet + el)
+        mix_r = (right * quiet + er)
         a = 1.0 - math.exp(-dt / 0.08)          # take out the slow drift (DC): the pulses are lopsided, and it eats headroom
         d0 = self.dc
         self.dc = (d0[0] + (mix_l.mean() - d0[0]) * a, d0[1] + (mix_r.mean() - d0[1]) * a)
@@ -244,6 +258,11 @@ class EngineSynth:
                 hp = w - np.concatenate(([w[0]], w[:-1]))               # hiss: the top end of noise
                 fall = 3200.0 * np.exp(-tt * 2.5) + 900.0
                 s = (0.5 * hp + 0.25 * np.sin(2 * math.pi * fall * tt)) * (1 - np.exp(-tt * 60)) * np.exp(-tt * 5)
+            elif kind == "brake":            # a short squeal, sliding down a little as it stops
+                dur = 0.55
+                ph = 2 * math.pi * (2700.0 * tt - 280.0 * tt * tt) + (60.0 / 9.0) * np.sin(2 * math.pi * 9.0 * tt)
+                s = ((np.sin(ph) + 0.3 * np.sin(1.5 * ph) + 0.15 * w) * (0.7 + 0.3 * np.sin(2 * math.pi * 23.0 * tt)) *
+                     (1 - np.exp(-tt * 40)) * np.exp(-tt * 5.5) * 0.22)
             else:  # chirp
                 dur = 0.2
                 s = (np.sin(2 * math.pi * 1500 * tt) + 0.3 * w) * np.exp(-tt * 14) * 0.5
@@ -293,14 +312,71 @@ class EngineSound:
         self.ch.stop()
 
 
-def make_engine(pg):
-    """The engine sound, or None (and why) if there is no numpy or no audio device."""
+# ---------------------------------------------------------------- its own process
+FIELDS = ("on", "rev", "drive", "spin", "boost", "od", "gain")
+STAMP, QUIT = len(FIELDS), len(FIELDS) + 1     # shared slots after the controls: when the app last wrote, and "stop"
+STALE_S = 1.5                  # the app has not written for this long (frozen or gone): the engine stalls
+
+
+def inputs_from(arr, now: float) -> dict:
+    """The controls as EngineSynth.set takes them, from the shared slots."""
+    kw = {k: arr[j] for j, k in enumerate(FIELDS)}
+    for k in ("on", "boost", "od"):
+        kw[k] = kw[k] > 0.5
+    if now - arr[STAMP] > STALE_S:
+        kw["on"] = False
+    return kw
+
+
+def serve(arr, parent: int) -> None:
+    """The sound process: feed the mixer from its own Python, never short of time. Ends with the app."""
+    import pygame
+    pygame.mixer.pre_init(SR, -16, 2, 512)
+    pygame.mixer.init()
+    snd = EngineSound(pygame)
+    try:
+        while not arr[QUIT] and os.getppid() == parent:
+            snd.set(**inputs_from(arr, time.monotonic()))
+            snd.pump()
+            time.sleep(0.004)
+    finally:
+        snd.close()
+        pygame.mixer.quit()
+
+
+class EngineProcess:
+    """The app's side: set() writes the controls to shared memory (never blocks), pump() checks the process is alive."""
+
+    def __init__(self):
+        import multiprocessing as mp
+        ctx = mp.get_context("spawn")
+        self.arr = ctx.Array("d", len(FIELDS) + 2, lock=False)
+        self.proc = ctx.Process(target=serve, args=(self.arr, os.getpid()), daemon=True, name="engine-sound")
+        self.proc.start()
+
+    def set(self, **kw) -> None:
+        for j, k in enumerate(FIELDS):
+            self.arr[j] = float(kw.get(k, 0.0))
+        self.arr[STAMP] = time.monotonic()
+
+    def pump(self) -> None:
+        if not self.proc.is_alive():
+            raise RuntimeError("engine sound process ended")
+
+    def close(self) -> None:
+        self.arr[QUIT] = 1.0
+        self.proc.join(1.0)
+        if self.proc.is_alive():
+            self.proc.terminate()
+
+
+def make_engine(pg=None):
+    """The engine sound, or None (and why) if there is no numpy. With no audio device its process ends and the app
+    goes silent (EngineProcess.pump raises, App.feed_engine drops it)."""
     if np is None:
         return None, "no numpy"
     try:
-        if not pg.mixer.get_init():
-            pg.mixer.init(SR, -16, 2, 512)
-        return EngineSound(pg), ""
+        return EngineProcess(), ""
     except Exception as e:  # noqa: BLE001  (no sound must never stop the driving)
         return None, str(e)[:60]
 
