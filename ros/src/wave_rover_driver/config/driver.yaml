@@ -9,5 +9,5 @@ wave_rover:
     track_width: 0.125          # firmware TRACK_WIDTH for mainType 1
     max_wheel_speed: 0.85       # m/s at T:1 = 0.5; community estimate, calibrate
     deadband: 0.02
-    accel_scale: 0.00980665     # mg -> m/s^2 (unverified)
-    gyro_scale: 0.0174533       # deg/s -> rad/s (unverified)
+    accel_scale: 0.00980665     # mg -> m/s^2 (units verified 2026-12-17; az reads 22 mg low after boot, firmware F20)
+    gyro_scale: 0.0174533       # deg/s -> rad/s (units and scale verified within 1 %, 2026-12-17)

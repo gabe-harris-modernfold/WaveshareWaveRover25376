@@ -16,6 +16,11 @@ warmup: resets the board (keep it flat and still), then logs T:126 at 25 Hz for 
        file, printing spike-rejected gyro bias, spike counts and temperatures each minute.
 
     python firmware/tools/imu_stream_test.py warmup --port COM3 --mins 20 --out firmware/backups/imu-warmup.jsonl
+
+sixface: logs T:126 at 25 Hz while you put the rover on each of its six faces (any order, still about 10 s each),
+       finds the still periods, and fits accel offset and scale per axis.
+
+    python firmware/tools/imu_stream_test.py sixface --port COM3 --secs 240 --out firmware/backups/imu-sixface.jsonl
 """
 from __future__ import annotations
 
@@ -290,6 +295,76 @@ def warmup(port: str, mins: float, out: str, hz: float = 25.0, reset: bool = Tru
     print(f"written {out}")
 
 
+FACES = {("az", 1): "flat (wheels down)", ("az", -1): "upside down", ("ay", 1): "y up", ("ay", -1): "y down",
+         ("ax", 1): "x up", ("ax", -1): "x down"}
+
+
+def sixface_fit(samples: list[dict]) -> dict:
+    """Find still 1 s windows, group them by which accel axis carries gravity and its sign, and fit offset and scale
+    per axis: offset = (plus + minus) / 2, one g = (plus - minus) / 2 (mg)."""
+    win = 25  # samples, about 1 s at 25 Hz
+    groups: dict[tuple[str, int], list[dict]] = {}
+    for i in range(0, len(samples) - win, win // 2):
+        w = samples[i:i + win]
+        acc = {k: [s[k] for s in w] for k in ("ax", "ay", "az")}
+        gyr = max(abs(statistics.median(s[k] for s in w)) for k in ("gx", "gy", "gz"))
+        if gyr > 1.5 or any(statistics.pstdev(v) > 8.0 for v in acc.values()):
+            continue
+        mean = {k: statistics.median(v) for k, v in acc.items()}
+        axis = max(mean, key=lambda k: abs(mean[k]))
+        if abs(mean[axis]) < 800:
+            continue
+        groups.setdefault((axis, 1 if mean[axis] > 0 else -1), []).append(mean)
+    faces = {}
+    for key, ms in groups.items():
+        faces[key] = {k: statistics.median(m[k] for m in ms) for k in ("ax", "ay", "az")} | {"windows": len(ms)}
+    fit = {}
+    for ax in ("ax", "ay", "az"):
+        p, m = faces.get((ax, 1)), faces.get((ax, -1))
+        if p and m:
+            fit[ax] = {"plus": round(p[ax], 1), "minus": round(m[ax], 1), "offset_mg": round((p[ax] + m[ax]) / 2, 1),
+                       "one_g_mg": round((p[ax] - m[ax]) / 2, 1)}
+    return {"faces": {f"{FACES[k]} ({k[0]}{'+' if k[1] > 0 else '-'})": v for k, v in faces.items()}, "fit": fit}
+
+
+def sixface(port: str, secs: float, out: str) -> None:
+    import serial  # noqa: PLC0415
+    link = Link(port)
+    samples: list[dict] = []
+    t_start = time.perf_counter()
+    try:
+        link.send('{"T":131,"cmd":0}')
+        link.drain(0.5)
+        print(f"Logging for {secs:.0f} s: put the rover on each of its six faces, still for about 10 s each.", flush=True)
+        with open(out, "w", encoding="utf-8") as f:
+            while time.perf_counter() - t_start < secs:
+                t0 = time.perf_counter()
+                link.send('{"T":126}')
+                while time.perf_counter() - t0 < 0.04:
+                    for t, fr in link.frames():
+                        if fr["T"] == 1002:
+                            fr["t"] = round(t - t_start, 3)
+                            samples.append(fr)
+                            f.write(json.dumps(fr) + "\n")
+                f.flush()
+    except serial.SerialException as e:
+        print(f"Serial link lost after {time.perf_counter() - t_start:.0f} s ({e}); fitting what was logged.", flush=True)
+    finally:
+        try:
+            link.s.close()
+        except serial.SerialException:
+            pass
+    res = sixface_fit(samples)
+    print(f"{len(samples)} samples, written {out}")
+    for name, v in res["faces"].items():
+        print(f"  {name:28s} ax {v['ax']:8.1f}  ay {v['ay']:8.1f}  az {v['az']:8.1f}   ({v['windows']} still windows)")
+    for ax, v in res["fit"].items():
+        print(f"  {ax}: +g {v['plus']:8.1f}  -g {v['minus']:8.1f}  offset {v['offset_mg']:+6.1f} mg  1 g = {v['one_g_mg']:6.1f} mg")
+    missing = [n for k, n in FACES.items() if f"{n} ({k[0]}{'+' if k[1] > 0 else '-'})" not in res["faces"]]
+    if missing:
+        print("  missing faces: " + ", ".join(missing))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -305,7 +380,14 @@ def main() -> int:
     w.add_argument("--mins", type=float, default=20.0)
     w.add_argument("--out", required=True, help="JSON-lines file for the raw samples")
     w.add_argument("--no-reset", action="store_true", help="log without resetting the board first")
+    x = sub.add_parser("sixface")
+    x.add_argument("--port", required=True)
+    x.add_argument("--secs", type=float, default=240.0)
+    x.add_argument("--out", required=True, help="JSON-lines file for the raw samples")
     a = ap.parse_args()
+    if a.mode == "sixface":
+        sixface(a.port, a.secs, a.out)
+        return 0
     if a.mode == "rates":
         rates(a.port, a.out)
     elif a.mode == "warmup":

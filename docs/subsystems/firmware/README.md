@@ -248,6 +248,43 @@ Findings:
   The accelerometer also had a few outliers (az 26, ay 11, ax 1 beyond 50 mg).
 - The IMU warmed 18 → 25.5 °C in 20 minutes on USB alone and was still rising about 0.1 °C per minute.
 
+### Six-face accelerometer calibration (2026-12-18)
+
+USB power, board booted flat and still just before. `imu_stream_test.py sixface --secs 240` logged `T:126` at 25 Hz while the
+owner put the rover on each of its six faces in turn (flat, upside down, then four sides), then left it flat. The tool keeps
+only still 1-second windows (gyro under 1.5 °/s, accel std under 8 mg) and groups them by the axis carrying gravity.
+IMU 23.3–25.0 °C. Raw log in `firmware/backups/`.
+
+| Face (axis up) | `ax` | `ay` | `az` (mg) | Still windows |
+|---|---|---|---|---|
+| `az` + (flat) | 24.5 | 0.6 | 978.1 | 311 |
+| `az` − (upside down) | 2.6 | 14.0 | −1022.2 | 6 |
+| `ay` + | 20.6 | 1010.6 | −24.4 | 10 |
+| `ay` − | −4.8 | −994.5 | −48.3 | 11 |
+| `ax` + | 1004.3 | −5.7 | −33.1 | 10 |
+| `ax` − | −990.1 | 7.0 | −32.7 | 17 |
+
+| Axis | Offset = (+g + −g) / 2 | 1 g reads = (+g − −g) / 2 |
+|---|---|---|
+| `ax` | +7.1 mg | 997.2 mg (−0.3 %) |
+| `ay` | +8.1 mg | 1002.6 mg (+0.3 %) |
+| `az` | **−22.0 mg** | 1000.1 mg (0.0 %) |
+
+Findings:
+
+- **The sensor's scale is good**: all three axes read 1 g within 0.3 %. Use it as is; no scale correction is needed.
+- **The `az` offset of −22 mg is the firmware's doing** (F20): boot forces a flat `az` to 980 instead of 1000. Add 22 mg
+  to `az` on the server. That offset is set again at every boot, so it holds for any flat, still boot.
+- The `ax`/`ay` offsets of 7–8 mg are also boot-dependent: boot zeroes x and y in whatever pose the board has. 8 mg is
+  0.5° of tilt, about the level of the desk and of how flat the rover sits.
+- The faces are not exactly perpendicular: off-axis readings of 20–48 mg (1–3°) show the rover rests a little tilted on its
+  sides, nose and tail (wheels and bumpers, not flat panels). That changes the fitted 1 g by under 0.15 %.
+- **Axis directions** (checked step by step afterwards, 3 s each): nose down read `ax` +1005 mg and left side down read
+  `ay` +1011 mg, so the IMU's x points **backwards**, y to the **right** and z up. That is yaw π from `base_link`; the URDF
+  `imu_joint` now carries `rpy="0 0 pi"`. `gz` is unaffected; `gx`, `gy`, `ax` and `ay` flip sign in `base_link`.
+- The `az`+ row mixes two poses: the first flat period read `ax` 3.1 mg, and the rover was put back about 1.3° differently
+  at the end (`ax` 26.5 mg). This does not affect the fit, which takes `ax` from the `ax` faces only.
+
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
 ## Flash the factory image (Windows)
@@ -316,6 +353,6 @@ From flashing the unit, the API parity check, the wheels-up test and the IMU tes
 | F17 | The code uses the ArduinoJson 6 API (`StaticJsonDocument`, `DynamicJsonDocument`, `containsKey`) but pins no version | `wave_rover.ino:2-4`, `wifi_ctrl.h:42`, `uart_ctrl.h` | Dozens of deprecation warnings under ArduinoJson 7. Output format differs by version (shorter floats in 7) | Builds on 7.4.3; not ported |
 | F18 | Misleading or misspelt strings | `QMI8658.cpp:469` ("Position your ICM20948 flat" in the QMI8658 driver), `wifi_ctrl.h` ("cound not found"), `QMI8658reg.h:76` (`Tempearture`) | Confusing logs. The ICM20948 line suggests the wrong IMU is fitted | Open (cosmetic) |
 | F19 | `serialCtrl()` loops `while (Serial.available() > 0)`, so `loop()` does not continue while input keeps arriving. Output-heavy commands sent faster than their replies fit in 115200 baud keep it there | `uart_ctrl.h:493-496` | **Measured**: `T:126` at 100 Hz with the stream on drops the `T:131` stream from 110 to 0.3 frames/s, and 99 % of `T:1002` replies repeat stale IMU data. The IMU update, OLED and the heartbeat check (all in `loop()`) stall too. Effect on the motor stop while driving not tested | Open. Host: poll `T:126` at ≤ 25–40 Hz request/response, keep total serial output well under 11.5 kB/s |
-| F20 | Boot calibration assumes the board is level and still: `autoOffsets()` averages 50 accel samples and sets the Z offset so `az` reads 980 (not 1000 mg); gyro bias comes from 50 samples 1 ms apart and is never updated | `QMI8658.cpp:496-522` | **Measured**: after a tilted boot, the rover lying flat read roll 21°, pitch 11°, \|a\| 1187 mg; a flat reset fixed it. Accel magnitude is 2 % low. Even after a flat, still boot, `gz` was 0.31 °/s off from the first minute (about 18° of heading per minute), and `gx` drifted −0.034 °/s per °C as the board warmed ([warm-up log](#gyro-warm-up-log-on-usb-power-2026-12-18)) | Open. Boot flat and still; calibrate accel and gyro bias on the server |
+| F20 | Boot calibration assumes the board is level and still: `autoOffsets()` averages 50 accel samples and sets the Z offset so `az` reads 980 (not 1000 mg); gyro bias comes from 50 samples 1 ms apart and is never updated | `QMI8658.cpp:496-522` | **Measured**: after a tilted boot, the rover lying flat read roll 21°, pitch 11°, \|a\| 1187 mg; a flat reset fixed it. Accel magnitude is 2 % low: the six-face test puts `az` at −22 mg offset while the sensor scale is within 0.3 % ([six-face](#six-face-accelerometer-calibration-2026-12-18)). Even after a flat, still boot, `gz` was 0.31 °/s off from the first minute (about 18° of heading per minute), and `gx` drifted −0.034 °/s per °C as the board warmed ([warm-up log](#gyro-warm-up-log-on-usb-power-2026-12-18)) | Open. Boot flat and still; calibrate accel and gyro bias on the server |
 | F21 | Each accel and gyro axis is read as a separate 2-byte transfer while the chip updates at about 900 Hz; sync-sample mode is commented out | `QMI8658reg.h:6`, `QMI8658.cpp:62-68,355-361` | **Measured**: isolated spikes of 246–259 counts (±16 °/s) on `gy` (20 of 576 samples) and `gz` (6), none on `gx`. Over 20 minutes: `gy` 2.3 %, `gz` 0.9 %, `gx` none. 256 counts is a carry between the low and high byte, so the probable cause is low and high bytes from different samples ⚠️ | Open. Host: reject single samples that jump about 256 counts. Firmware: enable sync-sample or a burst read after data-ready |
 | F22 | Magnetometer hard-iron offsets are hard-coded (`offset_x = −12`, y and z 0) and `calibrateMagn()` is commented out; `getData()` scales to µT with integer maths, dropping the 0.15 µT resolution | `IMU.cpp:18,58-59,77`, `AK09918.cpp:80-82` | **Measured** on a 180° turn: the horizontal field traces a circle centred at (−4.7, −24.8) µT with radius 19.6 µT, so the raw heading moved only 63°, and the fused yaw (which follows it) reported +64° | Open. Fit hard-iron offsets on the server from a full turn; integrate `gz` for heading |
