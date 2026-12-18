@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 44 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 46 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
 user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
 logged during those runs, so short dips are not ruled out ⚠️.
@@ -35,7 +35,8 @@ Found and fixed on 2026-12-18:
   for a pad SDL doesn't know. Confirmed by pressing every button on the Deck and logging what SDL reported. The pad name on
   the main screen says "(SDL mapping)" when this works.
 - **pygame would not install.** SteamOS has no compiler and plain pygame has no wheel for Python 3.14, so the requirements
-  now use **pygame-ce** (same `import pygame`) and add **pyserial** for the USB link.
+  now use **pygame-ce** (same `import pygame`) and add **pyserial** for the USB link. **numpy** was added later for the
+  engine sound (2026-12-18); without it the app runs silent.
 - **USB serial** can now be chosen in Settings (Connection row), and saving Settings keeps it. Before, saving always
   switched back to Wi-Fi.
 - **NO LINK over USB:** a serial write succeeds even with the rover off, so over USB the link now counts only replies
@@ -87,6 +88,7 @@ only points the way:
 | **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
 | **Y** | DATA page on and off (the header's DATA button does the same). The OLED message it used to send is gone |
+| **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round. Left and right stay free for emotes |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
@@ -225,6 +227,29 @@ to 12 readings a second HTTP gets with the page up, and whether the faster polli
 drive panel's line says "Max 0.51 m/s BOOST". It starts off at every launch and is never saved. It only changes what
 a squeezed trigger asks for, so the tap itself never moves the rover, and the change is eased in. Spins keep their
 own turn rate. Overdrive still works on top, from 0.51 m/s up to the 0.85 m/s ceiling. Not yet tried on the floor ⚠️.
+
+**Engine sound (2026-12-18, the user's request: "awesome over the top motor sounds ... you definitely know it when
+you're in boost mode").** The Deck plays a synthesized big-block V8 ([`deck/engine_sound.py`](../../deck/engine_sound.py)).
+Nothing is recorded: it is made from the controls 35 ms at a time, so the revs follow the trigger with no steps (about
+70 ms behind). Eight cylinders fire in the cross-plane order, each bank panned to its side, with no two quite alike, so
+the idle lopes.
+
+- **Start**: when the link comes up, the starter cranks for 0.9 s, the engine catches with a bang and a flare, then
+  settles to an 850 rpm idle. If the link is lost or the app goes to the background, the engine winds down and stalls.
+- **Trigger**: revs it, standing or moving (standing still the rover does not move, it just revs). While driving the revs
+  follow the speed sent. Off the trigger from high revs it pops and crackles on the overrun.
+- **BOOST**: a backfire **BANG** and a rev flare on engage, a supercharger whine that climbs with the revs, a higher rev
+  ceiling (about 4700 rpm without BOOST, 7200 with it), harder pops, and the rev limiter's brap-brap if the trigger is
+  floored standing still. BOOST off: a blow-off valve hiss and a crackle. Flat out in BOOST is about 1.8 times as loud as
+  flat out without it, with twice the share of sound above 1 kHz (drill `test_engine_sound_follows_the_trigger_...`).
+- **Overdrive**: a shift (revs drop by a quarter and climb again) with a tyre chirp.
+- **Hard spins**: tyre squeal.
+
+Volume: D-pad up and down, or tap the D-pad row (OFF, LOW, MED, LOUD; LOUD by default, saved in `deck.json` as
+`engine`). The Deck's own volume buttons work as usual. To hear it on a PC: `python deck/engine_sound.py --wav
+demo.wav` writes a 21 s scripted drive. Its cost on the Deck: 2.7 ms of CPU per 35 ms of sound. Not yet heard on the
+Deck's speakers by the user ⚠️: they play little below about 150 Hz, so the body of each firing carries harmonics up to
+about 400 Hz.
 
 **Small print 2 px bigger (2026-12-18).** Every 16, 18 and 20 px label on the dash (graph ranges, horizon scale,
 compass degrees, SPD and TURN, the readout labels, the battery caption) is now 18, 20 and 22.

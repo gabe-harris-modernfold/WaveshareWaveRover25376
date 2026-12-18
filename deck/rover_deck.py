@@ -28,6 +28,7 @@ from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPI
                          TRIGGER_ON, CurveLoop, Overdrive, od_frac, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
                          spin_target_dps, squeeze_frac, trigger01)
 from compass import MAG_CENTRE, Compass  # noqa: E402
+from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
@@ -37,7 +38,7 @@ W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
 DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular": 9.0,
             "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
-            "power": "cells", "floor": "auto"}
+            "power": "cells", "floor": "auto", "engine": "loud"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
 VHIST_S = 180.0              # the dash's voltage graph shows up to this many seconds
@@ -462,6 +463,7 @@ class App:
         self.smooth = Smoother()
         self.od = Overdrive()         # the trigger's last 15 %, after 4 s straight (2026-12-18)
         self.boost = False            # BOOST button: top speed x BOOST_K. Off at every start, never saved
+        self.sound = None             # the engine sound (engine_sound.EngineSound), or None: silent
         self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
         self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
         self.holds_seen = 0
@@ -612,12 +614,18 @@ class App:
             self.link.send_once(c.io_pwm(v, v))
         elif name == "y":
             self.mode = "main" if self.mode == "data" else "data"   # the DATA page (driving carries on)
+        elif name == "engine":        # a tap on the D-pad row: the next volume, round
+            self.step_engine(1, wrap=True)
         elif name == "back":
             self.open_settings()
         elif name == "start":
             self.start_down = time.monotonic()
 
     def on_hat(self, x: int, y: int) -> None:
+        if self.mode in ("main", "data"):
+            if y:
+                self.step_engine(y)            # D-pad up and down: engine sound volume (left and right kept for emotes)
+            return
         if self.mode != "settings":
             return
         if x:
@@ -653,7 +661,7 @@ class App:
         return [("LT or RT", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
                 ("Right stick", "Steer (optional)", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
                 ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data page", True, "y"),
-                ("D-pad", "Emotes (later)", False, ""), ("View", "Settings", True, "back"),
+                ("D-pad", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"), ("View", "Settings", True, "back"),
                 ("Start (hold)", "Quit", True, "")]
 
     def targets(self) -> list:
@@ -668,6 +676,31 @@ class App:
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
                        for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
+
+    def step_engine(self, step: int, wrap: bool = False) -> None:
+        """Engine sound volume: off, low, med, loud. Saved for the next start."""
+        lvl = self.cfg.get("engine", "loud")
+        i = VOLUMES.index(lvl) if lvl in VOLUMES else len(VOLUMES) - 1
+        i = (i + step) % len(VOLUMES) if wrap else max(0, min(len(VOLUMES) - 1, i + step))
+        if VOLUMES[i] != lvl:
+            self.cfg["engine"] = VOLUMES[i]
+            save_config(self.cfg)
+
+    def feed_engine(self) -> None:
+        """The engine sound follows the trigger, the speed and turn sent, BOOST and OVERDRIVE. It runs while the link is up
+        and the app is in front; it stalls when the link is lost."""
+        if not self.sound:
+            return
+        lvl = self.cfg.get("engine", "loud")
+        vfull = max(0.01, self.cfg["linear"] * BOOST_K)
+        try:
+            self.sound.set(on=bool(self.link.ok) and self.focused and self.mode != "warning" and lvl != "off",
+                           rev=self.throttle() if self.focused else 0.0, drive=abs(self.drive[0]) / vfull,
+                           spin=abs(self.drive[1]) / max(0.1, self.cfg["angular"]), boost=self.boost, od=self.od.on,
+                           gain=ENGINE_GAIN.get(lvl, 1.0))
+            self.sound.pump()
+        except Exception:  # noqa: BLE001  (a sound fault must never stop the driving: go silent)
+            self.sound = None
 
     def toggle_boost(self) -> None:
         """More top speed for the trigger. It changes no speed by itself: the rover moves only while a trigger is held,
@@ -758,6 +791,7 @@ class App:
             self.spun = False
         self.drive = (round(v, 2) + 0.0, round(w, 2) + 0.0)
         self.spin_dps = round(spin, 1)
+        self.feed_engine()
         k = CURVE_K.get(self.floor())
         curve = self.drive[1] * k if (k and self.gyro_spin and not spin and self.drive[0] and self.drive[1]
                                       and held) else 0.0
@@ -1315,6 +1349,7 @@ def main() -> None:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
 
     import pygame
+    pygame.mixer.pre_init(44100, -16, 2, 512)   # small buffer: the engine sound keeps up with the trigger
     pygame.init()
     pygame.joystick.init()
     pygame.display.set_caption("Rover Deck")
@@ -1371,6 +1406,10 @@ def main() -> None:
     app = App(pygame, screen, cfg, link, pad, demo)
     if demo:
         app.need_release = False     # the demo pad holds its trigger from the start
+    if not args.shot:
+        app.sound, why = make_engine(pygame)
+        if why:
+            print(f"engine sound off: {why}")
     clock = pygame.time.Clock()
     frames = 0
     try:
@@ -1402,6 +1441,8 @@ def main() -> None:
     finally:
         link.set_drive(0.0, 0.0)
         link.close()
+        if app.sound:
+            app.sound.close()
         pygame.quit()
 
 

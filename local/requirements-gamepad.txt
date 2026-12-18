@@ -3,3 +3,5 @@
 pygame-ce>=2.5
 # USB serial link to the rover (Rover Deck and teleop --serial)
 pyserial>=3.5
+# numpy: Rover Deck synthesizes its engine sound with it (deck/engine_sound.py); without it the app runs silent
+numpy>=1.26

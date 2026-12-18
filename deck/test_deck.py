@@ -1,6 +1,7 @@
 """Safety drills for Rover Deck with a fake pad and fake transport. Needs pygame. Run: python deck/test_deck.py (or pytest)."""
 import os
 import sys
+import tempfile
 import time
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -8,6 +9,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import pygame  # noqa: E402
 import rover_deck as rd  # noqa: E402
+import engine_sound as es  # noqa: E402
+
+rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"   # no test ever writes the real config
 
 
 class FakePad:
@@ -818,6 +822,113 @@ def test_data_page_shows_every_sensor():
         assert "no readings yet" not in joined, joined                # every group has readings, both graphs
     finally:
         link.close()
+
+
+def run_engine(syn, secs, **kw):
+    """Feed the engine the same controls for secs; return what it played (int16, stereo)."""
+    out = []
+    for _ in range(int(secs * es.SR / es.CHUNK)):
+        syn.set(**kw)
+        out.append(syn.render(es.CHUNK))
+    return es.np.concatenate(out)
+
+
+def share_above(x, hz):
+    """Fraction of the sound's power above hz."""
+    p = abs(es.np.fft.rfft(x[:, 0].astype(float))) ** 2
+    f = es.np.fft.rfftfreq(len(x), 1 / es.SR)
+    return p[f > hz].sum() / max(p.sum(), 1e-9)
+
+
+def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
+    syn = es.EngineSynth()
+    assert not run_engine(syn, 0.5, on=False).any()                      # off: silence
+    run_engine(syn, 2.0, on=True)                                          # cranks, catches, settles to idle
+    assert syn.state == "running" and syn.counts["bang"] == 1 and abs(syn.rpm - es.IDLE_RPM) < 150
+    idle = run_engine(syn, 0.5, on=True)
+    assert idle.shape[1] == 2 and idle.dtype == es.np.int16 and idle.any()
+    run_engine(syn, 1.0, on=True, rev=1.0)                                 # floored standing, no BOOST: capped revs
+    assert 4000 < syn.rpm < 5200 and not syn.limiting
+    normal = run_engine(syn, 1.0, on=True, rev=1.0, drive=1 / rd.BOOST_K)  # flat out at normal top speed
+    pops = syn.counts["pop"]
+    run_engine(syn, 1.5, on=True)                                          # lift off from high revs: it pops
+    assert syn.counts["pop"] > pops and abs(syn.rpm - es.IDLE_RPM) < 200
+    run_engine(syn, 0.1, on=True, boost=True)                              # BOOST: a bang on engage
+    assert syn.counts["bang"] == 2
+    run_engine(syn, 1.5, on=True, rev=1.0, boost=True)                     # floored standing: on the limiter
+    assert syn.limiting and syn.rpm > 6800
+    boosted = run_engine(syn, 1.0, on=True, rev=1.0, drive=1.0, boost=True)
+    rms = lambda x: float(es.np.sqrt((x.astype(float) ** 2).mean()))
+    assert rms(boosted) > 1.4 * rms(normal) > 1.4 * rms(idle)              # louder each step
+    assert share_above(boosted, 1000) > 2 * share_above(normal, 1000)      # the supercharger whine
+    run_engine(syn, 0.6, on=True, rev=1.0, drive=1.0, boost=True, od=True)
+    assert syn.counts["chirp"] == 1                                        # overdrive: a shift with a chirp
+    run_engine(syn, 1.0, on=True, rev=1.0, spin=1.0)                       # a hard spin squeals
+    assert syn.squeal > 0.5 and syn.counts["blowoff"] == 1                 # (and BOOST off blew off)
+    run_engine(syn, 3.0, on=False)                                         # link lost: winds down and stalls
+    assert syn.state == "off" and not run_engine(syn, 0.3, on=False).any()
+
+
+class FakeSound:
+    def __init__(self, fail=False):
+        self.calls, self.pumps, self.fail = [], 0, fail
+
+    def set(self, **kw):
+        self.calls.append(kw)
+
+    def pump(self):
+        if self.fail:
+            raise RuntimeError("audio gone")
+        self.pumps += 1
+
+    def close(self):
+        pass
+
+
+def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-engine.json"   # a file that can be written
+        app.sound = snd = FakeSound()
+        step(app, 1)
+        assert snd.pumps == 1 and snd.calls[-1]["on"] and snd.calls[-1]["gain"] == 1.0
+        squeeze(app, pad)
+        last = snd.calls[-1]
+        assert last["rev"] == 1.0 and abs(last["drive"] - 1 / rd.BOOST_K) < 0.02 and not last["boost"]
+        app.toggle_boost()
+        step(app)
+        assert snd.calls[-1]["boost"] and abs(snd.calls[-1]["drive"] - 1.0) < 0.02
+        pad.ax["rt"] = 0.0
+        step(app)
+        app.on_hat(0, -1)                                              # D-pad down: quieter, and kept
+        assert app.cfg["engine"] == "med" and rd.load_config()["engine"] == "med"
+        app.on_hat(0, -1), app.on_hat(0, -1), app.on_hat(0, -1)
+        assert app.cfg["engine"] == "off"                              # stops at off
+        step(app, 1)
+        assert not snd.calls[-1]["on"] and snd.calls[-1]["gain"] == 0.0
+        app.on_hat(0, 1)
+        assert app.cfg["engine"] == "low"
+        rows = {r[3]: i for i, r in enumerate(app.control_rows())}
+        assert app.control_rows()[rows["engine"]][1] == "Engine LOW"
+        assert app.tap(1000, rd.ROW_Y0 + rows["engine"] * rd.ROW_DY + 20) and app.cfg["engine"] == "med"
+        app.open_settings()                                            # in settings the D-pad edits settings
+        app.on_hat(0, 1)
+        assert app.cfg["engine"] == "med" and app.edit["ip"][0] == 193
+        app.mode = "main"
+        app.focused = False                                            # in the background: the engine stops
+        step(app, 1)
+        assert not snd.calls[-1]["on"]
+        app.focused = True
+        app.sound = FakeSound(fail=True)                               # a sound fault: silent, and driving carries on
+        squeeze(app, pad)
+        assert app.sound is None and app.drive[0] > 0
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":
