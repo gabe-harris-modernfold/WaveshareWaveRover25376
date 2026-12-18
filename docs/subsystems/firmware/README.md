@@ -211,6 +211,43 @@ each; this run had about 20, roughly cancelling.
 The fused yaw follows the uncalibrated magnetometer. In turns 1 and 2 it ended 115–130° off and moved the opposite way to
 `gz`; in the third run it swung between −164° and +115° during the turn. Do not use `y` for heading (F7, F22).
 
+### Gyro warm-up log on USB power (2026-12-18)
+
+Battery disconnected (`v` 0.64 V), so the board ran on USB only and started cool (IMU 17 °C after sitting unpowered by the
+battery). `imu_stream_test.py warmup --mins 20` reset the board flat and still, then logged `T:126` at 25 Hz for 20 minutes
+(29,513 samples, raw log in `firmware/backups/`). Gyro values are 1-minute means with ±256-count spikes removed.
+
+| Minute | `gx` | `gy` | `gz` (°/s) | `imu_temp` | ESP32 die |
+|---|---|---|---|---|---|
+| 1 | −0.001 | −0.329 | −0.313 | 18.9 °C | 61.4 °C |
+| 5 | −0.093 | −0.363 | −0.299 | 22.4 °C | 65.5 °C |
+| 10 | −0.160 | −0.357 | −0.311 | 24.1 °C | 66.7 °C |
+| 15 | −0.184 | −0.368 | −0.304 | 24.9 °C | 67.3 °C |
+| 19 | −0.219 | −0.339 | −0.271 | 25.4 °C | 67.7 °C |
+
+Linear fit against `imu_temp` (18.3–25.5 °C), with the largest 1-minute residual:
+
+| Axis | Bias at 20 °C | Slope | Residual |
+|---|---|---|---|
+| `gx` | −0.021 °/s | **−0.034 °/s per °C** | 0.023 °/s |
+| `gy` | −0.340 °/s | −0.003 °/s per °C | 0.025 °/s |
+| `gz` | **−0.315 °/s** | +0.005 °/s per °C | 0.021 °/s |
+| `ax` / `ay` / `az` | +3.2 / +1.5 / 978.8 mg | +1.0 / +0.3 / −0.2 mg per °C | ≤ 1.1 mg |
+
+Findings:
+
+- **The boot calibration leaves `gz` 0.3 °/s off**, from the first minute, on a flat and still board. It averages 50 samples
+  1 ms apart (F20), apparently before the bias has settled. Uncorrected, that is about 18° of heading error per minute.
+- After that, **`gz` is stable**: the means of 1-minute windows vary by 0.013 °/s (std), and of 5-minute windows by
+  0.002 °/s. A bias taken by the server whenever the rover is still for a few seconds is therefore good to about
+  0.02 °/s, about 1° of heading per minute.
+- **`gx` follows temperature** (−0.034 °/s per °C); `gy` and `gz` barely do. On battery the IMU runs about 6 °C warmer
+  (31 °C), so a battery warm-up from cold would extend this curve.
+- The accelerometer drifts by about 1 mg per °C on x, which is 0.06° of apparent tilt per °C.
+- **Spikes (F21):** `gy` 2.3 % of samples (673), `gz` 0.9 % (261), `gx` none. All `gy` spikes were 252–257 counts.
+  The accelerometer also had a few outliers (az 26, ay 11, ax 1 beyond 50 mg).
+- The IMU warmed 18 → 25.5 °C in 20 minutes on USB alone and was still rising about 0.1 °C per minute.
+
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
 ## Flash the factory image (Windows)
@@ -279,6 +316,6 @@ From flashing the unit, the API parity check, the wheels-up test and the IMU tes
 | F17 | The code uses the ArduinoJson 6 API (`StaticJsonDocument`, `DynamicJsonDocument`, `containsKey`) but pins no version | `wave_rover.ino:2-4`, `wifi_ctrl.h:42`, `uart_ctrl.h` | Dozens of deprecation warnings under ArduinoJson 7. Output format differs by version (shorter floats in 7) | Builds on 7.4.3; not ported |
 | F18 | Misleading or misspelt strings | `QMI8658.cpp:469` ("Position your ICM20948 flat" in the QMI8658 driver), `wifi_ctrl.h` ("cound not found"), `QMI8658reg.h:76` (`Tempearture`) | Confusing logs. The ICM20948 line suggests the wrong IMU is fitted | Open (cosmetic) |
 | F19 | `serialCtrl()` loops `while (Serial.available() > 0)`, so `loop()` does not continue while input keeps arriving. Output-heavy commands sent faster than their replies fit in 115200 baud keep it there | `uart_ctrl.h:493-496` | **Measured**: `T:126` at 100 Hz with the stream on drops the `T:131` stream from 110 to 0.3 frames/s, and 99 % of `T:1002` replies repeat stale IMU data. The IMU update, OLED and the heartbeat check (all in `loop()`) stall too. Effect on the motor stop while driving not tested | Open. Host: poll `T:126` at ≤ 25–40 Hz request/response, keep total serial output well under 11.5 kB/s |
-| F20 | Boot calibration assumes the board is level and still: `autoOffsets()` averages 50 accel samples and sets the Z offset so `az` reads 980 (not 1000 mg); gyro bias comes from 50 samples 1 ms apart and is never updated | `QMI8658.cpp:496-522` | **Measured**: after a tilted boot, the rover lying flat read roll 21°, pitch 11°, \|a\| 1187 mg; a flat reset fixed it. Accel magnitude is 2 % low. Gyro bias grows to 1–2 °/s after warm-up | Open. Boot flat and still; calibrate accel and gyro bias on the server |
-| F21 | Each accel and gyro axis is read as a separate 2-byte transfer while the chip updates at about 900 Hz; sync-sample mode is commented out | `QMI8658reg.h:6`, `QMI8658.cpp:62-68,355-361` | **Measured**: isolated spikes of 246–259 counts (±16 °/s) on `gy` (20 of 576 samples) and `gz` (6), none on `gx`. 256 counts is a carry between the low and high byte, so the probable cause is low and high bytes from different samples ⚠️ | Open. Host: reject single samples that jump about 256 counts. Firmware: enable sync-sample or a burst read after data-ready |
+| F20 | Boot calibration assumes the board is level and still: `autoOffsets()` averages 50 accel samples and sets the Z offset so `az` reads 980 (not 1000 mg); gyro bias comes from 50 samples 1 ms apart and is never updated | `QMI8658.cpp:496-522` | **Measured**: after a tilted boot, the rover lying flat read roll 21°, pitch 11°, \|a\| 1187 mg; a flat reset fixed it. Accel magnitude is 2 % low. Even after a flat, still boot, `gz` was 0.31 °/s off from the first minute (about 18° of heading per minute), and `gx` drifted −0.034 °/s per °C as the board warmed ([warm-up log](#gyro-warm-up-log-on-usb-power-2026-12-18)) | Open. Boot flat and still; calibrate accel and gyro bias on the server |
+| F21 | Each accel and gyro axis is read as a separate 2-byte transfer while the chip updates at about 900 Hz; sync-sample mode is commented out | `QMI8658reg.h:6`, `QMI8658.cpp:62-68,355-361` | **Measured**: isolated spikes of 246–259 counts (±16 °/s) on `gy` (20 of 576 samples) and `gz` (6), none on `gx`. Over 20 minutes: `gy` 2.3 %, `gz` 0.9 %, `gx` none. 256 counts is a carry between the low and high byte, so the probable cause is low and high bytes from different samples ⚠️ | Open. Host: reject single samples that jump about 256 counts. Firmware: enable sync-sample or a burst read after data-ready |
 | F22 | Magnetometer hard-iron offsets are hard-coded (`offset_x = −12`, y and z 0) and `calibrateMagn()` is commented out; `getData()` scales to µT with integer maths, dropping the 0.15 µT resolution | `IMU.cpp:18,58-59,77`, `AK09918.cpp:80-82` | **Measured** on a 180° turn: the horizontal field traces a circle centred at (−4.7, −24.8) µT with radius 19.6 µT, so the raw heading moved only 63°, and the fused yaw (which follows it) reported +64° | Open. Fit hard-iron offsets on the server from a full turn; integrate `gz` for heading |

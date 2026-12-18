@@ -12,6 +12,10 @@ turn:  logs T:126 as fast as possible while you turn the rover by hand (hold it 
        first, turn, then hold still again), then integrates gx/gy/gz over host time. The bias per axis comes
        from the quietest 1 s window. Prints a per-second trace; --out saves the raw samples.
        About 90 for a 90-degree turn means deg/s; about 1.57 means rad/s.
+warmup: resets the board (keep it flat and still), then logs T:126 at 25 Hz for --mins minutes to a JSON-lines
+       file, printing spike-rejected gyro bias, spike counts and temperatures each minute.
+
+    python firmware/tools/imu_stream_test.py warmup --port COM3 --mins 20 --out firmware/backups/imu-warmup.jsonl
 """
 from __future__ import annotations
 
@@ -222,6 +226,70 @@ def turn(port: str, secs: float, out: str | None = None) -> None:
     print(f"fused yaw change: {dyaw:.1f} deg (firmware Mahony filter; yaw is known to be unreliable, F7)")
 
 
+def reset_board(port: str) -> float:
+    """Pulse RTS to reset the ESP32 and wait for the boot marker. Returns the boot time in seconds."""
+    from api_parity import BOOT_DONE, BOOT_TIMEOUT_S
+    s = open_port(port)
+    try:
+        s.dtr = False
+        s.rts = True
+        time.sleep(0.1)
+        s.rts = False
+        t0, buf = time.time(), b""
+        while time.time() - t0 < BOOT_TIMEOUT_S:
+            buf += s.read(s.in_waiting or 1)
+            if BOOT_DONE.encode() in buf:
+                return time.time() - t0
+    finally:
+        s.close()
+    raise SystemExit("boot marker not seen")
+
+
+def warmup(port: str, mins: float, out: str, hz: float = 25.0, reset: bool = True) -> None:
+    """Log T:126 at a fixed rate for `mins` minutes with the board still. Writes one JSON line per sample to `out`
+    (so a partial run survives) and prints a summary per minute: spike-rejected gyro means, temperatures, spike counts."""
+    if reset:
+        print(f"Resetting the board (keep it flat and still)... boot took {reset_board(port):.1f} s", flush=True)
+        time.sleep(1.0)
+    link = Link(port)
+    period = 1.0 / hz
+    t_start = time.perf_counter()
+    minute: list[dict] = []
+    next_min = 60.0
+    print(" min  n    gx      gy      gz    (deg/s, spikes removed)  spikes x/y/z   imu_temp  esp_temp", flush=True)
+    try:
+        link.send('{"T":131,"cmd":0}')
+        link.drain(0.5)
+        with open(out, "w", encoding="utf-8") as f:
+            while (now := time.perf_counter() - t_start) < mins * 60:
+                t0 = time.perf_counter()
+                link.send('{"T":126}')
+                while time.perf_counter() - t0 < period:
+                    for t, fr in link.frames():
+                        if fr["T"] == 1002:
+                            fr["t"] = round(t - t_start, 3)
+                            f.write(json.dumps(fr) + "\n")
+                            minute.append(fr)
+                if now >= next_min and minute:
+                    f.flush()
+                    row = [f"{next_min / 60:4.0f} {len(minute):4d}"]
+                    spikes = []
+                    for k in ("gx", "gy", "gz"):
+                        v = [m[k] for m in minute]
+                        med = statistics.median(v)
+                        keep = [x for x in v if abs(x - med) < 8.0]
+                        spikes.append(len(v) - len(keep))
+                        row.append(f"{statistics.mean(keep):7.3f}")
+                    row.append(f"   {'/'.join(map(str, spikes)):>12}")
+                    row.append(f"  {statistics.mean(m['imu_temp'] for m in minute):8.2f}")
+                    row.append(f"  {statistics.mean(m['temp'] for m in minute):8.2f}")
+                    print(" ".join(row), flush=True)
+                    minute, next_min = [], next_min + 60.0
+    finally:
+        link.s.close()
+    print(f"written {out}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="mode", required=True)
@@ -232,9 +300,16 @@ def main() -> int:
     t.add_argument("--port", required=True)
     t.add_argument("--secs", type=float, default=8.0)
     t.add_argument("--out", help="optional JSON file for the raw samples")
+    w = sub.add_parser("warmup")
+    w.add_argument("--port", required=True)
+    w.add_argument("--mins", type=float, default=20.0)
+    w.add_argument("--out", required=True, help="JSON-lines file for the raw samples")
+    w.add_argument("--no-reset", action="store_true", help="log without resetting the board first")
     a = ap.parse_args()
     if a.mode == "rates":
         rates(a.port, a.out)
+    elif a.mode == "warmup":
+        warmup(a.port, a.mins, a.out, reset=not a.no_reset)
     else:
         turn(a.port, a.secs, a.out)
     return 0
