@@ -285,6 +285,55 @@ Findings:
 - The `az`+ row mixes two poses: the first flat period read `ax` 3.1 mg, and the rover was put back about 1.3° differently
   at the end (`ax` 26.5 mg). This does not affect the fit, which takes `ax` from the `ax` faces only.
 
+### Gyro x/y, magnetometer axes and fused roll/pitch (from the six-face log, 2026-12-18)
+
+Worked out offline from the same log with `python firmware/tools/imu_sixface_checks.py <log>`; no extra handling.
+
+**1. Gyro `gx`/`gy` sign and scale.** Over the six face changes (90° and 180° tumbles), the first face's gravity vector was
+rotated with the integrated gyro and compared with the next face's measured gravity.
+
+| `gx`, `gy` sign used | Mean error over the six changes |
+|---|---|
+| **as read (+, +)** | **3.1°** |
+| (+, −) | 65.6° |
+| (−, +) | 60.3° |
+| (−, −) | 61.4° |
+
+So `gx` and `gy` follow the right-hand rule in the same frame as the accelerometer, and the best-fit scale was 0.99 on
+both (rms error 3.1° over turns of 88–179°). With `gz` checked against the magnetometer earlier, all three gyro axes are
+°/s, correctly signed, and within a few percent of nominal scale.
+
+**2. Magnetometer axes.** After fitting a 3D hard-iron centre over the 17 still segments, the angle between the field and
+gravity should be the same on every face if the magnetometer's axes line up with the accelerometer's.
+
+| Magnetometer axes taken as | Dip angle | Spread across faces (std) |
+|---|---|---|
+| **as read (+x, +y, +z)** | **67.2°** | **2.5°** |
+| best of the other 23 rotations | ±7 to ±15° | 10.1–10.8° |
+
+So **the magnetometer axes match the accelerometer's** (x backwards, y right, z up on the rover), as the firmware's Mahony
+filter assumes. The dip of 67° (field pointing down) and \|B\| = 54.7 µT are plausible for a northern mid-latitude site.
+The 3D hard-iron centre, in the reported (already `offset_x`-shifted) values, was **(−3.5, −26.2, −0.6) µT** with the
+battery disconnected. Its x and y match the three 2D fits made on battery power within about 1 µT, so disconnecting the
+battery did not move it noticeably. Whether that holds with the payload mounted is unchecked ⚠️.
+
+**3. Firmware fused roll and pitch.**
+
+| Face (IMU axis up) | Rover pose | `r` | `p` |
+|---|---|---|---|
+| z+ | flat | 0.2° | −0.1° |
+| z− | upside down | 179.5° | −0.1° |
+| y+ | left side down | **+91.3°** | −1.3° |
+| y− | right side down | −92.5° | 0.2° |
+| x+ | nose down | 168.8° | **−83.2°** |
+| x− | nose up | 52.5° | +79.5° |
+
+`r` is rotation about the IMU's x axis and `p` about its y axis (`r` = +90° when IMU y points up, `p` = −90° when IMU x
+points up). Because the IMU sits yaw π from `base_link`, **both have the opposite sign to REP-103 roll and pitch**:
+left side down is `r` +91° but a negative roll in `base_link`; nose down is `p` −83° but a positive pitch. Near ±90°
+pitch, `r` is meaningless (gimbal lock), and the filter stopped 4–10° short of the gravity-derived 87° on the nose and
+tail faces. Roll and pitch within ±60° are usable; yaw is not (F7, F22).
+
 To go back to stock, run `firmware/tools/restore.ps1` (writes the backup above).
 
 ## Flash the factory image (Windows)

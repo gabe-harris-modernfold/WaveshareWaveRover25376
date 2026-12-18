@@ -26,7 +26,7 @@
 | Item | Value |
 |---|---|
 | Accel / gyro | QMI8658C 6-axis (1.8 V domain via LSF0204 level shifter) |
-| Axes on the rover | x **backwards**, y **right**, z up: yaw π from `base_link` (measured 2026-12-18; URDF `imu_joint` `rpy="0 0 pi"`) |
+| Axes on the rover | x **backwards**, y **right**, z up: yaw π from `base_link` (measured 2026-12-18; URDF `imu_joint` `rpy="0 0 pi"`). Accelerometer, gyro and magnetometer all share these axes. Fused `r`/`p` are about the IMU axes, so they have the opposite sign to `base_link` roll/pitch ([checks](../firmware/README.md#gyro-xy-magnetometer-axes-and-fused-rollpitch-from-the-six-face-log-2026-12-18)) |
 | Magnetometer | AK09918C 3-axis |
 | Fusion | Mahony AHRS on the ESP32 (Kp 4.5, Ki 1.0) gives roll / pitch / yaw in **degrees** |
 | Fusion defects (source) | The integral accumulators are locals reset to 0 every call, so **Ki has no effect** (`IMU.cpp:130`). The sample period is hard-coded (`halfT = 0.024`, `IMU.cpp:131`) whatever the loop rate. `calibrateMagn()` is commented out at init (`IMU.cpp:59`), so the magnetometer uses fixed offsets. Together these explain the yaw drift reported by owners |
