@@ -627,6 +627,96 @@ def test_finger_events_tap_and_touch_mouse_copies_are_ignored():
             pass
 
 
+def test_compass_heading_turns_the_right_way_and_calibrates():
+    import math
+    from compass import Compass, fit_circle, mag_heading
+    c0 = (-4.0, -28.0)
+    # nose north: the field runs forward, which is -x on the IMU, so mx sits below the centre
+    assert round(mag_heading(c0[0] - 20, c0[1], c0)) == 0
+    assert round(mag_heading(c0[0], c0[1] - 20, c0)) == 90         # field along -y (to the left): nose east
+    cx, cy, r, res = fit_circle([(math.cos(a / 10) * 20 + 3, math.sin(a / 10) * 20 - 5) for a in range(63)])
+    assert abs(cx - 3) < 1e-6 and abs(cy + 5) < 1e-6 and abs(r - 20) < 1e-6 and res < 1e-6
+    # a counter-clockwise spin (gz +60 deg/s) with a hard-iron centre that is not the seed: the heading falls, and
+    # once a full turn has been seen the compass recalibrates to the true centre
+    true = (6.0, -20.0)
+    c, yaw, t = Compass(c0), 90.0, 0.0
+    first = None
+    for i in range(400):
+        t += 0.04
+        yaw = (yaw - 60 * 0.04) % 360
+        h = math.radians(yaw)
+        c.update(true[0] - 20 * math.cos(h), true[1] - 20 * math.sin(h), 60.0, t)
+        first = first if first is not None else c.heading
+    assert c.fits >= 1 and abs(c.centre[0] - 6) < 0.5 and abs(c.centre[1] + 20) < 0.5, (c.fits, c.centre)
+    assert abs(((c.heading - yaw + 180) % 360) - 180) < 3, (c.heading, yaw)
+
+
+def test_overdrive_after_4_s_straight_and_a_fresh_push():
+    app, link, pad, tr = make()
+    try:
+        lin = app.cfg["linear"]
+        squeeze(app, pad)                                                      # straight forward, trigger full
+        step(app, 60 * 3)
+        assert app.drive == (lin, 0.0) and not app.od.armed and app.status == "DRIVING"
+        step(app, 60 * 2)                                                      # past 4 s, still held in the zone
+        assert app.od.armed and not app.od.on and app.drive == (lin, 0.0)      # armed, but no surprise kick
+        pad.ax["rt"] = 0.7                                                     # ease out of the zone...
+        step(app, 20)
+        pad.ax["rt"] = 1.0                                                     # ...and push in again
+        step(app, 1)
+        assert app.status == "OVERDRIVE" and app.target == (2 * lin, 0.0) and app.drive[0] < 2 * lin   # eased in
+        step(app)
+        assert app.drive == (2 * lin, 0.0)                                     # 0.60 m/s at the end of the pull
+        pad.ax["lx"] = -0.7                                                    # steer off straight: drops at once
+        step(app, 1)
+        assert app.status == "DRIVING" and not app.od.on and not app.od.armed
+        pad.ax["lx"] = 0.0
+        step(app, 60)
+        assert app.drive == (lin, 0.0) and not app.od.armed                    # must re-arm: 4 s straight again
+        app.on_button("b")
+        step(app, 1)
+        assert not app.od.armed and app.drive == (0.0, 0.0)
+    finally:
+        link.close()
+
+
+def test_voltage_graph_zooms_to_its_readings():
+    now = 1000.0
+    flat = [(now - 30 + i, 12.38 + 0.01 * (i % 2)) for i in range(31)]     # on the cord: 30 s, 0.01 V wobble
+    t_span, lo, hi = rd.vgraph_view(flat, now)
+    assert t_span == 30 and abs((hi - lo) - rd.VG_MIN_SPAN) < 1e-9 and lo < 12.38 and hi > 12.39
+    early = [(now - 2, 12.4), (now - 1, 12.4)]                            # just started: not one tall streak
+    assert rd.vgraph_view(early, now)[0] == rd.VG_MIN_T
+    old = [(now - 500 + i, 12.0) for i in range(500)]
+    assert rd.vgraph_view(old, now)[0] == rd.VHIST_S                      # caps at the full window
+    sag = flat + [(now + 1, 11.6)]                                         # a sag: widens at once, nothing cut off
+    _, lo2, hi2 = rd.vgraph_view(sag, now + 1, (30, lo, hi))
+    assert lo2 <= 11.6 and hi2 >= 12.39
+    view = (30, lo2, hi2)                                                  # sag gone: eases back in, not a jump
+    for _ in range(3):
+        view = rd.vgraph_view(flat, now, view)
+    assert lo2 < view[1] < lo and view[2] - view[1] > rd.VG_MIN_SPAN
+    for _ in range(200):
+        view = rd.vgraph_view(flat, now, view)
+    assert abs(view[1] - lo) < 1e-3 and abs(view[2] - hi) < 1e-3
+
+
+def test_dash_shows_heading_and_voltage_history():
+    app, link, pad, tr = make()
+    try:
+        link.set_drive(0.0, 0.0)
+        assert wait(lambda: link.compass.heading is not None)   # the idle T:126 poll feeds the compass
+        assert wait(lambda: len(link.v_hist) >= 2, 3.5)         # T:130 once a second feeds the graph
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt)
+        app.draw_battery()
+        joined = " | ".join(shown)
+        assert "HDG 030" in joined and "11.6" in joined, joined
+        assert "voltage graph: waiting" not in joined, joined
+    finally:
+        link.close()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

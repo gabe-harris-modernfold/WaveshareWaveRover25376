@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -23,9 +24,10 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "local"))
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, SPIN_DPS_PER_RADS, SPIN_FLOORS, TRIGGER_ON,  # noqa: E402
-                         CurveLoop, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
+from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPIN_DPS_PER_RADS, SPIN_FLOORS,  # noqa: E402
+                         TRIGGER_ON, CurveLoop, Overdrive, od_frac, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
                          spin_target_dps, squeeze_frac, trigger01)
+from compass import MAG_CENTRE, Compass  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -37,6 +39,10 @@ DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular":
             "power": "cells", "floor": "auto"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
+VHIST_S = 180.0              # the dash's voltage graph shows up to this many seconds
+VG_MIN_T = 10.0              # ... and at least this many, so the first readings are not one tall streak
+VG_MIN_SPAN = 0.05           # V: the tightest it zooms (the rover reports v to about 0.01 V)
+VG_EASE = 0.15               # each frame the view moves this fraction toward the fit (it widens at once)
 IMU_POLL_S = 0.2             # the gyro is read this often when nothing is held on it, for the dash's turn rate
 SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
@@ -68,7 +74,8 @@ GOOD = (70, 210, 110)
 AMBER = (255, 140, 0)        # the link lamp while connecting (yellow would vanish on the header)
 BAD = (235, 60, 50)
 CHROME, CHROME_DK = (214, 212, 204), (128, 126, 118)   # dial bezels and bolt heads
-EARTH = (58, 46, 16)          # ground half of the attitude indicator
+EARTH = (58, 46, 16)
+OD_COL = (255, 128, 20)       # overdrive: hot orange          # ground half of the attitude indicator
 # Condensed bold, if the system has it: DejaVu Sans Condensed on SteamOS, Bahnschrift on Windows. Otherwise pygame's own.
 FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
@@ -142,6 +149,8 @@ class Link:
         self.spin = SpinLoop()
         self.gz: Optional[float] = None
         self.gz_at = 0.0
+        self.compass = Compass()      # heading from the magnetometer and gyro in every T:1002
+        self.v_hist: deque = deque(maxlen=int(VHIST_S / POLL_S) + 20)   # (time, volts) for the dash graph
         self._spin_at = 0.0
         self._imu_at = 0.0
         self._sent: Optional[tuple] = None
@@ -184,6 +193,7 @@ class Link:
             self._reset = True
             self.ok_at = self.rx_at = 0.0
             self.feedback = {}
+            self.v_hist.clear()
 
     def close(self) -> None:
         self._alive = False
@@ -196,8 +206,11 @@ class Link:
             self.rx_at = time.monotonic()
         if msg.get("T") == 1001:
             self.feedback = msg
+            if isinstance(msg.get("v"), (int, float)):
+                self.v_hist.append((time.monotonic(), float(msg["v"])))
         elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
             self.gz, self.gz_at = float(msg["gz"]), time.monotonic()
+            self.compass.update(msg.get("mx"), msg.get("my"), self.gz, self.gz_at)
 
     def _close_rover(self) -> None:
         r, self._rover = self._rover, None
@@ -311,6 +324,7 @@ class DemoTransport:
     def __init__(self, fail: bool = False, v: float = 11.6):
         self.fail, self.v, self._h, self.log = fail, v, None, []
         self.right = 0.0              # last T:1 R, for a crude carpet spin in T:126 replies
+        self.yaw, self._yaw_at = 30.0, None   # demo heading, deg clockwise from north, turned by the fake gz
 
     def send(self, cmd) -> None:
         if self.fail:
@@ -322,7 +336,14 @@ class DemoTransport:
             self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v})
         if cmd.get("T") == 126 and self._h:          # still below 0.21, then about 580 deg/s per unit (spin sweeps)
             a = abs(self.right)
-            self._h({"T": 1002, "gz": math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0})
+            gz = math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0
+            now = time.monotonic()
+            if self._yaw_at is not None:
+                self.yaw = (self.yaw - gz * min(0.5, now - self._yaw_at)) % 360.0
+            self._yaw_at = now
+            h = math.radians(self.yaw)                # field as the magnetometer would see it (x back, y right)
+            self._h({"T": 1002, "gz": gz, "mx": round(MAG_CENTRE[0] - 20.0 * math.cos(h)),
+                     "my": round(MAG_CENTRE[1] - 20.0 * math.sin(h))})
 
     def start_reader(self, h) -> None:
         self._h = h
@@ -378,6 +399,23 @@ class RealPad:
             return False
 
 
+def vgraph_view(pts, now: float, prev=None, ease: float = VG_EASE) -> tuple:
+    """(seconds, low V, high V) for the voltage graph. Time covers the readings (VG_MIN_T to VHIST_S); volts cover
+    their lowest to highest with a fifth of the range spare at each side, at least VG_MIN_SPAN tall, so a flat
+    reading on the charger still shows its small wobbles. prev, the last frame's view, eases toward that, except that
+    it widens at once so the line is never cut off."""
+    t_span = min(VHIST_S, max(VG_MIN_T, now - pts[0][0]))
+    vs = [v for _, v in pts]
+    vmin, vmax = min(vs), max(vs)
+    span = max(VG_MIN_SPAN, (vmax - vmin) * 1.4)
+    mid = (vmin + vmax) / 2.0
+    lo, hi = mid - span / 2.0, mid + span / 2.0
+    if prev is None:
+        return t_span, lo, hi
+    _, plo, phi = prev
+    return t_span, min(plo + ease * (lo - plo), vmin), max(phi + ease * (hi - phi), vmax)
+
+
 # ---------------------------------------------------------------- app
 class App:
     def __init__(self, pg, screen, cfg: dict, link: Link, pad, demo: bool):
@@ -391,11 +429,17 @@ class App:
         self.drive = (0.0, 0.0)       # what is sent: eased toward target by the smoother
         self.target = (0.0, 0.0)      # what the trigger and stick ask for this frame
         self.smooth = Smoother()
+        self.od = Overdrive()         # the trigger's last 15 %, after 4 s straight (2026-12-18)
         self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
         self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
         self.holds_seen = 0
         self.curve_dps = 0.0
         link.spin.g = dict(SPIN_FLOORS[self.floor()])
+        mc = cfg.get("mag_centre")
+        if isinstance(mc, list) and len(mc) == 2 and all(isinstance(x, (int, float)) for x in mc):
+            link.compass.centre = (float(mc[0]), float(mc[1]))   # the last calibration from a spin
+        self.fits_saved = 0
+        self.vg_view: Optional[tuple] = None   # the voltage graph's (seconds, low V, high V), eased frame to frame
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -433,6 +477,15 @@ class App:
                 self.auto_floor = f
                 if self.cfg.get("floor", "auto") == "auto":
                     self.link.spin.g = dict(SPIN_FLOORS[f])
+
+    def watch_compass(self) -> None:
+        """Keep the compass's latest calibration (taken during a spin) for the next start. Never from the demo."""
+        fits = self.link.compass.fits
+        if fits != self.fits_saved:
+            self.fits_saved = fits
+            if not self.demo:
+                self.cfg["mag_centre"] = list(self.link.compass.centre)
+                save_config(self.cfg)
 
     def _edit_from_cfg(self) -> dict:
         try:
@@ -619,6 +672,8 @@ class App:
             self.need_release = False
         v = w = 0.0
         glide = False                 # True: ease to what is asked; False: a hard stop, sent at once
+        now = self.clock()
+        driving = False
         if not self.pad:
             self.status = "NO CONTROLLER"
         elif self.mode != "main" or not self.focused:
@@ -634,8 +689,12 @@ class App:
             self.status = "LET GO FIRST"       # never start from a trigger that was already held
         else:
             v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.cfg["linear"], self.cfg["angular"])
-            self.status = "DRIVING" if (v or w) else "POINT A STICK"
+            v = self.od.step(v, w, self.throttle(), now, self.cfg["linear"])
+            driving = True
+            self.status = ("OVERDRIVE" if self.od.on else "DRIVING") if (v or w) else "POINT A STICK"
             glide = True
+        if not driving:
+            self.od.reset()                    # stopped, paused, B, no link: overdrive is off and must re-arm
         self.target = (round(v, 2), round(w, 2))
         spin = 0.0
         if glide and v == 0.0 and w != 0.0 and self.gyro_spin:
@@ -647,7 +706,7 @@ class App:
                 u = self.link.spin.u / 0.5 * 0.85
                 self.smooth.seed(-u, u)
             self.spun = False                  # (let go of a spin: the link eases it down, nothing to glide here)
-            v, w = self.smooth.step(v, w, self.clock())
+            v, w = self.smooth.step(v, w, now, OD_ACCEL if self.od.on else None)
         else:
             self.smooth.reset()                # B, no link, paused, no controller: stop now, no glide
             self.spun = False
@@ -659,6 +718,7 @@ class App:
         self.curve_dps = round(curve, 1)
         self.link.set_drive(*self.drive, spin_dps=spin, hard=not glide, curve_dps=curve)
         self.watch_floor()
+        self.watch_compass()
 
     # ---- drawing
     def font(self, size: int):
@@ -819,33 +879,101 @@ class App:
             self.pg.draw.rect(self.screen, col if i < lit else CHIP, r, border_radius=3)
 
     def draw_battery(self) -> None:
-        self.panel(40, 110, 370, 650, "BATTERY AND ATTITUDE")
+        """Left panel, top to bottom: volts, the voltage graph, the attitude indicator, roll/pitch/board, the compass."""
+        self.panel(40, 110, 370, 650, "POWER, ATTITUDE, HEADING")
         fb = self.link.feedback
         v = fb.get("v")
+        col = MUTED
         if isinstance(v, (int, float)) and v < NO_BATT_V:
-            self.text("NO BATTERY", 64, YEL, 62, 180)
-            self.text(f"{v:.1f} V. Board on USB power", 26, INK, 62, 262)
-            self.text("Likely dev mode: motors off", 26, MUTED, 62, 296)
+            self.text("NO BATTERY", 52, YEL, 62, 166)
+            self.text(f"{v:.1f} V. Board on USB power", 22, INK, 62, 214)
+            self.text("Likely dev mode: motors off", 22, MUTED, 62, 240)
         elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
-            self.text("NO CELLS", 64, YEL, 62, 180)
-            self.text(f"{v:.1f} V from the charger jack", 26, INK, 62, 262)
-            self.text("Drives on the cord alone", 26, YEL, 62, 296)
+            self.text("NO CELLS", 52, YEL, 62, 166)
+            self.text(f"{v:.1f} V from the charger jack", 22, INK, 62, 214)
+            self.text("Drives on the cord alone", 22, YEL, 62, 240)
+            col = YEL
         elif isinstance(v, (int, float)):
             col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
-            self.text(f"{v:.1f} V", 96, col, 62, 168)
-            self.segments(62, 266, 326, 30, 13, (v - 9.0) / (12.6 - 9.0), col)
-            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 24, col if v < LOW_V else MUTED, 62, 304)
+            self.text(f"{v:.1f} V", 60, col, 62, 164)
+            self.segments(62, 222, 326, 12, 13, (v - 9.0) / (12.6 - 9.0), col)
+            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 20, col if v < LOW_V else MUTED, 62, 240)
         else:
-            self.text("-- V", 96, FAINT, 62, 168)
-            self.text("no battery data yet", 26, MUTED, 62, 280)
+            self.text("-- V", 60, FAINT, 62, 164)
+            self.text("no battery data yet", 22, MUTED, 62, 236)
+        self.draw_vgraph(62, 270, 326, 74, col, cells=self.cfg.get("power") != "adapter")
         r, p = fb.get("r"), fb.get("p")
         ok = isinstance(r, (int, float)) and isinstance(p, (int, float))
-        self.draw_horizon(62, 344, 326, 230, r if ok else None, p if ok else None)
+        self.draw_horizon(62, 354, 326, 176, r if ok else None, p if ok else None)
         for i, (k, label, unit) in enumerate((("r", "ROLL", "deg"), ("p", "PITCH", "deg"), ("temp", "BOARD", "C"))):
             val = fb.get(k)
             x = 62 + i * 112
-            self.text(f"{label} ({unit})", 22, MUTED, x, 598)
-            self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 44, INK, x, 624)
+            self.text(f"{label} ({unit})", 20, MUTED, x, 540)
+            self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 38, INK, x, 560)
+        cp = self.link.compass
+        fresh = cp.heading is not None and time.monotonic() - cp.at < 2.0
+        self.draw_compass(62, 612, 326, 70, cp.heading if fresh else None)
+        if fresh:
+            note = "magnetic" if cp.fits or self.cfg.get("mag_centre") else "magnetic, spin once to calibrate"
+            self.text(f"HDG {cp.heading:03.0f}°  {note}", 24, INK, 225, 692, "midtop")
+
+    def draw_vgraph(self, x: int, y: int, w: int, h: int, col, cells: bool = True) -> None:
+        """Voltage over time, newest at the right. Zooms itself to the readings (vgraph_view)."""
+        pg, s = self.pg, self.screen
+        box = pg.Rect(x, y, w, h)
+        pg.draw.rect(s, BLK, box, border_radius=8)
+        now = time.monotonic()
+        pts = [(t, v) for t, v in list(self.link.v_hist) if now - t <= VHIST_S]
+        if len(pts) < 2:
+            self.vg_view = None
+            self.text("voltage graph: waiting for readings", 20, FAINT, box.centerx, box.centery, "center")
+            return
+        self.vg_view = vgraph_view(pts, now, self.vg_view)
+        t_span, lo, hi = self.vg_view
+        px0, px1, py0, py1 = x + 58, x + w - 8, y + 8, y + h - 8
+
+        def at(t, v):
+            return (px1 - (now - t) / t_span * (px1 - px0), py1 - (v - lo) / (hi - lo) * (py1 - py0))
+
+        for frac in (0.0, 0.5, 1.0):                   # faint grid
+            gy = py1 - frac * (py1 - py0)
+            pg.draw.line(s, CHIP, (px0, gy), (px1, gy), 1)
+        if cells and lo < LOW_V < hi:                  # the low-battery line
+            ly = at(now, LOW_V)[1]
+            for gx in range(px0, px1, 12):
+                pg.draw.line(s, BAD, (gx, ly), (min(px1, gx + 6), ly), 2)
+        s.set_clip(pg.Rect(px0, y + 2, px1 - px0, h - 4))
+        pg.draw.lines(s, col, False, [at(t, v) for t, v in pts], 3)
+        s.set_clip(None)
+        nd = 2 if hi - lo < 1.0 else 1
+        self.text(f"{hi:.{nd}f}", 18, MUTED, x + 8, py0 - 2)
+        self.text(f"{lo:.{nd}f}", 18, MUTED, x + 8, py1 - 16)
+        span = f"{t_span:.0f} s" if t_span < 120 else f"{t_span / 60:.0f} min"
+        self.text(span, 16, FAINT, px0 + 4, py1 - 14)
+
+    def draw_compass(self, x: int, y: int, w: int, h: int, heading) -> None:
+        """Heading tape: the card slides under a fixed pointer, like an aircraft's heading indicator."""
+        pg, s = self.pg, self.screen
+        box = pg.Rect(x, y, w, h)
+        pg.draw.rect(s, BLK, box, border_radius=8)
+        cx = box.centerx
+        if heading is None:
+            self.text("no compass data yet", 22, FAINT, cx, box.centery, "center")
+            return
+        k = 2.0                                        # px per degree: the tape shows about +-80 degrees
+        s.set_clip(box.inflate(-6, -6))
+        base = int(heading // 10) * 10
+        for deg in range(base - 90, base + 100, 10):
+            px = cx + (deg - heading) * k
+            d = deg % 360
+            major = d % 30 == 0
+            pg.draw.line(s, INK if major else MUTED, (px, y + 6), (px, y + (20 if major else 13)), 2)
+            if major:
+                lab = {0: "N", 90: "E", 180: "S", 270: "W"}.get(d, str(d))
+                self.text(lab, 26 if lab.isalpha() else 18, YEL if lab.isalpha() else INK, px, y + 24, "midtop")
+        s.set_clip(None)
+        pg.draw.polygon(s, YEL, [(cx, y + h - 22), (cx - 9, y + h - 6), (cx + 9, y + h - 6)])   # fixed pointer
+        pg.draw.line(s, YEL, (cx, y + 4), (cx, y + 22), 3)
 
     def draw_horizon(self, x: int, y: int, w: int, h: int, roll, pitch) -> None:
         """Attitude indicator. Firmware r is positive with the left side down and p positive nose up (the opposite of
@@ -921,7 +1049,7 @@ class App:
 
     def draw_drive(self) -> None:
         self.panel(430, 110, 420, 650, "DRIVE")
-        col = {"DRIVING": GOOD, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
+        col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
         self.text(self.status, 46 if len(self.status) < 18 else 38, col, 640, 186, "center")
         px, py = self.pointing()
         rx = self.pad.axis("rx") if self.pad else 0.0
@@ -930,7 +1058,7 @@ class App:
             self.dial(cx, 304, 74, dx, dy)
             self.text(label, 24, MUTED, cx, 396, "midtop")
         v, w = self.drive
-        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.cfg["linear"]), YEL, vertical=True)
+        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.cfg["linear"]), OD_COL if self.od.on else YEL, vertical=True)
         self.segments(790, 440, 20, 130, 8, abs(w) / max(0.01, self.cfg["angular"]), YEL, vertical=True)
         self.text("SPD", 18, FAINT, 480, 578, "midtop")
         self.text("TURN", 18, FAINT, 800, 578, "midtop")
@@ -941,7 +1069,13 @@ class App:
         turn = f"Turning {gz:+.0f} °/s" if gz is not None else f"{w:+.2f} rad/s"
         self.text(turn + (f"  (asked {asked:+.0f})" if asked else ""), 34 if not asked else 30, INK, 640, 560, "center")
         label = f"Throttle {int(squeeze_frac(rt) * 100)} %" if rt >= TRIGGER_ON else "Throttle off"
-        self.text(label, 30, MUTED, 640, 608, "center")
+        if self.od.on:
+            self.text(f"Throttle 100 % + overdrive {int(od_frac(rt) * 100)} %", 30, OD_COL, 640, 608, "center")
+        elif self.od.armed:
+            self.text("Overdrive ready: " + ("ease off, push in again" if rt >= OD_FULL else "squeeze to the end"),
+                      28, OD_COL, 640, 608, "center")
+        else:
+            self.text(label, 30, MUTED, 640, 608, "center")
         auto = " (auto)" if self.cfg.get("floor", "auto") == "auto" else ""
         self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
                   24, FAINT, 640, 644, "center")
@@ -1060,6 +1194,14 @@ def main() -> None:
         if args.scenario == "adapter":
             cfg["power"] = "adapter"
         link = Link(lambda: DemoTransport(fail=fail, v=volts))
+        if args.shot and volts > NO_BATT_V and not fail:   # a made-up 3 minutes for the picture: sags under load
+            t0 = time.monotonic()
+            for i in range(int(VHIST_S)):
+                if args.scenario == "adapter":         # the cord holds 12.35-12.40 V (logged 2026-12-18)
+                    link.v_hist.append((t0 - VHIST_S + i, volts - (0.04 if 40 <= i % 70 < 55 else 0.01 * (i % 3 == 0))))
+                else:
+                    load = 0.25 if 40 <= i % 70 < 55 else 0.0
+                    link.v_hist.append((t0 - VHIST_S + i, volts + 0.15 - 0.0012 * i - load))
     else:
         link = Link(make_factory(cfg))
 

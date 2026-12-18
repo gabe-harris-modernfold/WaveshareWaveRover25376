@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 33 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 40 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
 user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
 logged during those runs, so short dips are not ruled out ⚠️.
@@ -79,7 +79,8 @@ only points the way:
 
 | Input | Action |
 |---|---|
-| Squeeze **LT** or **RT** (L2 / R2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed |
+| Squeeze **LT** or **RT** (L2 / R2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed. The throttle is curved: half the pull gives a quarter of the way from start to top speed, so the slow end has fine control (2026-12-18). Top speed is reached at 85 % of the pull; the last 15 % is the overdrive zone |
+| **Overdrive**: drive straight forward for 4 s, then ease off and push the trigger right to the end | Up to twice the top speed (0.60 m/s at the default 0.30). The dash turns orange and says OVERDRIVE. Steering, backing, letting go or B drops it at once |
 | Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it is exactly straight (or exactly a spin); in between it eases smoothly from a gentle curve into a spin |
 | Right stick (optional) | Steer. Pushed more than 30 % sideways, it takes over the turn and the left stick only gives forward or back, so you can drive two-handed: left thumb forward, right thumb steers, finger on a trigger |
 | Let go of the trigger | Glides to a stop in about 0.3 s |
@@ -164,7 +165,48 @@ The attitude indicator assumes the firmware's `r` is positive with the left side
 opposite of REP-103 (six-face check, 2026-12-18), so it tilts like an aircraft's: drop the rover's left side and the
 horizon's right end goes down. Not yet checked by tipping the rover by hand ⚠️.
 
-Screens: the main screen shows link state, battery, roll, pitch, board temperature, stick positions and commanded speed.
+**Trigger curve (2026-12-18).** With the speed rising in a straight line, the trigger felt "too tight": the band of
+useful speeds was too narrow. A log of the Deck's trigger (50 readings a second while squeezing slowly) showed the
+reading itself is fine: it rises evenly over the whole travel (0.1 → 0.5 → 0.9 in 1.8 s) and does not jump to full
+early. The travel is only a few millimetres, though, so each millimetre was a big step in speed. The throttle is now
+squared (`TRIGGER_EXPO` in `local/gamepad_map.py`): half the pull asks for a quarter of the way from the first-touch
+speed to the top, and the fast end comes in the last part of the pull. Spins use the same curve for their turn rate.
+The dash's "Throttle %" shows the curved value.
+
+**Overdrive (2026-12-18, the user's idea).** The last 15 % of the trigger's travel is a special zone. Normally it
+just holds the top speed (so top speed now comes at 85 % of the pull). After 4 s of driving straight forward (the stick
+within its 25° snap to straight, no right-stick steering), the zone becomes overdrive: the dash says "Overdrive ready",
+and pushing the trigger into the zone eases the rover up to twice the top speed at the end of the pull (0.60 m/s at
+the default 0.30, about 70 % PWM; never past full PWM, 0.85 m/s). Overdrive comes in at 0.75 m/s² (0.30 → 0.60 m/s in
+0.4 s), half the normal rate, so it is a push rather than a jolt. Slowing down out of it uses the normal 1.5 m/s². If
+the trigger is already in the zone when it arms, nothing happens until you ease out and push in again, so it never
+kicks in by itself. Steering off straight, backing, letting go, B, losing the link or pausing drops it at once and
+disarms it; it needs another 4 s straight. Constants `OD_*` in `local/gamepad_map.py`. On the charger cord, mind the
+cord at that speed. Not yet driven on the floor ⚠️.
+
+**Left panel: power, attitude, heading (2026-12-18).** Top to bottom:
+- **Volts** and the 3S bar (or NO CELLS / NO BATTERY), as before.
+- A **voltage graph**, one reading a second from `T:1001`, newest at the right. It zooms itself (`vgraph_view`):
+  time covers the readings so far (at least 10 s, at most 3 minutes, labelled), and volts cover the lowest to highest
+  reading with a fifth spare each side, down to 0.05 V tall. So on the charger cord (12.35–12.40 V) the small dips
+  show, and on cells the whole sag and drain fit. The view eases to a new range over a few frames but widens at once,
+  so the line is never cut off. Labels go to 0.01 V when the range is under 1 V. A dashed red line marks the
+  low-battery level when it is in range.
+- The **attitude indicator**, then roll, pitch and board temperature.
+- A **compass**: a heading tape with N, E, S, W under a fixed pointer, and `HDG nnn° magnetic` below it. The
+  firmware's own yaw is unusable, so the heading is worked out on the Deck (`local/compass.py`) from the raw
+  magnetometer `mx`/`my` in each `T:1002` (the same readings the turn-rate display already polls, 5 a second, 25 a
+  second in a gyro-held spin). The magnetometer shares the accelerometer's axes (x backwards, y right), so the nose's
+  heading is atan2(−my, −mx) after the hard-iron centre is taken off. The centre starts at (−4, −28) µT, fitted from
+  the 2026-12-18 floor spins (all five runs within about 2 µT, `data/chassis-baseline-2026-12-18`). The magnetometer
+  reads whole µT only (about 3° a step), so the gyro carries the heading between readings and each reading pulls it
+  10 % of the way back. Whenever the last readings cover most of a circle (any spin of a full turn), the centre is
+  fitted again and saved as `mag_centre` in `deck.json`; until then the dash says "spin once to calibrate". Checked
+  on the logged floor spins: the magnetometer heading turned opposite to `gz` in all 139 spins over 60°, at 0.98 of
+  the gyro's rate. Magnetic north, not true north; indoors, steel and wiring bend it, and the absolute heading has not
+  been checked against a real compass ⚠️.
+
+Screens: the main screen shows link state, battery, a voltage graph, roll, pitch, board temperature, compass heading, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.
 
 ## Safety behaviour

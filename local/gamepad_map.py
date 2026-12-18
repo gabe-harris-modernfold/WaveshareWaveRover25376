@@ -67,11 +67,67 @@ START_V = 0.08     # m/s
 START_W = 6.0      # rad/s (wheels 0.375 m/s each way on the 0.125 m track; was 1.3, the wheels-up start)
 
 
+# The Deck's trigger reads smoothly over its whole travel (logged 2026-12-18: a slow squeeze rose evenly 0.1 -> 0.5 ->
+# 0.9 over 1.8 s, no early jump to full), but the travel is only a few mm, so a straight-line throttle felt "too tight":
+# every mm was a big step in speed. TRIGGER_EXPO bends it so the first half of the pull covers the slow end finely
+# (half squeezed = a quarter of the way from start to top speed) and the top end comes in the last part of the pull.
+TRIGGER_EXPO = 2.0
+
+# Overdrive (2026-12-18, user's idea): the last OD_ZONE of the trigger's travel is a special zone. Normally it just holds
+# the configured top speed. After OD_ARM_S of driving straight forward, pushing the trigger into the zone kicks in
+# overdrive: up to OD_FACTOR x the top speed at the end of the pull (never past full PWM, OD_TOP_MS), eased in at
+# OD_ACCEL. Turning, backing, letting go, B or easing out of the zone drops it at once; it re-arms after another
+# OD_ARM_S straight. A trigger already in the zone when it arms must ease out and push in again: no surprise kick.
+OD_ZONE = 0.15           # the top 15 % of the trigger
+OD_ARM_S = 4.0           # s of straight forward driving before the zone becomes overdrive
+OD_FACTOR = 2.0          # overdrive top = this x the configured top speed (0.30 -> 0.60 m/s, about 70 % PWM)
+OD_TOP_MS = 0.85         # m/s: full PWM (T:1 0.5), the most there is
+OD_ACCEL = 0.75          # m/s^2 per wheel while overdrive eases in (0.30 -> 0.60 m/s in 0.4 s)
+OD_FULL = 1.0 - OD_ZONE  # trigger value where the normal range ends
+
+
 def squeeze_frac(trig: float) -> float:
-    """How far the trigger is squeezed past TRIGGER_ON: 0 at first touch (and below), 1 fully squeezed."""
+    """The throttle for a trigger value: 0 at first touch (and below), 1 at the start of the overdrive zone and above,
+    curved by TRIGGER_EXPO."""
     if trig < TRIGGER_ON:
         return 0.0
-    return (min(1.0, trig) - TRIGGER_ON) / (1.0 - TRIGGER_ON)
+    return min(1.0, (trig - TRIGGER_ON) / (OD_FULL - TRIGGER_ON)) ** TRIGGER_EXPO
+
+
+def od_frac(trig: float) -> float:
+    """How far into the overdrive zone the trigger is: 0 at its start (and below), 1 fully squeezed."""
+    return max(0.0, min(1.0, (trig - OD_FULL) / OD_ZONE))
+
+
+class Overdrive:
+    """Watches the driving and says when overdrive is armed and engaged; step() returns the speed to ask for."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self.since: Optional[float] = None   # when straight forward driving began
+        self.armed = False
+        self.on = False
+        self._in_zone = True                 # as if already in the zone: arming never engages by itself
+
+    def step(self, v: float, w: float, trig: float, now: float, linear_max: float) -> float:
+        if not (v > 0.0 and w == 0.0):      # straight forward only (within the stick's snap to straight)
+            self.reset()
+            return v
+        if self.since is None:
+            self.since = now
+        self.armed = now - self.since >= OD_ARM_S
+        in_zone = trig >= OD_FULL
+        if self.armed and in_zone and not self._in_zone:
+            self.on = True                   # pushed into the zone after arming
+        if not in_zone:
+            self.on = False
+        self._in_zone = in_zone
+        if self.on:
+            top = min(OD_TOP_MS, max(linear_max, OD_FACTOR * linear_max))
+            return linear_max + (top - linear_max) * od_frac(trig)
+        return v
 
 
 def point_and_squeeze(lx: float, ly: float, trig: float, linear_max: float, angular_max: float,
@@ -133,7 +189,8 @@ class Smoother:
     def _toward(x: float, target: float, step: float) -> float:
         return target if abs(target - x) <= step else x + math.copysign(step, target - x)
 
-    def step(self, v: float, w: float, now: float) -> Tuple[float, float]:
+    def step(self, v: float, w: float, now: float, accel: Optional[float] = None) -> Tuple[float, float]:
+        """accel: a gentler ease for this step (overdrive coming in); slowing down always uses the normal accel."""
         dt = 0.0 if self._t is None else min(0.1, max(0.0, now - self._t))   # a stalled frame must not leap
         self._t = now
         if v == 0.0 and w == 0.0:
@@ -144,8 +201,10 @@ class Smoother:
             self.r = self._toward(self.r, 0.0, gr / self.glide_s * dt)
         else:
             self._glide = None
-            self.l = self._toward(self.l, v - w * self.ht, self.accel * dt)
-            self.r = self._toward(self.r, v + w * self.ht, self.accel * dt)
+            tl, tr = v - w * self.ht, v + w * self.ht
+            up = accel if accel is not None else self.accel
+            self.l = self._toward(self.l, tl, (up if abs(tl) > abs(self.l) else self.accel) * dt)
+            self.r = self._toward(self.r, tr, (up if abs(tr) > abs(self.r) else self.accel) * dt)
         return (self.l + self.r) / 2.0, (self.r - self.l) / (2.0 * self.ht)
 
 

@@ -5,8 +5,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from gamepad_map import (GLIDE_S, START_V, START_W, TRIGGER_ON, Smoother, layout_from_sdl,  # noqa: E402
-                         point_and_squeeze)
+from gamepad_map import (GLIDE_S, OD_ARM_S, OD_FULL, START_V, START_W, TRIGGER_ON, Overdrive, Smoother,  # noqa: E402
+                         layout_from_sdl, point_and_squeeze)
 import math  # noqa: E402
 from teleop_gamepad import deadzone, sticks_to_twist, trigger01  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -92,6 +92,58 @@ def test_point_and_squeeze():
     assert point_and_squeeze(-1.0, 0.0, TRIGGER_ON, 0.3, 9.0) == (0.0, START_W)   # first touch: spin at breakaway
     assert point_and_squeeze(0.0, -1.0, 1.0, 0.05, 1.5) == (0.05, 0.0)   # a maximum below the floor wins
     assert f(0.7071, -0.7071, 1.0) == (0.15, -0.75)                    # 45 degrees: half and half
+
+
+def test_trigger_is_curved_for_fine_slow_control():
+    half = TRIGGER_ON + (OD_FULL - TRIGGER_ON) / 2.0       # half way between first touch and the overdrive zone
+    v, _ = point_and_squeeze(0.0, -1.0, half, 0.3, 9.0)
+    assert abs(v - (START_V + (0.3 - START_V) * 0.25)) < 1e-9   # half the pull: a quarter of the way to top speed
+    prev = START_V                                         # first touch
+    for i in range(1, 101):                                # and it still rises steadily, with no step, to the top
+        v, _ = point_and_squeeze(0.0, -1.0, TRIGGER_ON + (OD_FULL - TRIGGER_ON) * i / 100, 0.3, 9.0)
+        assert prev < v <= 0.3 and v - prev < 0.3 * 0.025, (i, v, prev)
+        prev = v
+    assert prev == 0.3
+    assert point_and_squeeze(0.0, -1.0, 1.0, 0.3, 9.0)[0] == 0.3            # the zone holds top speed until overdrive
+
+
+def test_overdrive_needs_4_s_straight_and_a_fresh_push():
+    od, t = Overdrive(), 0.0
+
+    def go(trig, secs, v=0.3, w=0.0):
+        nonlocal t
+        out = None
+        for _ in range(int(secs * 60)):
+            t += 1 / 60
+            out = od.step(v, w, trig, t, 0.3)
+        return out
+
+    assert go(1.0, OD_ARM_S - 0.1) == 0.3 and not od.armed               # full squeeze, not yet 4 s: top speed only
+    assert go(1.0, 0.5) == 0.3 and od.armed and not od.on                 # armed while held in the zone: no kick
+    assert go(0.8, 0.2) == 0.3 and not od.on                              # ease out of the zone...
+    assert abs(go(1.0, 0.1) - 0.6) < 1e-9 and od.on                       # ...push in again: overdrive, 2 x top
+    mid = go(OD_FULL + 0.075, 0.1)
+    assert 0.3 < mid < 0.6 and od.on                                      # half into the zone: half the boost
+    assert go(1.0, 0.1, v=0.2, w=1.0) == 0.2 and not od.on and not od.armed   # a turn drops it and disarms
+    assert go(1.0, 1.0) == 0.3 and not od.armed                           # straight again: 4 s more to re-arm
+    od2 = Overdrive()
+    for i in range(int((OD_ARM_S + 0.5) * 60)):
+        od2.step(0.3, 0.0, 0.5, i / 60, 0.3)                              # cruising below the zone for 4.5 s
+    assert od2.armed and od2.step(0.3, 0.0, 1.0, OD_ARM_S + 0.6, 0.3) > 0.3   # then into the zone: kicks in
+    assert Overdrive().step(-0.3, 0.0, 1.0, 10.0, 0.3) == -0.3            # never backwards
+
+
+def test_smoother_eases_overdrive_in_gently_but_slows_at_full_rate():
+    s, t = Smoother(), 0.0
+    s.seed(0.3, 0.3)
+    for _ in range(6):                                                    # 0.1 s at 0.75 m/s^2: +0.075
+        t += 1 / 60
+        v, _ = s.step(0.6, 0.0, t, accel=0.75)
+    assert abs(v - 0.3 - 0.75 * 5 / 60) < 1e-6, v                       # (the first step has no dt)
+    for _ in range(2):
+        t += 1 / 60
+        v2, _ = s.step(0.3, 0.0, t, accel=0.75)                           # dropping back uses the full 1.5 m/s^2
+    assert abs((v - v2) - 1.5 * 2 / 60) < 1e-6, (v, v2)
 
 
 def test_rolling_the_thumb_round_has_no_steps():
