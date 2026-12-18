@@ -1,1 +1,5 @@
-pygame>=2.5
+# pygame-ce: drop-in for pygame (same "import pygame"), with binary wheels for new Pythons.
+# Plain pygame has no wheel for Python 3.14 (SteamOS) and SteamOS has no compiler to build it.
+pygame-ce>=2.5
+# USB serial link to the rover (Rover Deck and teleop --serial)
+pyserial>=3.5

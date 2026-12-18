@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "local"))
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import LAYOUTS, speed_scale, sticks_to_twist, trigger01  # noqa: E402
+from gamepad_map import LAYOUTS, layout_from_sdl, speed_scale, sticks_to_twist, trigger01  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
@@ -34,6 +34,11 @@ LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
+NO_BATT_V = 6.0               # a 3S pack never reads this low; USB power alone reads ~0.6 V (bench 2026-12-18)
+DPAD = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
+BUTTONS = ("a", "b", "x", "y", "lb", "rb", "back", "start") + tuple(DPAD)
+N_FIELDS = 7                 # settings: 4 address octets, max speed, max turn rate, connection
+VALVE_VID = 0x28DE           # Valve: the Deck's built-in controller is a USB serial device too
 
 
 # ---------------------------------------------------------------- config
@@ -54,6 +59,24 @@ def save_config(cfg: dict) -> None:
         pass
 
 
+def make_factory(cfg: dict) -> Callable[[], object]:
+    """USB serial when a port is set, otherwise HTTP to the rover's address."""
+    port, host = cfg.get("serial_port", ""), cfg["host"]
+    if port:
+        return lambda: SerialTransport(port)
+    return lambda: HttpTransport(host)
+
+
+def serial_ports() -> list:
+    try:
+        from serial.tools import list_ports
+        # USB adapters only (the rover's CP2102N), skipping the Deck's built-in controller, which
+        # shows up as /dev/ttyACM0, and the motherboard's /dev/ttyS* ports, which have no USB id.
+        return sorted(p.device for p in list_ports.comports() if p.vid is not None and p.vid != VALVE_VID)
+    except Exception:  # noqa: BLE001  pyserial missing: Wi-Fi only
+        return []
+
+
 # ---------------------------------------------------------------- link
 class Link:
     """Owns the Rover and every network call on one worker thread, so a dead link never freezes the UI."""
@@ -61,6 +84,10 @@ class Link:
     def __init__(self, factory: Callable[[], object]):
         self._factory = factory
         self._reset = True
+        self._reply_based = False   # serial: writes succeed even with the rover off, so only replies count
+        self._opened_at = 0.0
+        self._stale = False
+        self.rx_at = 0.0
         self._lock = threading.Lock()
         self._drive = (0.0, 0.0)
         self._sent: Optional[tuple] = None
@@ -79,11 +106,12 @@ class Link:
     # ---- UI side (never blocks)
     @property
     def ok(self) -> bool:
-        return time.monotonic() - self.ok_at < LINK_TIMEOUT_S
+        t = self.rx_at if self._reply_based else self.ok_at
+        return time.monotonic() - t < LINK_TIMEOUT_S
 
     @property
     def ever_ok(self) -> bool:
-        return self.ok_at > 0
+        return (self.rx_at if self._reply_based else self.ok_at) > 0
 
     def set_drive(self, v: float, w: float) -> None:
         with self._lock:
@@ -97,7 +125,7 @@ class Link:
         with self._lock:
             self._factory = factory
             self._reset = True
-            self.ok_at = 0.0
+            self.ok_at = self.rx_at = 0.0
             self.feedback = {}
 
     def close(self) -> None:
@@ -107,6 +135,8 @@ class Link:
 
     # ---- worker side
     def _on_feedback(self, msg: dict) -> None:
+        if "T" in msg:
+            self.rx_at = time.monotonic()
         if msg.get("T") == 1001:
             self.feedback = msg
 
@@ -126,11 +156,16 @@ class Link:
                     self._reset = False
                 if reset:
                     self._close_rover()
-                    self._hb_done, self._sent, self._last_poll = False, None, 0.0
+                    self._hb_done, self._sent, self._last_poll, self._stale = False, None, 0.0, False
                 if self._rover is None:
-                    self._rover = Rover(factory())
+                    t = factory()
+                    self._reply_based = isinstance(t, SerialTransport)
+                    self._opened_at = time.monotonic()
+                    self._rover = Rover(t)
                     self._rover.add_listener(self._on_feedback)
                 rover = self._rover
+                if self._reply_based:
+                    self._check_replies()
                 if not self._hb_done:
                     rover.send(c.heartbeat(FAILSAFE_MS))
                     self._hb_done = True
@@ -157,7 +192,21 @@ class Link:
 
     def _mark_ok(self) -> None:
         self.ok_at = time.monotonic()
-        self.err = ""
+        if not self._reply_based:
+            self.err = ""
+
+    def _check_replies(self) -> None:
+        """Serial only: the rover answers the 1 s T:130 poll. No answer for LINK_TIMEOUT_S means no link."""
+        now = time.monotonic()
+        stale = now - max(self.rx_at, self._opened_at) >= LINK_TIMEOUT_S
+        if stale:
+            self.err = "no reply from rover"
+            self._stale = True
+        elif self._stale and now - self.rx_at < LINK_TIMEOUT_S:
+            self._stale = False
+            self.err = ""
+            self._hb_done = False     # replies are back: the board may have rebooted, so set the heartbeat again
+            self._sent = None
 
 
 def _short(e: Exception) -> str:
@@ -169,15 +218,15 @@ def _short(e: Exception) -> str:
 class DemoTransport:
     """Pretends to be a rover: answers T:130 with a feedback frame. fail=True simulates a dead link."""
 
-    def __init__(self, fail: bool = False):
-        self.fail, self._h, self.log = fail, None, []
+    def __init__(self, fail: bool = False, v: float = 11.6):
+        self.fail, self.v, self._h, self.log = fail, v, None, []
 
     def send(self, cmd) -> None:
         if self.fail:
             raise TimeoutError("timed out")
         self.log.append(cmd)
         if cmd.get("T") == 130 and self._h:
-            self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": 11.6})
+            self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v})
 
     def start_reader(self, h) -> None:
         self._h = h
@@ -200,9 +249,24 @@ class DemoPad:
         return k == "rb" and self.active
 
 
+def sdl_layout(index: int) -> Optional[dict]:
+    """The pad's layout from SDL's game-controller database, or None if SDL doesn't know the pad."""
+    try:
+        from pygame._sdl2 import controller
+        controller.init()
+        if controller.is_controller(index):
+            return layout_from_sdl(controller.Controller(index).get_mapping())
+    except Exception:  # noqa: BLE001  old pygame or no mapping: fall back to the fixed tables
+        pass
+    return None
+
+
 class RealPad:
-    def __init__(self, js, layout: str):
-        self.js, self.m, self.name = js, LAYOUTS[layout], js.get_name()
+    def __init__(self, js, layout: str, index: int = 0):
+        m = sdl_layout(index)
+        self.js, self.name = js, js.get_name()
+        self.m = m or LAYOUTS[layout]
+        self.source = "SDL mapping" if m else f"{layout} table"
 
     def axis(self, k: str) -> float:
         try:
@@ -231,18 +295,26 @@ class App:
         self.drive = (0.0, 0.0)
         self.status = "NO CONTROLLER"
         self.fonts: dict = {}
-        self.btn_names = {i: n for n, i in LAYOUTS[cfg["layout"]].items() if n in ("a", "b", "x", "y", "lb", "rb", "back", "start")}
         self.edit = self._edit_from_cfg()
         self.field = 0
 
     # ---- helpers
+    @property
+    def btn_names(self) -> dict:
+        m = getattr(self.pad, "m", None) or LAYOUTS[self.cfg["layout"]]
+        return {i: n for n, i in m.items() if n in BUTTONS}
+
     def _edit_from_cfg(self) -> dict:
         try:
             octets = [max(0, min(255, int(p))) for p in self.cfg["host"].split(".")]
             octets = (octets + [0, 0, 0, 0])[:4]
         except ValueError:
             octets = [192, 168, 4, 1]
-        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"]}
+        port = self.cfg.get("serial_port", "")
+        ports = [""] + serial_ports()
+        if port and port not in ports:
+            ports.append(port)
+        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports}
 
     def open_settings(self) -> None:
         self.edit, self.field, self.mode = self._edit_from_cfg(), 0, "settings"
@@ -251,10 +323,10 @@ class App:
     def apply_settings(self) -> None:
         self.cfg["host"] = ".".join(str(o) for o in self.edit["ip"])
         self.cfg["linear"], self.cfg["angular"] = round(self.edit["linear"], 2), round(self.edit["angular"], 1)
+        self.cfg["serial_port"] = self.edit["port"]
         save_config(self.cfg)
         if not self.demo:
-            host = self.cfg["host"]
-            self.link.reconfigure(lambda: HttpTransport(host))
+            self.link.reconfigure(make_factory(self.cfg))
         self.mode = "main"
 
     # ---- input
@@ -268,7 +340,11 @@ class App:
         elif e.type == getattr(pg, "WINDOWFOCUSGAINED", -1):
             self.focused = True
         elif e.type == pg.JOYBUTTONDOWN:
-            self.on_button(self.btn_names.get(e.button, ""))
+            name = self.btn_names.get(e.button, "")
+            if name in DPAD:
+                self.on_hat(*DPAD[name])     # the Deck's D-pad is four buttons, not a hat
+            else:
+                self.on_button(name)
         elif e.type == pg.JOYBUTTONUP:
             if self.btn_names.get(e.button) == "start":
                 self.start_down = None
@@ -313,7 +389,7 @@ class App:
         if self.mode != "settings":
             return
         if x:
-            self.field = (self.field + x) % 6
+            self.field = (self.field + x) % N_FIELDS
         if y:
             self.change(y)
 
@@ -323,8 +399,12 @@ class App:
             self.edit["ip"][f] = (self.edit["ip"][f] + step) % 256
         elif f == 4:
             self.edit["linear"] = max(0.05, min(0.6, self.edit["linear"] + 0.05 * (1 if step > 0 else -1)))
-        else:
+        elif f == 5:
             self.edit["angular"] = max(0.3, min(3.0, self.edit["angular"] + 0.1 * (1 if step > 0 else -1)))
+        else:   # connection: Wi-Fi, then each USB serial port found
+            ports = self.edit["ports"]
+            i = ports.index(self.edit["port"]) if self.edit["port"] in ports else 0
+            self.edit["port"] = ports[(i + (1 if step > 0 else -1)) % len(ports)]
 
     # ---- one frame of logic
     def update(self) -> None:
@@ -381,7 +461,7 @@ class App:
             label, col = "NO LINK", (230, 70, 70)
         pg.draw.rect(s, col, (W - 330, 22, 290, 48), border_radius=24)
         self.text(label, 34, (10, 12, 16), W - 185, 46, "center")
-        host = self.cfg["host"] if not self.demo else "demo"
+        host = "demo" if self.demo else (f"USB {self.cfg['serial_port']}" if self.cfg.get("serial_port") else self.cfg["host"])
         self.text(f"{host}", 26, (140, 150, 170), W - 40, 82, "topright")
 
         self.draw_battery()
@@ -404,7 +484,11 @@ class App:
         self.panel(40, 110, 370, 650, "BATTERY AND ATTITUDE")
         fb = self.link.feedback
         v = fb.get("v")
-        if isinstance(v, (int, float)):
+        if isinstance(v, (int, float)) and v < NO_BATT_V:
+            self.text("NO BATTERY", 64, (110, 170, 240), 62, 190)
+            self.text(f"{v:.1f} V. Board on USB power", 26, (200, 208, 222), 62, 284)
+            self.text("Likely dev mode: motors off", 26, (140, 150, 170), 62, 318)
+        elif isinstance(v, (int, float)):
             col = (230, 70, 70) if v < LOW_V else (230, 180, 50) if v < WARN_V else (60, 200, 110)
             self.text(f"{v:.1f} V", 100, col, 62, 178)
             frac = max(0.0, min(1.0, (v - 9.0) / (12.6 - 9.0)))
@@ -438,7 +522,8 @@ class App:
         self.text(f"Speed {int(speed_scale(rt) * 100)} %  (RT)", 30, (140, 150, 170), 640, 625, "center")
         self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 26, (110, 118, 135), 640, 670, "center")
         if self.pad:
-            self.text(self.pad.name[:34], 22, (110, 118, 135), 640, 715, "center")
+            src = getattr(self.pad, "source", "")
+            self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, (110, 118, 135), 640, 715, "center")
 
     def draw_controls(self) -> None:
         self.panel(880, 110, 360, 650, "CONTROLS")
@@ -460,23 +545,27 @@ class App:
     def draw_settings(self) -> None:
         pg, s = self.pg, self.screen
         self.dim()
-        pg.draw.rect(s, (34, 40, 52), (200, 150, 880, 500), border_radius=22)
-        self.text("SETTINGS", 48, (235, 240, 250), 240, 175)
-        self.text("Rover address", 30, (140, 150, 170), 240, 260)
+        pg.draw.rect(s, (34, 40, 52), (200, 90, 880, 620), border_radius=22)
+        self.text("SETTINGS", 48, (235, 240, 250), 240, 112)
+        usb = bool(self.edit["port"])
+        self.text("Rover address (Wi-Fi)" + ("  - not used while USB is chosen" if usb else ""), 30, (140, 150, 170), 240, 180)
         for i, o in enumerate(self.edit["ip"]):
             x = 240 + i * 150
             sel = self.field == i
-            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 300, 120, 70), border_radius=12)
-            self.text(str(o), 48, (255, 255, 255), x + 60, 335, "center")
+            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 220, 120, 70), border_radius=12)
+            self.text(str(o), 48, (150, 156, 170) if usb else (255, 255, 255), x + 60, 255, "center")
         for j, (label, val) in enumerate((("Max speed", f"{self.edit['linear']:.2f} m/s"),
                                           ("Max turn rate", f"{self.edit['angular']:.1f} rad/s"))):
             sel = self.field == 4 + j
             x = 240 + j * 400
-            self.text(label, 30, (140, 150, 170), x, 400)
-            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 440, 340, 70), border_radius=12)
-            self.text(val, 44, (255, 255, 255), x + 170, 475, "center")
-        self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)", 26, (170, 178, 195), 240, 550)
-        self.text("A: save and reconnect      B: cancel", 28, (235, 240, 250), 240, 590)
+            self.text(label, 30, (140, 150, 170), x, 310)
+            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 350, 340, 70), border_radius=12)
+            self.text(val, 44, (255, 255, 255), x + 170, 385, "center")
+        self.text("Connection", 30, (140, 150, 170), 240, 440)
+        pg.draw.rect(s, (70, 110, 190) if self.field == 6 else (50, 56, 70), (240, 480, 740, 70), border_radius=12)
+        self.text(f"USB serial  {self.edit['port']}" if usb else "Wi-Fi (rover address above)", 44, (255, 255, 255), 610, 515, "center")
+        self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)", 26, (170, 178, 195), 240, 590)
+        self.text("A: save and reconnect      B: cancel", 28, (235, 240, 250), 240, 635)
 
     def draw_warning(self) -> None:
         pg, s = self.pg, self.screen
@@ -496,7 +585,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -516,15 +605,14 @@ def main() -> None:
 
     if demo:
         fail = args.scenario == "nolink"
-        link = Link(lambda: DemoTransport(fail=fail))
-    elif cfg.get("serial_port"):
-        link = Link(lambda: SerialTransport(cfg["serial_port"]))
+        volts = 0.6 if args.scenario == "usbpower" else 11.6
+        link = Link(lambda: DemoTransport(fail=fail, v=volts))
     else:
-        link = Link(lambda: HttpTransport(cfg["host"]))
+        link = Link(make_factory(cfg))
 
     def open_pad():
         if pygame.joystick.get_count():
-            return RealPad(pygame.joystick.Joystick(0), cfg["layout"])
+            return RealPad(pygame.joystick.Joystick(0), cfg["layout"], 0)
         return None
 
     pad = open_pad() or (DemoPad(active=args.scenario in ("main", "stopped")) if demo else None)

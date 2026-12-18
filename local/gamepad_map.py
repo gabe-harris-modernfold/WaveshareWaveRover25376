@@ -1,15 +1,38 @@
 """Pure gamepad mapping helpers (no pygame, no side effects). Shared by teleop_gamepad.py and deck/rover_deck.py."""
-from typing import Tuple
+from typing import Optional, Tuple
 
-# Axis and button indices as pygame 2 / SDL reports them. They differ by OS, so check with `teleop_gamepad.py --probe`.
+# Raw axis and button indices differ by pad, driver and OS. Prefer layout_from_sdl(): SDL's game-controller database
+# names every input of a known pad. These tables are only the fallback for a pad SDL does not know.
 LAYOUTS = {
-    # Linux xpad driver and Steam Input's virtual Xbox 360 pad (the Steam Deck).
+    # Linux xpad driver (an Xbox 360 pad). NOT the Steam Deck: SDL opens the Deck's own controls through its HIDAPI
+    # driver, with a different numbering (RB is button 10 there; button 5 is the Steam button). Measured 2026-12-18.
     "linux": {"lx": 0, "ly": 1, "rx": 3, "ry": 4, "lt": 2, "rt": 5,
               "a": 0, "b": 1, "x": 2, "y": 3, "lb": 4, "rb": 5, "back": 6, "start": 7},
     # Windows XInput.
     "windows": {"lx": 0, "ly": 1, "rx": 2, "ry": 3, "lt": 4, "rt": 5,
                 "a": 0, "b": 1, "x": 2, "y": 3, "lb": 4, "rb": 5, "back": 6, "start": 7},
 }
+
+# SDL game-controller names -> the short names used here.
+SDL_NAMES = {"a": "a", "b": "b", "x": "x", "y": "y", "back": "back", "start": "start",
+             "leftshoulder": "lb", "rightshoulder": "rb", "dpup": "up", "dpdown": "down", "dpleft": "left",
+             "dpright": "right", "leftx": "lx", "lefty": "ly", "rightx": "rx", "righty": "ry",
+             "lefttrigger": "lt", "righttrigger": "rt"}
+REQUIRED = ("lx", "ly", "rx", "rt", "a", "b", "rb")
+
+
+def layout_from_sdl(mapping: dict) -> Optional[dict]:
+    """Turn SDL's controller mapping ({"rightshoulder": "b10", "rightx": "a2", ...}) into a layout dict.
+
+    Only plain button ("bN") and full-axis ("aN") entries are used; hats, half axes and inverted axes are skipped.
+    Returns None when an input the rover needs is missing, so the caller falls back to LAYOUTS.
+    """
+    out: dict = {}
+    for sdl, ours in SDL_NAMES.items():
+        v = str(mapping.get(sdl, ""))
+        if len(v) > 1 and v[0] in "ab" and v[1:].isdigit():
+            out[ours] = int(v[1:])
+    return out if all(k in out for k in REQUIRED) else None
 
 
 def deadzone(x: float, dz: float = 0.15) -> float:

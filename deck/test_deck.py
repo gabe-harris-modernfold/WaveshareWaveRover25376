@@ -204,6 +204,103 @@ def test_first_run_warning_blocks_until_a():
             pass
 
 
+class FakeSerial(rd.SerialTransport):
+    """A SerialTransport that opens no port: writes always succeed, replies only while answer is True."""
+
+    def __init__(self):
+        self.log, self.answer, self._h = [], True, None
+
+    def send(self, cmd):
+        self.log.append(cmd)
+        if self.answer and cmd.get("T") == 130 and self._h:
+            self._h({"T": 1001, "r": 0.0, "p": 0.0, "v": 11.1})
+
+    def start_reader(self, h):
+        self._h = h
+
+    def close(self):
+        pass
+
+
+def test_serial_link_counts_replies_not_writes():
+    tr = FakeSerial()
+    tr.answer = False
+    link = rd.Link(lambda: tr)
+    try:
+        time.sleep(0.5)
+        assert not link.ok and not link.ever_ok                  # writes went out, but nobody answered
+        assert wait(lambda: link.err == "no reply from rover", 5.0)
+        tr.answer = True
+        assert wait(lambda: link.ok and link.err == "", 3.0)
+        n = sum(1 for m in tr.log if m.get("T") == 136)
+        assert n >= 2                                            # heartbeat set again once replies returned
+        tr.answer = False
+        assert wait(lambda: not link.ok, 5.0)
+    finally:
+        link.close()
+
+
+def test_deck_dpad_buttons_edit_settings():
+    app, link, pad, tr = make()
+    try:
+        pad.m = rd.layout_from_sdl({"a": "b0", "b": "b1", "x": "b2", "y": "b3", "back": "b4", "start": "b6",
+                                    "leftshoulder": "b9", "rightshoulder": "b10", "dpup": "b11", "dpdown": "b12",
+                                    "dpleft": "b13", "dpright": "b14", "leftx": "a0", "lefty": "a1",
+                                    "rightx": "a2", "righty": "a3", "lefttrigger": "a4", "righttrigger": "a5"})
+        press = lambda b: app.handle(pygame.event.Event(pygame.JOYBUTTONDOWN, button=b))  # noqa: E731
+        press(4)                                                 # View (Back) opens settings
+        assert app.mode == "settings"
+        first = app.edit["ip"][0]
+        press(11)                                                # D-pad up: first octet +1
+        press(14)                                                # D-pad right: next field
+        assert app.edit["ip"][0] == (first + 1) % 256 and app.field == 1
+        press(1)                                                 # B cancels
+        assert app.mode == "main"
+        press(5)                                                 # the Steam button does nothing here
+        assert not app.estop and app.mode == "main"
+    finally:
+        link.close()
+
+
+def test_settings_connection_cycles_to_usb():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        app.open_settings()
+        app.edit["ports"] = ["", "/dev/ttyUSB0"]
+        app.field = 6
+        app.on_hat(0, 1)
+        assert app.edit["port"] == "/dev/ttyUSB0"
+        app.on_button("a")
+        assert app.cfg["serial_port"] == "/dev/ttyUSB0" and app.mode == "main"
+        app.open_settings()
+        app.edit["ports"], app.field = ["", "/dev/ttyUSB0"], 6
+        app.on_hat(0, -1)
+        assert app.edit["port"] == ""                            # back to Wi-Fi
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_battery_panel_says_no_battery_on_usb_power():
+    app, link, pad, tr = make()
+    try:
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt)
+        for v, expect, absent in ((0.6, "NO BATTERY", "LOW BATTERY"), (9.8, "LOW BATTERY", "NO BATTERY"),
+                                  (12.1, "12.1 V", "LOW BATTERY")):
+            shown.clear()
+            link.feedback = {"v": v}
+            app.draw_battery()
+            joined = " | ".join(shown)
+            assert expect in joined and absent not in joined, (v, joined)
+    finally:
+        link.close()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

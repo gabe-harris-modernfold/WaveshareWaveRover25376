@@ -1,6 +1,6 @@
 # Spec: Rover Deck (Steam Deck controller app)
 
-**Status: v1 approved and built (2026-12-16), tested with fakes only. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
+**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); not yet driven (no battery fitted). See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
 is the starting point; this spec says what the app adds and what it must not do.
 
 ## 1. Purpose
@@ -119,7 +119,7 @@ Steam Deck (Rover Deck)
 
 ## 7. Packaging and install (level A)
 
-- `deck/install.sh`: creates a virtual environment (SteamOS's system folders are read-only), installs `pygame`, writes a
+- `deck/install.sh`: creates a virtual environment (SteamOS's system folders are read-only), installs `pygame-ce` and `pyserial`, writes a
   `.desktop` entry and icon so the app appears in Steam's **Add a Non-Steam Game** list.
 - Steam steps (once): Desktop Mode, Games, Add a Non-Steam Game, tick Rover Deck, set the controller layout to **Gamepad**.
 - Artwork (grid, hero, logo, icon) is added by hand or from SteamGridDB, as for any non-Steam game.

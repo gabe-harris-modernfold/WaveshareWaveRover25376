@@ -3,8 +3,47 @@
 Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../project/deck-app-spec.md). Code:
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
-**Status (2026-12-16):** v1 built. Tested on a Windows PC with a simulated pad and a fake rover (8 safety drills pass,
-screens rendered headless). **Not yet run on a real Deck or real rover** ⚠️.
+**Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
+own controls. All 20 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V). `T:130` over HTTP answered in about 20 ms from the Deck. **Not yet driven** ⚠️ (no battery fitted).
+
+## Put the rover on your home Wi-Fi
+
+The rover starts as its own access point (UGV, 192.168.4.1). For the Deck to reach it on your home network, join it once
+over USB from a PC, then put the address it prints into Rover Deck's Settings:
+
+```bash
+python firmware/tools/wifi_join.py --port COM3        # /dev/ttyUSB0 on Linux
+```
+
+It asks for the network name (2.4 GHz only) and password; the password is not shown or saved on the PC. The rover keeps
+its own access point too (mode 3, AP+STA), saves both to flash and rejoins on every boot. The address is also on the OLED
+as `ST:<ip>`. Give the rover a fixed address (DHCP reservation) in your router so Settings stays right. If the join
+fails, the rover falls back to its own access point after 15 s and USB still works; run the script again. It uses one
+`T:407` rather than `T:403` + `T:401` because of firmware defect F23 ([firmware](../subsystems/firmware/README.md)).
+
+## What the Deck test found
+
+Found and fixed on 2026-12-18:
+
+- **Button mapping was wrong on the Deck.** SDL opens the Deck's controls as "Steam Deck" through its own HIDAPI driver,
+  not as an Xbox 360 pad. It numbers them differently: R1 is button 10 (button 5 is the **Steam** button), View is 4,
+  Menu is 6, the right stick's X axis is 2, and the D-pad is buttons 11–14 with no hat. The app now reads the names from
+  SDL's game-controller database (`layout_from_sdl` in `local/gamepad_map.py`) and only falls back to the fixed tables
+  for a pad SDL doesn't know. Confirmed by pressing every button on the Deck and logging what SDL reported. The pad name on
+  the main screen says "(SDL mapping)" when this works.
+- **pygame would not install.** SteamOS has no compiler and plain pygame has no wheel for Python 3.14, so the requirements
+  now use **pygame-ce** (same `import pygame`) and add **pyserial** for the USB link.
+- **USB serial** can now be chosen in Settings (Connection row), and saving Settings keeps it. Before, saving always
+  switched back to Wi-Fi.
+- **NO LINK over USB:** a serial write succeeds even with the rover off, so over USB the link now counts only replies
+  to the 1 s `T:130` poll. No reply for 3 s shows NO LINK ("no reply from rover"), and the heartbeat is set again when
+  replies return.
+- **The USB port list offered the wrong ports.** On the Deck, the built-in controller is itself a USB serial device
+  (`/dev/ttyACM0`, Valve 28de:1205), and there are 31 motherboard `/dev/ttyS*` ports. Sending rover commands to either
+  is wrong, so the list now shows only USB adapters and skips Valve's devices.
+- **The 11.6 V in demo mode** is the fake rover's fixed value. The real rover reads about 0.6 V on USB power alone, so below 6 V the panel now says **NO BATTERY**, "Board on
+  USB power", "Likely dev mode: motors off" instead of a red LOW BATTERY. Preview: `--scenario usbpower`.
 
 ## Install (on the Deck, Desktop Mode)
 
@@ -21,6 +60,9 @@ bash deck/install.sh
 
 To update, `git pull` and run the installer again.
 
+The installer also writes `~/.local/share/applications/rover-deck.desktop`. For an icon on the Desktop Mode desktop, copy
+it to `~/Desktop/` and make it executable (`chmod +x`); the first launch asks whether to run it.
+
 ## Use
 
 | Input | Action |
@@ -32,8 +74,11 @@ To update, `git pull` and run the installer again.
 | **B** | STOP. Release and press RB again to drive |
 | **X** | Lights |
 | **Y** | OLED message "Deck connected" |
-| **View** (Back) | Settings: rover address, maximum speed and turn rate. D-pad to edit, A saves, B cancels |
-| Hold **Start** 1 s | Quit |
+| **View** (Back) | Settings: rover address, maximum speed and turn rate, connection (Wi-Fi or a USB serial port). D-pad to edit, A saves, B cancels |
+| Hold **Menu** (Start) 1 s | Quit |
+
+On the Deck, RB is **R1**, RT is **R2**, and Start is the **Menu** button (three lines). The **…** button and the
+Steam button are not used.
 
 Screens: the main screen shows link state, battery, roll, pitch, board temperature, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.
@@ -56,13 +101,18 @@ python deck/test_deck.py                               # safety drills
 
 ## Known unknowns ⚠️
 
-- Whether Steam presents the Deck as a gamepad to a non-Steam shortcut with the Gamepad layout (expected, unconfirmed). If the
-  screen says NO CONTROLLER, run `python local/teleop_gamepad.py --probe` to see what is visible.
-- Axis and button numbers (`linux` layout in `local/gamepad_map.py`) are unconfirmed on the Deck.
-- `T:130` over HTTP: from the v0.9 source, `/js` runs the command and returns the feedback frame (roll, pitch, yaw, `v`) as
-  the HTTP body, so the battery should show. Not yet seen on a real rover. If it doesn't, the battery shows "no battery
-  data yet" while the link still shows OK.
-- **Board temperature will show "--"**: v0.9 does not send `temp` in the base feedback (`ugv_advance.h:398`).
+- Launched from Konsole or the desktop icon in Desktop Mode, the app sees the Deck's controls directly (verified
+  2026-12-18). Launched from Gaming Mode as a non-Steam game, Steam may instead present its virtual Xbox pad. The SDL
+  mapping should handle either, but that path is not yet tested ⚠️. If the screen says NO CONTROLLER, run
+  `python local/teleop_gamepad.py --probe` to see what is visible.
+- **Board temp** is the ESP32 chip's own sensor (`temp` in `T:1001`, project firmware only; stock v0.9 shows "--"). It
+  reads about 70 °C at idle and is uncalibrated, so read it as a trend, not air temperature. The IMU's sensor (about
+  31 °C) is only in `T:1002`, which the app does not poll.
+- **Address clash:** the default rover address is 192.168.4.1, the rover's own access point. On a home network whose router
+  is also 192.168.4.1, that address reaches the router, not the rover; set the rover's home address in Settings. With
+  the router on 192.168.4.0/22, the rover's own AP subnet (192.168.4.0/24) overlaps the home one, yet replies from its
+  home address (192.168.4.79) reached the Deck and the PC every time (2026-12-18). A Deck joined to the rover's own AP
+  instead is not tested.
 - Wi-Fi range is unknown ([open question 24](../ai-context/open-questions.md)). Test in the router's room first.
 
 ## Releasing on Steam later

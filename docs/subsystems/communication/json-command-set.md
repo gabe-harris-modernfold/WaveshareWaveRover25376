@@ -138,6 +138,12 @@ Arm geometry constants (from `ugv_config.h`): L1 126.06 mm, L2A 236.82, L2B 30.0
 | 407 | CMD_WIFI_CONFIG_CREATE_BY_INPUT | `{"T":407,"mode":3,"ap_ssid":"UGV",...}` |
 | 408 | CMD_WIFI_STOP | `{"T":408}` |
 
+To join a home network, send one `T:407` (joins and saves in the same call), not `T:403` then `T:401`/`T:406`: the
+firmware keeps the network name and password as pointers into the last command's buffer, so a second command can save
+the wrong values (defect F23, [firmware](../firmware/README.md)). `firmware/tools/wifi_join.py` does this and prompts
+for the password. Verified 2026-12-18: the rover joined as 192.168.4.79 and answered `/js` from the Deck. While
+connecting, `T:407` blocks the main loop for up to 15 s.
+
 `data/wifiConfig.json` in the vendor source ships with Waveshare's office credentials and AP name `RoArm`. Replace it before building custom firmware.
 
 ## Bus servos and system

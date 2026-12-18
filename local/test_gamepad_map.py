@@ -5,6 +5,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 sys.path.insert(0, os.path.dirname(__file__))
 
+from gamepad_map import layout_from_sdl  # noqa: E402
 from teleop_gamepad import deadzone, sticks_to_twist, trigger01  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
@@ -47,6 +48,30 @@ def test_heartbeat_rejects_unsafe_values():
             continue
         raise AssertionError(f"heartbeat({bad}) was accepted")
     assert c.heartbeat(1000) == {"T": 136, "cmd": 1000}
+
+
+# SDL's mapping for the Steam Deck's own controls (HIDAPI driver), as SDL 2.32 reports it on SteamOS. Every entry the
+# rover uses was confirmed by pressing the buttons on a real Deck on 2026-12-18.
+DECK_SDL = {"a": "b0", "b": "b1", "x": "b2", "y": "b3", "back": "b4", "guide": "b5", "start": "b6", "leftstick": "b7",
+            "rightstick": "b8", "leftshoulder": "b9", "rightshoulder": "b10", "dpup": "b11", "dpdown": "b12",
+            "dpleft": "b13", "dpright": "b14", "misc1": "b15", "leftx": "a0", "lefty": "a1", "rightx": "a2",
+            "righty": "a3", "lefttrigger": "a4", "righttrigger": "a5", "platform": "Linux"}
+
+
+def test_sdl_layout_for_the_deck():
+    m = layout_from_sdl(DECK_SDL)
+    assert m["rb"] == 10 and m["lb"] == 9            # not 5: button 5 is the Steam (guide) button on the Deck
+    assert m["rx"] == 2 and m["ly"] == 1 and m["rt"] == 5
+    assert (m["back"], m["start"]) == (4, 6)
+    assert (m["up"], m["down"], m["left"], m["right"]) == (11, 12, 13, 14)
+
+
+def test_sdl_layout_skips_hats_and_needs_the_drive_inputs():
+    xbox = {"a": "b0", "b": "b1", "rightshoulder": "b5", "leftx": "a0", "lefty": "a1", "rightx": "a3",
+            "righttrigger": "a5", "dpup": "h0.1", "lefttrigger": "+a2"}
+    m = layout_from_sdl(xbox)
+    assert m["rb"] == 5 and "up" not in m and "lt" not in m
+    assert layout_from_sdl({"a": "b0"}) is None
 
 
 if __name__ == "__main__":
