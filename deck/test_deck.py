@@ -379,6 +379,85 @@ def test_one_hand_squeeze_to_go_thumb_points():
             pass
 
 
+def centre(rect, frac=0.5):
+    x, y, w, h = rect
+    return x + w * frac, y + h / 2
+
+
+def test_taps_never_drive_and_reach_the_right_buttons():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        assert wait(lambda: link.ok)
+        # the first-run warning: a tap beside the button does nothing, a tap on it clears the warning
+        app.mode = "warning"
+        assert not app.tap(260, 230) and app.mode == "warning"
+        assert app.tap(*centre(rd.WARN_OK_RECT)) and app.mode == "main"
+        # tapping anywhere on the main screen never makes the rover move (RB not held)
+        for x in range(0, rd.W, 20):
+            for y in range(0, rd.H, 20):
+                app.mode, app.estop = "main", False
+                app.tap(x, y)
+                step(app)
+                assert app.drive == (0.0, 0.0), (x, y)
+        app.mode, app.lights = "main", False
+        assert wait(lambda: not link._oneshots)                              # let the grid's light/OLED sends go out
+        tr.log.clear()
+        rows = {r[3]: i for i, r in enumerate(app.control_rows())}
+        row = lambda b: (1000, rd.ROW_Y0 + rows[b] * rd.ROW_DY + 20)
+        assert app.tap(*row("x")) and app.lights
+        assert wait(lambda: rd.c.io_pwm(255, 255) in tr.log)
+        pad.btn["rb"], pad.ax["ly"] = True, -1.0                             # driving, then tap STOP
+        step(app)
+        assert app.drive != (0.0, 0.0)
+        assert app.tap(*row("b")) and app.estop
+        step(app)
+        assert app.drive == (0.0, 0.0)
+        pad.btn["rb"] = False
+        step(app)
+        # settings: tap ends of a field to step it, the middle of a choice to cycle, then Save
+        assert app.tap(*row("back")) and app.mode == "settings"
+        lin = app.edit["linear"]
+        app.tap(*centre(rd.FIELD_RECTS[4], 0.9))
+        assert app.field == 4 and abs(app.edit["linear"] - (lin + 0.05)) < 1e-9
+        app.tap(*centre(rd.FIELD_RECTS[4], 0.1))
+        assert abs(app.edit["linear"] - lin) < 1e-9
+        app.tap(*centre(rd.FIELD_RECTS[1], 0.5))                             # middle of a number: select only
+        assert app.field == 1 and app.edit["ip"] == app._edit_from_cfg()["ip"]
+        app.tap(*centre(rd.FIELD_RECTS[6], 0.5))
+        assert app.edit["sticks"] == "one"
+        app.tap(*centre(rd.CANCEL_RECT))
+        assert app.mode == "main" and app.cfg["sticks"] == "two"             # cancel keeps the old value
+        app.open_settings()
+        app.tap(*centre(rd.FIELD_RECTS[6], 0.5))
+        app.tap(*centre(rd.SAVE_RECT))
+        assert app.mode == "main" and app.cfg["sticks"] == "one"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_finger_events_tap_and_touch_mouse_copies_are_ignored():
+    app, link, pad, tr = make()
+    try:
+        app.mode = "warning"
+        x, y = centre(rd.WARN_OK_RECT)
+        app.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)), touch=True))
+        assert app.mode == "warning"                                         # SDL's copy of a touch
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        app.handle(pygame.event.Event(pygame.FINGERDOWN, x=x / rd.W, y=y / rd.H, touch_id=0, finger_id=0))
+        assert app.mode == "main"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

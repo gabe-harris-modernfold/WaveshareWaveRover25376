@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 24 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 26 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. Not yet driven on the floor ⚠️.
 
 ## Put the rover on your home Wi-Fi
@@ -99,6 +99,24 @@ thumb only points the way:
 Stick centred also stops. If LT is already squeezed when the mode starts, the screen says LET GO OF LT FIRST and
 nothing moves until it has been released once. LB, RB and the right stick do nothing in this mode. Everything else,
 including the safety behaviour, is the same.
+
+**Touch.** The screen also answers taps, and a tap can never make the rover move (driving stays on RB or LT):
+
+| Tap | Does |
+|---|---|
+| **B / STOP**, **X / Lights**, **Y / OLED message**, **View / Settings** rows (marked ▸) | The same as the button |
+| A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Sticks, Connection or Power steps to the next choice |
+| **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
+| The black button on the first-run warning | Clears it |
+
+The drill `test_taps_never_drive_and_reach_the_right_buttons` taps every 20 px of the main screen and checks nothing
+moves. On the Deck, SDL sends each touch both as a finger event and as a copy marked as a mouse touch; the app acts on
+the finger event and ignores the copy, so one tap is one press. Tried by hand on the Deck's screen (2026-12-18): one tap on X toggled the lights once.
+
+**Look (2026-12-18):** an "under construction" job site in yellow and black, a nod to the bumblebee-striped muscle cars
+of the late 60s: a yellow header with a twin black band, caution-tape trim and panel title bars, square bolted panels,
+and a small cartoon bee. Green still means go or OK and red still means stop or fault. The colours are named at the top
+of `rover_deck.py` (`YEL`, `BLK`, …).
 
 Screens: the main screen shows link state, battery, roll, pitch, board temperature, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.

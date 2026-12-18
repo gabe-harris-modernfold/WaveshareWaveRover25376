@@ -77,10 +77,14 @@ does not, the screen shows link state from request success only and hides the ba
 | Back (View) | Settings |
 | Hold Start 1 s | Quit |
 
+Touch (added 2026-12-18): tapping the STOP, Lights, OLED and Settings rows does the same as the button. A tap can never
+make the rover move. Tried by hand on the Deck (2026-12-18).
+
 ### Settings (v1)
 
 - Rover address, edited with the D-pad (four numbers, up/down changes, left/right moves). USB serial port as an alternative.
 - Maximum speed and turn rate.
+- By touch as well: tap a field to select it, its ends to step it, and SAVE or CANCEL.
 - Saved to `~/.config/wave-rover/deck.json`.
 
 ### Later (not v1)
