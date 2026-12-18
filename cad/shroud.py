@@ -1,4 +1,4 @@
-"""Build, check and export the printed PETG motor shroud (hood + belly clip).
+"""Build, check and export the printed PETG motor shroud (hood + belly clip) and the tab-slot plug.
 
     python cad/shroud.py                              # stock N20 motors
     python cad/shroud.py --set drivetrain.encoder=true   # DCGM-N20 encoder motors (taller rear box)
@@ -6,11 +6,12 @@
 
 Writes to cad/out/shroud/ (git-ignored):
     motor_shroud_hood.stl / motor_shroud_clip.stl   print-ready, mm: hood flange down, clip on its outboard face
-    motor_shroud.step                               both parts, print orientation
+    motor_slot_plug.stl                             print-ready: lip on the bed, stem up (also fits with the stock clamp)
+    motor_shroud.step                               all three parts, print orientation
     fit_check.json                                  interference and clearance against the rover model
     render_*.png                                    previews (--render)
 
-One hood and one clip per motor; the same files fit all four corners.
+One hood, one clip and one plug per motor; the same files fit all four corners.
 """
 
 from __future__ import annotations
@@ -31,10 +32,12 @@ from wave_rover_cad.geom import box  # noqa: E402
 from wave_rover_cad.mesh import VIEWS, render, to_mesh  # noqa: E402
 
 VIEWS.setdefault("cut", (205.0, 20.0))  # from -x, looking at the x = 0 cut face
-from wave_rover_cad.shroud import CLIP_COLOR, PETG_DENSITY, SHROUD_COLOR, belly_clip, datums, hood  # noqa: E402
+VIEWS.setdefault("below", (35.0, -35.0))  # from under the bottom plate (the slot plug)
+from wave_rover_cad.shroud import CLIP_COLOR, PETG_DENSITY, SHROUD_COLOR, belly_clip, datums, hood, slot_plug  # noqa: E402
 
 # parts of the front-left corner that the shroud must not touch (anything else is far away)
-NEIGHBOURS = ("front_left_motor_", "front_left_rim", "front_left_tyre", "front_left_nut", "wall_left",
+NEIGHBOURS = ("front_left_motor_", "front_left_rim", "front_left_tyre", "front_left_screw",
+              "front_left_coupler", "front_left_slot_plug", "wall_left",
               "bottom_plate", "ups_module", "ups_insulator", "front_right_shroud", "tub_web", "driver_board")
 
 
@@ -49,12 +52,13 @@ def to_print(shape: cq.Shape, on_outboard_face: bool = False) -> cq.Shape:
 
 def fit_check(parts) -> dict:
     by_name = {q.name: q.shape for q in parts}
-    mine = {k: by_name[f"front_left_{k}"] for k in ("shroud", "shroud_clip")}
+    mine = {k: by_name[f"front_left_{k}"] for k in ("shroud", "shroud_clip", "slot_plug")}
     report: dict[str, dict] = {}
     for k, s in mine.items():
         rows = {}
         for name, other in by_name.items():
-            if not name.startswith(NEIGHBOURS) or name.startswith("front_left_shroud"):
+            if not name.startswith(NEIGHBOURS) or name == f"front_left_{k}" or \
+                    (k != "slot_plug" and name.startswith("front_left_shroud")):
                 continue
             a, b = s.BoundingBox().enlarge(3), other.BoundingBox()
             if a.xmax < b.xmin or b.xmax < a.xmin or a.ymax < b.ymin or b.ymax < a.ymin or a.zmax < b.zmin or b.zmax < a.zmin:
@@ -79,23 +83,26 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    h, c = hood(p), belly_clip(p)
-    for name, s in (("hood", h), ("clip", c)):
+    h, c, g = hood(p), belly_clip(p), slot_plug(p)
+    for name, s in (("hood", h), ("clip", c), ("plug", g)):
         assert s.isValid(), f"{name} is not a valid solid"
         assert len(s.Solids()) == 1, f"{name} has {len(s.Solids())} solids"
     hp, cp = to_print(h), to_print(c, on_outboard_face=True)
+    gp = to_print(g)                                     # lip on the bed, stem up
     to_mesh(hp, tol=0.01, ang=0.1).export(out / "motor_shroud_hood.stl")
     to_mesh(cp, tol=0.01, ang=0.1).export(out / "motor_shroud_clip.stl")
+    to_mesh(gp, tol=0.01, ang=0.1).export(out / "motor_slot_plug.stl")
     asm = cq.Assembly(name="motor_shroud")
     asm.add(hp, name="hood", color=cq.Color(*SHROUD_COLOR))
     asm.add(cp.translate((0, 25, 0)), name="belly_clip", color=cq.Color(*CLIP_COLOR))
+    asm.add(gp.translate((0, -25, 0)), name="slot_plug", color=cq.Color(*SHROUD_COLOR))
     asm.export(str(out / "motor_shroud.step"))
 
     info = {
         "motor": "DCGM-N20 encoder" if p.drivetrain.encoder else "stock GF12-N20",
         "datums": {k: round(v, 2) for k, v in datums(p).items()},
     }
-    for name, s in (("hood", hp), ("clip", cp)):
+    for name, s in (("hood", hp), ("clip", cp), ("plug", gp)):
         bb = s.BoundingBox()
         info[name] = {"size_mm": [round(bb.xlen, 2), round(bb.ylen, 2), round(bb.zlen, 2)],
                       "volume_mm3": round(s.Volume(), 1), "mass_g_petg": round(s.Volume() * PETG_DENSITY / 1000, 2)}
@@ -121,11 +128,13 @@ def main(argv: list[str] | None = None) -> int:
         crop = box(48.5, 30, 40, 60, 60, 60)
         items = []
         for q in parts:
-            if q.name.startswith(keep) and not q.name.startswith(("front_left_tyre", "front_left_rim", "front_left_nut")):
+            if q.name.startswith(keep) and not q.name.startswith(("front_left_tyre", "front_left_rim", "front_left_screw")):
                 s = q.shape.intersect(crop) if q.name in ("wall_left", "bottom_plate") else q.shape
                 if s.Volume() > 0.01:
                     items.append((to_mesh(s), q.color))
         render(items, out / "render_installed.png", "iso")
+        render([(to_mesh(g), SHROUD_COLOR)], out / "render_plug_iso.png", "iso")
+        render(items, out / "render_installed_below.png", "below")   # the plug in the tab slot, from underneath
         print("wrote renders to", out, "(z0 =", round(d["z0"], 2), ")")
     print("wrote", out)
     return 0

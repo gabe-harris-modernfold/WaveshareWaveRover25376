@@ -107,14 +107,14 @@ foam gasket and screws into the roof's own corner holes. Its ceiling is the LiDA
 |---|---|---|---|
 | Roof | Foam gasket, 6 × 3 mm closed-cell (EPDM / neoprene) tape ⚠️, compressed to 1.5 | stuck to the roof under the hood's wall and foot | 88.4–89.9 |
 | Deck | Pi Zero 2 W, upside down on the 40-pin header | header | top 99.9 |
-| Expansion plate | Vendor aluminium plate | its 4 standoffs on the deck's 86 × 58 Ø2.05 holes (30 mm ⚠️); the plate's own screws back in the top | top 120.4 |
-| **Carrier (printed PETG, blue)** | 107 × 59 × 3 mm frame + four Ø8 posts, 8 mm tall, ≈ 19 g | **4 × M3 through the plate's existing holes**: the Ø3.2 pair at x −35.9, y ±17, and the middle of the two front slots at x −3.2, y ±24.5. Nuts under the plate | top 123.4 |
-| DFR0969 + 2 × 18650 | Long side along x, USB-A and switches forward | 4 × M3 into heat-set inserts in the carrier posts (replaces the brass posts and acrylic base) | cells top 153.4 |
-| **LiDAR mount (printed PETG, blue)** | Centre pad (5 mm, holds the M2 inserts and the cable slot) in a hole through the lid, a drip flange under the lid's edge, four arms over the cells, and four Ø10 legs. 88 × 96 × 42 mm, ≈ 35 g | **4 × M2.5 down the legs** into the plate's standoff holes (the plate's own screws come out) | pad top 162.4 |
-| **Hood, front piece (printed PETG, tan)** | The traced pod's front: nose, camera face, lamp bezel, corner vents. 105 × 148 × 105 mm, ≈ 63 g. Half of the hole round the LiDAR pad | 2 × captive M3 × 10 into the roof's **front corner holes** (x 61.7, y ±28) | top 162.4; turret to 184 |
-| **Hood, rear piece (printed PETG, tan)** | The traced pod's rear, with the rear panel, the lower rear apron (down to z 31), the charge-jack and power-button holes and the antenna slot. ≈ 69 g. Laps over the front piece | 2 × captive M3 × 10 into the roof's **rear corner holes** (x −61.7, y ±28) | top 162.4 |
-| TPU covers | Cable grommet, 4 hex-key caps (no wall windows: the walls are solid) | friction fit, flanged ⚠️ | — |
-| D500 | Axis at x 0, y 0. **Sensor 0° forward**; connector to the right (−y), single ear left | 3 × M2 into heat-set inserts in the mount's pad | **scan plane 189.6**, top 197.4 |
+| Expansion plate | Vendor aluminium plate | its 4 standoffs on the deck's 86 × 58 Ø2.05 holes (30 mm ⚠️); the plate's own screws back in the top | top 119.7 |
+| **Carrier (printed PETG, blue)** | 107 × 59 × 3 mm frame + four Ø8 posts, 8 mm tall, ≈ 19 g | **4 × M3 through the plate's existing holes**: the Ø3.2 pair at x −35.9, y ±17, and the middle of the two front slots at x −3.2, y ±24.5. Nuts under the plate | top 122.7 |
+| DFR0969 + 2 × 18650 | Long side along x, USB-A and switches forward | 4 × M3 into heat-set inserts in the carrier posts (replaces the brass posts and acrylic base) | cells top 152.7 |
+| **LiDAR mount (printed PETG, blue)** | Centre pad (5 mm, holds the M2 inserts and the cable slot) in a hole through the lid, a drip flange under the lid's edge, four arms over the cells, and four Ø10 legs. 88 × 96 × 42 mm, ≈ 35 g | **4 × M2.5 down the legs** into the plate's standoff holes (the plate's own screws come out) | pad top 161.7 |
+| **Hood, front piece (printed PETG, orange)** | 77 × 141 × 76 mm, ≈ 39 g, with the sloped nose and the lens funnel. Half of the hole round the LiDAR pad. A 6 × 1.2 mm lap flange runs inside the rear piece's walls and under its ceiling | 2 × captive M3 × 10 into the roof's **front corner holes** (x 61.7, y ±28) | lid top 161.7 |
+| **Hood, rear piece (printed PETG, light orange)** | 74 × 141 × 76 mm, ≈ 43 g. The other half of the hole round the LiDAR pad. Closes down over the front piece's lap | 2 × captive M3 × 10 into the roof's **rear corner holes** (x −61.7, y ±28) | lid top 161.7 |
+| TPU covers | **None** (`stack.covers: false`, owner 2026-12-18). The four Ø4 hex-key holes and the mount's 14 × 7 cable slot stay open. `covers: true` brings back the grommet and 4 caps | — | — |
+| D500 | Axis at x 0, y 0. **Sensor 0° forward**; connector to the right (−y), single ear left | 3 × M2 into heat-set inserts in the mount's pad | **scan plane 188.9**, top 196.7 |
 
 ![sealed hood, plan and sections](../../../cad/docs/drawing_stack_plan.png)
 
@@ -125,18 +125,18 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
 - **The config also fits the printed motor shrouds** (`shroud.enabled`, [motor-shroud.md](../drivetrain/motor-shroud.md)). They sit under the deck, well away from the stack. Their ≈ 200 mm³ overlap with the UPS module's holder is already known: the UPS position in the model is estimated.
 - **Clear 360° scan.** The whole hood is below the scan band.
 - **URDF `laser` in `base_link`:** x 0, y 0, z 0.1489, yaw 0.
-- **Centre of mass ≈ 76.8 mm** above the ground, 2 mm behind centre, ≈ 1.3 kg as modelled ⚠️ (boards, UPS with cells and LiDAR are point-mass estimates).
-- **Static tip angles:** 40.2° sideways, 33.4° forward, 31.1° backward. Comfortable: the rover won't climb anything near those slopes.
+- **Centre of mass ≈ 74.9 mm** above the ground, 2 mm behind centre, ≈ 1.3 kg as modelled ⚠️ (boards, UPS with cells and LiDAR are point-mass estimates).
+- **Static tip angles:** 40.2° sideways, 34.0° forward, 31.8° backward. Comfortable: the rover won't climb anything near those slopes.
 
 **The hood.**
-- **Shape: traced from the owner's concept render** (`stack.style: pod`; `cad/concept/pod_concept.webp`, a 2×2 sheet: front, both sides, rear).
+- **Alternative shell, not chosen: `stack.style: pod`**, traced from the owner's concept render (`cad/concept/pod_concept.webp`, a 2×2 sheet: front, both sides, rear). The owner chose the box hood as the prototype (2026-12-17); the traced shell stays in the model as an option. The rest of this bullet describes it.
   - `cad/tools/trace_concept.py` measures the silhouettes and the features on one scale for every view (0.502 mm/px: ground to the hood top = 162.44 mm). It writes them to `cad/concept/pod_trace.json`: front and rear reach and half width at each height, the side-view top and bottom edges, the front-view chin, the turret, the camera face, the lens, the lamp, the corner vents, the side panel and the rear panel.
   - `wave_rover_cad/pod_trace.py` builds the hood from those numbers. It is a ruled loft through horizontal sections. The front half of each section is a superellipse, with its exponent (`stack.pod_nose_n`) set so the corner vents traced in the front and the side views both land on the surface. The skin is the exact 1.2 mm inward offset, so it is 3 lines thick everywhere, slopes included.
   - Recesses fold the skin in 3 mm (`stack.pod_recess`, owner's choice 2026-12-17, so they read like the concept's shadows): the camera face, the corner vents, the side panels and the rear panel. The camera face's floor tapers back to the Ø14 lens hole. The trapezoid is the camera's field of view (≈ 68° wide at the outline, against the HUSKYLENS's assumed 60° ⚠️).
-  - Fit to the concept (`cad/tools/concept_compare.py`, ![overlay](../../../cad/docs/drawing_concept_compare.png)):
-    - front: IoU 0.92, mean edge gap 2.5 mm;
-    - side, counting the chassis's own aluminium side skirts: IoU 0.91, mean 2.8 mm;
-    - rear: IoU 0.80, because the concept's rear panel runs down to z 31, where the real chassis is.
+  - Fit to the concept (`cad/tools/concept_compare.py`, ![overlay](../../../cad/docs/drawing_concept_compare.png)). It compares the hood as seen in each view (the rest of the rover hides what is behind it), on the concept's pixel grid:
+    - front: IoU 0.85, mean edge gap 6.0 mm. The gap is the chin, 12 mm above the front view's line (the side view's chin, as chosen);
+    - side, counting the chassis's own aluminium side skirts: IoU 0.90, mean 3.6 mm. The rear apron shows here and the concept's side view doesn't have it;
+    - rear: IoU 0.88, mean 4.9 mm. The largest gaps (up to 46 mm) are the antenna slot down the apron.
   - **Where it can't follow the concept:**
     - **Wheels.** The concept's wheels are 8 mm further out (hubs at x ±56.8, against the real ±48.5), so the arches are re-centred on the real wheels.
     - **The tan dip between the wheels** is the chassis's aluminium side skirt, not hood.
@@ -147,14 +147,14 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
   - **Lamp:** the round bezel under the face is the concept's light. With the chin raised, the traced Ø21.6 bezel at z 71 no longer fits, so `stack.pod_lamp: fit` scales it into the gap between the chin and the camera face: a Ø10.4 bezel round a Ø5.4 hole at z 77.6 (a 5 mm LED). No part is chosen ⚠️, so it is an open hole. `pod_lamp: traced` or `none` are the other choices.
   - **Rear:** the apron's slot for the antenna runs down to its bottom edge. A Ø14 hole for the charge jack and a Ø18 hole for the power button ⚠️ (positions from the model). A slot round the Wi-Fi antenna lets the rear piece lift off over it.
   - **Masses** (PETG, as modelled): front piece ≈ 63 g, rear piece ≈ 69 g, LiDAR mount ≈ 47 g. With it, the rover's centre of mass is at z 78.1 mm. Tip angles: 39.8° sideways, 33.1° forward, 30.6° backward.
-- **With `stack.style` set to anything but `pod`**, the hood is the earlier box; the next four bullets (box, rim, sloped nose, lens funnel) describe it. The seal, walls, bosses and split below apply to both.
+- **Chosen: `stack.style: box`** (the default). The next four bullets (box, rim, sloped nose, lens funnel) describe it. The seal, walls, bosses and split below apply to both styles.
 - **Box:** 133 × 106 mm walls on the roof, 74 mm tall, inside the deck's flat 136 × 136 area. The rear charging jack, power button and antenna stay outside it.
 - **Rim** (`stack.rim`): a 1.2 mm skirt flares out at 45° from the bottom of the walls to the roof's edges (x ±68.4, where the front and rear bends start; y ±68, the side edges) and ends in a drip lip 0.3 mm above the roof. The whole top is covered, and the 45° prints without supports with the hood lid-down. The roof's side edges have no bend (the side walls are separate), so the rim stops at them.
 - **Walls** are 1.2 mm: three 0.4 mm lines from a 0.4 nozzle (`stack.wrap_t`; change it to suit your slicer's line width).
 - **Ceiling** is 2 mm, except a 5 mm pad under the LiDAR for its 4 mm M2 inserts.
 - **Sloped nose** (`stack.nose`): the front wall stands vertical up to a knee at z 123, then slopes back to meet the lid
   at x 32, about 41° from vertical. The LiDAR and its pad stay where they were (the lid top still runs to x 32). The slope
-  clears the holder's USB-A corner, the cell clips and the cells; the front hex-key holes and their caps sit on the
+  clears the holder's USB-A corner, the cell clips and the cells; the front hex-key holes sit on the
   slope.
 - **Lens funnel** (`stack.lens`, `lens_hole`, `lens_fov`): a round, concave cone in the front wall, centred on the
   expansion plate's flange window (x 57, y 0, z 107.9 ⚠️), where a camera lens goes. It is Ø14 at the lens and opens at
@@ -164,8 +164,8 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
 - **Gasket:** a 4.8 mm inward foot gives a 6 mm land for the foam tape. A Ø6 stub under each screw boss stands on the roof through the foam and stops it at 1.5 mm. That makes the compression set by the screws, not by the plate's ⚠️ standoff height.
 - **Screw bosses:** one in each corner, Ø9, with a 45° corbel up into the wall, so the hood prints lid-down with no supports.
   - The M3 × 10 goes through the boss, the 2 mm deck and the 2 mm tub web, replacing the vendor screw that held the deck to the tub web ⚠️.
-  - The hole in the boss is 2.7 mm, so the screw threads in a few turns and stays put while you lower the piece. Tighten it with a 2.5 mm hex key through the Ø4 hole in the ceiling, then press in the TPU cap.
-- **Openings:** none in the walls (`stack.wrap_windows` is empty, owner's choice 2026-12-16). The USB-A output, the slide switches and the charge ports are reached by lifting a hood piece off (below). The cable grommet closes the LiDAR cable slot; the lens funnel is open. `stack.wrap_windows: [front, charge]` brings back the two windows with TPU plugs: the front one on the slope for the USB-A and switches, the left one over the charge ports.
+  - The hole in the boss is 2.7 mm, so the screw threads in a few turns and stays put while you lower the piece. Tighten it with a 2.5 mm hex key through the Ø4 hole in the ceiling.
+- **Openings:** none in the walls (`stack.wrap_windows` is empty, owner's choice 2026-12-16). The USB-A output, the slide switches and the charge ports are reached by lifting a hood piece off (below). The LiDAR cable slot, the four hex-key holes and the lens funnel are open (no TPU covers). `stack.wrap_windows: [front, charge]` brings back the two windows with TPU plugs: the front one on the slope for the USB-A and switches, the left one over the charge ports.
   - Better long term: run the USB-A output to the Pi inside the hood, and fit a panel-mount waterproof USB-C for charging ⚠️.
 - **Taking it apart:**
   - **Rear piece off** (2 screws; the LiDAR is undisturbed): this exposes the charge ports, the back of the holder, the back of the Pi Zero and the "+" ends of the cells.
@@ -192,16 +192,16 @@ python cad/tools/stack_drawing.py
 The printed parts are exported to `cad/out/lidar/stack/` as STL and STEP, in the model's orientation; flip the hood
 pieces lid-down in the slicer.
 - **PETG** (4 perimeters on the carrier and the mount, 3 on the hood, 30–40 % infill): `dfr0969_carrier`, `stack_lidar_mount` (print it pad-down), `stack_deck` (front piece), `stack_hood_rear`.
-- **TPU 95A:** `stack_grommet`, `stack_caps` (plus `stack_plug_front` / `stack_plug_charge` if you turn the windows back on). The caps export as one file of four, so split them in the slicer.
+- **TPU 95A:** none by default. With `stack.covers: true` the build adds `stack_grommet` and `stack_caps` (one file of four: split it in the slicer), plus `stack_plug_front` / `stack_plug_charge` if the windows are on too.
 
 All dimensions are in `params.Stack`.
 
 **Trade-offs and choices to revisit:**
-- **The scan plane is high (189.6 mm).** The beam sees walls, furniture and people's legs, but it passes over anything lower than about 19 cm: shoes, pet bowls, toys, sofa bases. The front SEN0628 ToF ([sensors](README.md)) has to cover the low near-field. To lower the stack:
+- **The scan plane is high (188.9 mm).** The beam sees walls, furniture and people's legs, but it passes over anything lower than about 19 cm: shoes, pet bowls, toys, sofa bases. The front SEN0628 ToF ([sensors](README.md)) has to cover the low near-field. To lower the stack:
   - Shorter plate standoffs (the 30 mm is ⚠️ unmeasured; 20 mm is the least that clears the plate's front flange).
   - A lower lid (`stack.standoff`). It already sits 4 mm over the cells; measure the real holder first.
   - Shorter carrier posts (`stack.carrier_post_h`; the USB-C socket under the holder PCB needs about 4).
-- **The cable** leaves the connector through the grommet at y −24.8. It runs down inside the hood to the driver board's H7 port through the top window's header slot. It needs about 250 mm of PH2.0 ↔ ZH1.5 cable ⚠️ (route not modelled).
+- **The cable** leaves the connector through the cable slot at y −24.8. It runs down inside the hood to the driver board's H7 port through the top window's header slot. It needs about 250 mm of PH2.0 ↔ ZH1.5 cable ⚠️ (route not modelled).
 - **Future sensors** must stay below 187.6 mm (the scan band) anywhere within the rover's outline, or go above the LiDAR. The plate's front flange is now inside the hood; the lens funnel in the front piece is where a camera in the flange window looks out (a HUSKYLENS 2 would need its own bracket there, below the band).
 
 ### 4.2 Single-payload mounts (no battery pack on the plate)
@@ -214,7 +214,7 @@ All dimensions are in `params.Stack`.
 | Where | Front of the deck, just ahead of the upside-down Pi Zero. Axis at x 45.5, y 0. Body 2.4 mm clear of the Pi; the front ear and the adapter overhang the deck bend by up to 7.5 mm | Front of the expansion plate, axis at x 26, y 0, over the plate's Ø11 cross cut-out |
 | Adapter fixing | 2 × M3 through the deck's front Ø3.2 holes (x 61.725, y ±28), nuts under the deck ⚠️ access | 2 × M3 through the plate's Ø3.2 pair (x 49.8, y ±18.06) |
 | Sensor fixing | 3 × M2 into heat-set inserts in the adapter (the ears are Ø2.5 with Ø4.46 × 2 counterbores) | same |
-| Scan plane | 121.6 mm | 153.6 mm (30 mm ⚠️ standoffs) |
+| Scan plane | 120.9 mm | 152.9 mm (30 mm ⚠️ standoffs) |
 | Orientation | Connector left, **sensor 0° backward** (the only fit ahead of the Pi) | Connector right, sensor 0° forward |
 | URDF `laser` in `base_link` | x 0.0455, y 0, z 0.0809, yaw π | x 0.026, y 0, z 0.1129, yaw 0 |
 | Shadows | None | None |
@@ -225,7 +225,7 @@ the ear pair front and back, with the rear ear's 8.5 mm offset taking it beside 
 reads raw angles on the robot must add 180°.
 
 **The roof mount and the battery pack don't mix.** The DFR0969 on the roof stands 135.3 mm high. It shadows the rear
-≈ 114° of the 121.6 mm roof scan, and a riser tall enough to clear it hits the Pi and the holder. Use the stack.
+≈ 114° of the 120.9 mm roof scan, and a riser tall enough to clear it hits the Pi and the holder. Use the stack.
 
 Keep the optical window band, 23.2 to 33.2 mm above the ears, uncovered all the way round.
 

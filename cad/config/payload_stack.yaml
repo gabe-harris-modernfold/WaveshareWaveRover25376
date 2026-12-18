@@ -13,8 +13,10 @@ stack:
   legs: printed       # or: standoffs (4 x M2.5 brass, then standoff: 40)
   standoff: 37.0
   wrap: true          # printed wall round the tower, printed with the deck (a hood)
-  seal: true          # hood down to the roof on a foam gasket, 4 roof screws, TPU covers
+  seal: true          # hood down to the roof on a foam gasket, 4 roof screws
+  covers: false       # no TPU covers: the hex-key holes and the cable slot stay open
   split: true         # front piece (LiDAR) + rear piece
+  style: box          # straight-walled hood, sloped nose, lens funnel (pod = the traced concept shell)
   carrier: true
   carrier_post_h: 8.0
 shroud:

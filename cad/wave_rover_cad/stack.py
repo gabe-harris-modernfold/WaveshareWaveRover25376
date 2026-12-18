@@ -697,7 +697,7 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
     if p.stack.legs != "printed" and not sealed(p):
         out["stack_standoffs"] = (standoffs(p), STANDOFF_C, 0.0)
     if sealed(p):
-        for name, shape in covers(p).items():
+        for name, shape in (covers(p).items() if p.stack.covers else ()):
             out[name] = (shape, TPU_C, TPU_DENSITY)
         out["stack_gasket"] = (gasket(p), GASKET_C, 0.15)
     return out

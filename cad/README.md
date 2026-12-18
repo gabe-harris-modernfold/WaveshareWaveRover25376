@@ -57,7 +57,7 @@ rear lifts off on its own. Each piece stands on a foam gasket on the roof and is
 corner holes, with solid walls (wall windows optional, `stack.wrap_windows`). Everything is in the `stack` group (`Stack`), and
 `cad/config/payload_stack.yaml` turns it all on. `cad/lidar.py` exports the printed parts and reports the cell-to-lid gap,
 interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_drawing.py` draws the plan and two sections.
-The hood's shape (`stack.style: pod`) is traced from the owner's concept render (`cad/concept/pod_concept.webp`):
+The hood is the straight-walled box (`stack.style: box`, the chosen prototype). An alternative shell, `stack.style: pod`, is traced from the owner's concept render (`cad/concept/pod_concept.webp`):
 `cad/tools/trace_concept.py` writes the outlines to `cad/concept/pod_trace.json`, `wave_rover_cad/pod_trace.py` lofts
 the hood from them, and `cad/tools/concept_compare.py` overlays the model on the concept, with IoU and edge gaps in mm.
 `cad/tools/pod_drawing.py` draws the elevations.
@@ -136,7 +136,7 @@ Outputs go to `cad/out/` (git-ignored):
 ## Frame
 
 `base_footprint`, REP-103: **x forward, y left, z up**, origin on the ground under the chassis centre, millimetres.
-The antenna end is the **rear**. `base_link` is the same frame at axle height (`wheels.axle_height` = 40.7 mm).
+The antenna end is the **rear**. `base_link` is the same frame at axle height (`wheels.axle_height` = 40.0 mm).
 The vendor STL maps in as `x = -y_stl`, `y = x_stl`, `z = z_stl + 35.8`.
 
 ## Changing parameters
@@ -146,7 +146,7 @@ YAML file (`--config file.yaml`):
 
 ```yaml
 wheels:
-  track: 125.0          # firmware TRACK_WIDTH instead of the vendor-STL 129.9 (the motors move with the wheels)
+  track: 125.0          # firmware TRACK_WIDTH instead of the measured 126.68 (the motors move with the wheels)
 payload:
   expansion_plate: true
   ep_standoff: 25.0
@@ -165,7 +165,7 @@ Main groups:
 | `electronics` | driver board / UPS (vendor STEP or simple boxes), header, rear panel, antenna |
 | `payload` | expansion plate (on/off, standoff height), Raspberry Pi Zero 2 W (on/off), DFR0969 holder (on/off, roof or plate placement), D500 LiDAR (on/off, roof or plate) |
 | `lidar` | STL-19P body, head, ears and window; printed adapter (thickness, inserts, bolts, riser) |
-| `stack` | payload stack: sealed hood (box, foot, gasket, roof screws and bosses, lid, split seam and lap, TPU covers), printed legs or brass standoffs, wrap wall / windows / vents, LiDAR deck (thickness, outline, pose, cable slot, window), DFR0969 carrier (frame, posts, inserts, plate bolts), point masses for the centre-of-mass estimate |
+| `stack` | payload stack: sealed hood (box, foot, gasket, roof screws and bosses, lid, split seam and lap, optional TPU covers), printed legs or brass standoffs, wrap wall / windows / vents, LiDAR deck (thickness, outline, pose, cable slot, window), DFR0969 carrier (frame, posts, inserts, plate bolts), point masses for the centre-of-mass estimate |
 
 Parts are positioned from the parameters, so they follow when the parameters change. For example, a new
 `deck_height` moves the shell, skirts, wall tops, web, board standoffs, header, Pi and plate. A new `wheelbase`
@@ -203,23 +203,30 @@ derived.
 2. **Every hole and cut-out** in each aluminium panel, compared at mid-thickness. 78 features match, worst position
    0.026 mm, worst size 0.010 mm. Missing and extra features fail the check.
 3. **Envelope** against the vendor drawing.
-4. **All-pairs interference.** Nothing overlaps except the estimated UPS (⚠️).
+4. **All-pairs interference.** Nothing overlaps except the estimated UPS (⚠️) and bodies inside the vendor
+   driver-board STEP (see the report).
 
 How the sheet metal is modelled:
 - 2 mm sheet with sharp inside corners and an outside bend radius of t, as in the vendor STL. The 90° bends are rounded;
   the 45° bends are left sharp (0.17 mm error).
 - Edges on the 45° panels are cut square to the panel, not vertical.
 
-Simplifications: the tread is blocks, not the vendor pattern, and the open gear train is plausible but not
-tooth-accurate.
+Simplifications: the tread is read from a photo of the stock tyre (shapes approximate), and the open gear train is
+plausible but not tooth-accurate.
 
 ## Findings from building it
 
 - **33.70 mm is ground clearance, not chassis height.** The vendor dimension drawing puts 33.70 between the
   ground and the bottom of the tub. The STL agrees (33.8). The deck is 88.5 mm above the ground.
 - **Wheel track in the vendor STL is 129.9 mm,** not the firmware's `TRACK_WIDTH` = 125 mm. Overall width over the
-  tyres is 172.4 (STL and RaspRover drawing), and 172.4 − 42.5 = 129.9. The product page's 168 mm does not
-  match either. Parameter `wheels.track`.
+  tyres is 172.4 (STL and RaspRover drawing), and 172.4 − 42.5 = 129.9. **Measured on this unit (2026-12-18): 126.7**
+  (tyre middle 25.34 mm out from the side wall) and about 170 over the 43.3 mm tyres, closer to the product page's
+  168. The model uses the measurement. Parameter `wheels.track`.
+- **The stock wheel is smaller than the vendor STL's** (calipers 2026-12-18): tyre 80.0 over the lugs (STL 81.2),
+  43.3 wide (42.5), rim 51.17 (53.7; the DXF hub circle is 51.1). It sits on a brass 12 mm hex coupler on the
+  D-shaft, held by an M3 screw, 2.91 mm inboard of the tyre middle; the rim dish is open round the gearbox. The
+  smaller tyre puts the axle at 40.0 and the body 0.8 mm lower than the STL. A new `wheels.tyre_od` moves the body
+  with the axle.
 - **Stock gearbox is 11.1 mm long** (2 + 5.1 + 4 mm plates and gap) in the vendor STL, against 9.03 mm on the
   encoder motor's drawing. The output shaft is Ø3 D-cut on both.
 - **The top window is fused into the deck in the vendor STL.** The tinted acrylic window over the driver board
@@ -229,5 +236,5 @@ tooth-accurate.
 - **The bottom plate is flat, with ears to ±40.8 under the gearboxes.** The 81.6 mm "tub width" in the drawing is
   across these ears; there are no bent-up motor tabs. A top web joins the side walls under the deck.
 - **The vendor STL clashes with itself.** The motors are 0.2 mm into the bottom plate, and the wall corners reach
-  into the end-cap bends. The model sets clearance 33.7 (drawing), deck 88.44 and tyre OD 81.4 so that the motor
-  sits on the plate.
+  into the end-cap bends. In the model the motor sits on the plate: axle 40.0 (measured tyre), clearance 33.0,
+  deck 87.74 (⚠️ derived; the drawing's 33.70 and 88.50 are for the vendor's larger tyre).

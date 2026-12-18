@@ -140,7 +140,7 @@ MOTOR_COLORS = {
 
 def motor_clamp(p: Params) -> cq.Shape:
     """U strap over the motor can. Full length inside the tub; the outboard 0.5 mm is only as wide as the wall's
-    motor window, which it passes into (STL: 14.6 wide beyond the wall's inside face)."""
+    motor window, which it passes into (chassis.wall_tab: ≈14.0 measured, STL 14.6)."""
     m, c, pt = p.drivetrain, p.chassis, p.plate_top
     z_top_motor = p.wheels.axle_height + m.body_h / 2
     y0, y1 = m.clamp_inner_y, m.clamp_inner_y + m.clamp_w

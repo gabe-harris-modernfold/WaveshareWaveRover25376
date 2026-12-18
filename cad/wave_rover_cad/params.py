@@ -35,16 +35,24 @@ Pt = tuple[float, float]
 
 @dataclass
 class Wheels:
-    tyre_od: float = 81.4          # lug tips. STL 81.1-81.2 (+0.2 so the motors rest on the bottom plate, see ground_clearance); PP 80.
-    #                                Measured 80.0 over the lugs (calipers, 2026-12-18); model not changed yet (axle height depends on it)
-    tyre_width: float = 42.5       # PP, DWG, STL. Measured 43.3 at the widest point of the sidewalls (calipers, 2026-12-18); model kept at 42.5
-    tread_depth: float = 2.0       # STL (carcass ≈ 77 mm)
+    tyre_od: float = 80.0          # over the lugs. Calipers on this unit 2026-12-18 (= PP 80; the vendor STL's 81.1-81.2 is too big).
+    #                                Sets the axle height, so the body sits 0.7 lower than the vendor model (see ground_clearance)
+    tyre_width: float = 43.3       # widest point of the sidewalls, calipers 2026-12-18 (PP, DWG, STL say 42.5)
+    tread_depth: float = 2.0       # lug height. STL; ⚠️ the caliper rim-to-tread reading suggests ≈1.6
     shoulder_radius: float = 9.0   # tyre cross-section corner, STL section
-    lug_rows: int = 2              # staggered rows across the tread
-    lugs_per_row: int = 16
-    lug_length: float = 9.0        # circumferential
-    lug_width: float = 13.0        # axial
-    rim_od: float = 53.7           # STL hub component. Measured 51.17 (calipers, 2026-12-18); model not changed yet
+    # Tread, read from a photo of the stock tyre (owner, 2026-12-18) ⚠️ shapes and sizes approximate, not measured.
+    # Mirror-symmetric about the centre line; the pattern repeats lug_pitches times round the tyre (25.1 mm at the
+    # lug tips). Each pitch: a Π lug in the middle with a notched block on each shoulder, then half a pitch on a
+    # winged bar with a small nub on each edge. Outlines are (y axial, s circumferential) in mm, at the lug tips.
+    lug_pitches: int = 10
+    lug_centre: tuple[Pt, ...] = ((-10.0, -4.5), (-10.0, 4.5), (10.0, 4.5), (10.0, -4.5), (6.0, -4.5), (6.0, 1.0),
+                                  (-6.0, 1.0), (-6.0, -4.5))          # Π: 20 wide, 9 long, bar leading, legs 4 wide
+    lug_wing: tuple[Pt, ...] = ((-11.0, -1.5), (11.0, -1.5), (11.0, 1.5), (4.0, 1.5), (0.0, 4.5), (-4.0, 1.5),
+                                (-11.0, 1.5))                         # winged bar with a pointed middle, half a pitch on
+    lug_shoulder: tuple[Pt, ...] = ((12.5, -3.5), (99.0, -3.5), (99.0, 3.5), (12.5, 3.5), (12.5, 1.0), (15.0, 1.0),
+                                    (15.0, -1.0), (12.5, -1.0))       # +y side, mirrored; 99 = out to the sidewall
+    lug_nub: tuple[Pt, ...] = ((19.0, -2.0), (99.0, -2.0), (99.0, 2.0), (19.0, 2.0))  # with the winged bar, mirrored
+    rim_od: float = 51.17          # calipers 2026-12-18 (vendor STL 53.7)
     rim_width: float = 38.6        # STL hub component
     rim_inset: float = 0.95        # rim inboard face sits this far outboard of the tyre inboard face (STL)
     beadlock_id: float = 41.0
@@ -56,19 +64,24 @@ class Wheels:
     spoke_width: float = 6.5
     spoke_depth: float = 5.0
     spoke_recess: float = 3.0      # spokes sit this far in from the outboard face
-    boss_d: float = 14.0
-    web_thickness: float = 1.5     # ⚠️ back wall of the rim dish (the STL rim is closed behind the spokes)
-    hex_af: float = 7.0            # outboard hub-nut feature in the vendor STL (`hub_nut`). NOT the drive hex; unverified on the real wheel
-    # Drive interface, measured with calipers 2026-12-18 (not modelled yet): brass coupler grub-screwed to the D-shaft,
-    # rim pocket clamped to the coupler's end by a cap screw. 12 mm across flats = 1/10 RC standard.
+    boss_d: float = 18.0           # ⚠️ hub boss round the hex pocket (must be > the pocket's 13.8 across the corners)
+    web_thickness: float = 1.5     # ⚠️ back wall of the rim dish, just behind the spokes. The dish is open on the inboard
+    #                                side: the gearbox and the coupler sit inside it
+    # Drive interface, measured with calipers 2026-12-18: brass coupler grub-screwed (M3) to the D-shaft, rim pocket
+    # clamped to the coupler's end by an M3 cap screw. 12 mm across flats = 1/10 RC standard.
     coupler_hex_af: float = 11.98
     coupler_hex_len: float = 5.4   # hex end of the coupler
+    coupler_shank_d: float = 7.0   # ⚠️ round part round the D-shaft (carries the grub screw); not measured
     hex_pocket_depth: float = 4.27 # rim's hex pocket; a replacement pocket must be <= coupler_hex_len
+    hub_floor_t: float = 2.0       # ⚠️ pocket floor between the coupler end and the screw head
+    hub_screw_head: Pt = (5.5, 3.0)  # M3 socket cap head Ø × height (ISO 4762); length not measured
     coupler_end_from_wall: float = 22.43  # outer face of the side wall -> coupler end face (= the wheel's mounting face)
     tyre_gap_to_wall: float = 3.69        # outer face of the side wall -> tyre inner sidewall, wheel fitted
     # => tyre middle 3.69 + 43.3/2 = 25.34 out from the wall, 2.91 outboard of the mounting face (the wheel's offset)
+    offset: float = 2.91           # tyre middle -> mounting face (coupler end, pocket floor), outboard positive. Calipers
     wheelbase: float = 97.0        # DXF hub centres; DWG 97.00
-    track: float = 129.9           # STL wheel centres (±64.95). Firmware TRACK_WIDTH = 125 (FW)
+    track: float = 126.68          # wheel centres = 2 × (38.0 wall + 25.34): calipers 2026-12-18. The vendor STL has 129.9
+    #                                (its tyres reach 1.6 further out); firmware TRACK_WIDTH = 125 (FW)
 
     @property
     def axle_height(self) -> float:
@@ -85,7 +98,8 @@ class Chassis:
 
     t: float = 2.0                 # sheet thickness. PP: 2 mm 5052 aluminium; STL 2.0
     # --- upper shell: deck + front/rear end caps + nose legs (one sheet) ---
-    deck_height: float = 88.44     # ground -> deck top. STL 88.54, DWG 88.50 (body 0.1 lower than the STL, see ground_clearance)
+    deck_height: float = 87.74     # ground -> deck top. STL 88.54, DWG 88.50, drawn on the vendor's 81.2 tyre. ⚠️ Derived:
+    #                                the body sits on the measured 80.0 tyre, 0.8 lower than the STL (see ground_clearance)
     deck_length: float = 136.0     # x between the deck/end-cap bends (outside sharp corners). STL ±68.0
     deck_width: float = 136.0      # y, free edge of the deck. STL ±68.0
     deck_relief: tuple[float, float, float] = (35.8, 37.8, 66.0)  # beside each skirt the deck edge steps in to |y| = 66.0
@@ -127,14 +141,20 @@ class Chassis:
     skirt_end_upper: tuple[float, float, float, float] = (2.0, 1.0, -1.0, 126.61)
     skirt_end_lower: tuple[float, float, float, float] = (2.0, -1.0, -1.0, -35.06)
     # --- lower tub: two side walls joined by a top web under the deck (one sheet) ---
-    ground_clearance: float = 33.7  # ground -> bottom-plate underside. DWG 33.70; STL 33.8. The vendor STL has the motors
+    ground_clearance: float = 33.0  # ground -> bottom-plate underside. DWG 33.70; STL 33.8. The vendor STL has the motors
     #                                 0.2 mm into the bottom plate (axle 40.6 - 5 = 35.6 < 35.8). Here the motor sits on the plate:
-    #                                 axle = clearance + t + 5 = 40.7, so the body is 0.1 lower and the tyre 0.2 larger than the STL.
+    #                                 clearance = axle - 5 - t = 40.0 - 7 = 33.0 with the measured 80.0 tyre. ⚠️ Derived, not
+    #                                 measured on the unit. A new wheels.tyre_od moves the body with the axle (load_params)
     tub_width: float = 76.0         # outside of the side walls. STL ±38.0
     wall_gap: float = 0.42          # wall lower edge above the bottom-plate top. STL
-    wall_tab: tuple[float, float, float] = (7.3, 10.9, 1.58)  # tabs either side of each motor window: from/to |x - x_wheel|,
-    #                                       depth below the plate top (they sit in the bottom-plate slots). STL
-    wall_motor_window_h: float = 11.82  # motor window height above the plate top (width = tab inner edges). STL
+    wall_tab: tuple[float, float, float] = (7.0, 10.9, 1.58)  # tabs either side of each motor window: from/to |x - x_wheel|,
+    #                                       depth below the plate top (they sit in the bottom-plate slots). STL 7.3 / 10.9 /
+    #                                       1.58. Inner edge 7.0 from the window measured on the rover (2026-12-18): about
+    #                                       1.0 per side between the 12 wide gearbox and the window edges, so the window is
+    #                                       about 14.0 wide (STL 14.6). ⚠️ gearbox width nominal; tab edge = window edge as in the STL
+    wall_motor_window_h: float = 11.5  # motor window height above the plate top (width = tab inner edges). Measured on the
+    #                                    rover (2026-12-18): 1.5 from the gearbox's top flat (10 above the plate) to the
+    #                                    window edge (STL 11.82)
     # lower edge in front of the motor (x, height above plate top); mirrored to the rear. STL x=37 section
     wall_chin: tuple[Pt, ...] = ((66.76, 0.42), (73.72, 7.35), (82.94, 7.35), (91.46, 15.87))
     wall_window: tuple[float, float, float, float] = (-37.41, 20.16, 30.12, 1.6)  # x from, x to, bottom above plate, corner r
@@ -163,9 +183,14 @@ class Chassis:
     flange_slots: tuple[tuple[float, float, float, float], ...] = ((24.5, 14.31, 8.4, 3.2), (-24.5, 14.31, 8.4, 3.2))
     #                                       (y, s, length along s, width): screws to the nose legs. STL
     # holes (dx from the wheel x, y, Ø) at each motor, mirrored front/rear and left/right: 3 rows. STL 2.29
+    #   Checked on the rover (calipers, 2026-12-18): centred on the shaft, shaft side -> clamp-screw centre 8.0 on both
+    #   sides (model 9.3 - 1.5 = 7.8); stock clamp screws in the outer row (28.9), the other two rows empty
     plate_holes: tuple[tuple[float, float, float], ...] = tuple(
         (dx, y, 2.29) for dx in (-9.3, 9.3) for y in (20.1, 24.5, 28.9))
-    plate_slot: tuple[float, float, float] = (22.2, 2.4, 37.2)  # slots for the wall tabs: length, width, |y|. STL
+    plate_slot: tuple[float, float, float] = (22.15, 2.28, 37.14)  # slots for the wall tabs: length, width, |y|.
+    #   Length and width measured with calipers 2026-12-18 (STL 22.2 × 2.4). Only the ends hold the wall tabs (|dx|
+    #   7.0-10.9); the middle 14.0 is open under the gearbox (seen in a photo), closed by Shroud's slot plug.
+    #   |y| ⚠️: inboard edge kept flush with the wall's inside face (36.0) as in the STL; the 0.28 play is outboard
 
 
 @dataclass
@@ -221,7 +246,9 @@ class Shroud:
     crush_rib: float = 0.3         # two ribs on the ceiling over the can; with top_clr 0.1 they pinch the can by 0.2
     crush_rib_w: float = 1.0
     wall: float = 1.6              # hood walls and roof inside the tub
-    sleeve_wall: float = 0.8       # walls and roof of the sleeve through the wall window (window is 14.6 × 11.82)
+    sleeve_wall: float = 0.6       # side walls of the sleeve through the wall window. The window is only ≈1.0 wider than
+    #                                the gearbox per side (measured), so clr 0.2 + 0.6 leaves 0.2 to each window edge
+    sleeve_roof: float = 0.8       # roof of the sleeve: 1.5 above the gearbox (measured), so 0.1 + 0.8 leaves 0.6
     sleeve_setback: float = 1.0    # sleeve end -> gearbox face; leaves ≈1 mm to the rim web (rim at 44.65)
     flange_len: float = 24.6       # along x, same footprint as the stock clamp (chassis.plate_holes at ±9.3)
     flange_h: float = 7.0          # flange height; screws from below give ≈6 mm thread engagement with M2 × 8
@@ -249,6 +276,20 @@ class Shroud:
     clip_y0_gap: float = 0.3       # clip inboard end -> outside face of the side wall
     clip_plate_gap: float = 0.2    # clip bottom panel -> end of the bottom-plate ear (|y| 40.8)
     chamfer: float = 0.4           # outer bottom edges (elephant foot) and roof edges (clip lead-in)
+    # SLOT PLUG: closes the open middle of the bottom-plate tab slot (chassis.plate_slot) under each gearbox, where
+    # floor dust reaches the gear train. Pushed in from below; a stem between the wall tabs, crush ribs on its long
+    # faces, a thin lip under the plate. Needs no screws, so it also works with the stock clamp
+    plug: bool = False             # show the plugs with the stock clamp too (they are always shown with the shroud)
+    plug_end_clr: float = 0.15     # stem end -> wall tab (tabs at |dx| 7.3, STL ⚠️), per side
+    plug_side_clr: float = 0.1     # stem face -> slot side (slot 2.28 measured), per side; the ribs take it up
+    plug_rib: float = 0.15         # crush rib height: 0.05 interference per side
+    plug_rib_w: float = 0.8
+    plug_ribs_x: tuple[float, ...] = (-4.5, 4.5)  # rib positions along the stem, both long faces
+    plug_top_gap: float = 0.1      # stem top below the plate top (the motor rests on the plate)
+    plug_lead: float = 0.3         # chamfer round the stem top (lead-in)
+    plug_lip_t: float = 0.6        # lip under the plate (costs 0.6 mm of ground clearance)
+    plug_lip_margin: float = 1.0   # lip beyond the slot, all round (covers the slot ends beside the tabs too)
+    plug_lip_r: float = 1.0        # lip plan corner radius
 
 
 @dataclass
@@ -419,7 +460,8 @@ class Stack:
                               windows for the USB-A output, the switches and the charge inputs, and rear vents.
         sealed hood (`seal`)  the wrap runs down to the roof on a foam gasket, held by four captive M3s in the roof's
                               corner holes; no legs. `split` cuts it at x 0 into a front piece (keeps the LiDAR) and a
-                              rear piece that lifts off alone. TPU covers close the windows, cable slot and key holes
+                              rear piece that lifts off alone. Optional TPU covers (`covers`, off) close the windows, cable slot
+                              and key holes
 
     ⚠️ = design choice or estimate; nothing here is measured yet.
     """
@@ -462,8 +504,8 @@ class Stack:
     #                                 (left out when sealed)
     # seal: the wrap runs down to the rover's roof and seals on a foam gasket. Four captive M3 screws go through bosses
     # in its corners into the roof's Ø3.19 corner holes (vendor STL; they hold the deck to the tub web, so the M3s
-    # replace the stock screws). The legs are dropped: the walls carry the lid. TPU covers close the windows, the
-    # cable slot and the hex-key holes
+    # replace the stock screws). The legs are dropped: the walls carry the lid. Optional TPU covers (`covers`) close the
+    # windows, the cable slot and the hex-key holes
     seal: bool = True
     seal_box: tuple[float, float, float, float] = (-66.5, 66.5, 53.0, 6.0)  # outer outline: x0, x1, half width, corner r.
     #                                 Inside the deck's flat 136 × 136; clears the plate (x −58.7..56, y ±46.5)
@@ -502,8 +544,9 @@ class Stack:
     # pod body: TRACED from the owner's concept render (cad/concept/pod_concept.webp) by cad/tools/trace_concept.py into
     # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
     # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.
-    # What is NOT in the trace is set here. "box" = the earlier straight-walled hood
-    style: str = "pod"
+    # What is NOT in the trace is set here.
+    style: str = "box"              # "box" = the straight-walled hood with the sloped nose and lens funnel (the chosen
+    #                                 prototype, owner 2026-12-17); "pod" = the traced concept shell (the pod_* params below)
     pod_corner: float = 10.0        # rear plan corner r (no top view in the render: chosen)
     pod_nose_n: tuple[tuple[float, float], ...] = ((95.0, 8.0), (101.0, 3.0), (120.0, 3.6), (170.0, 3.6))   # (z, n): the
     #                                 front half's plan is the superellipse (x/xf)^n + (y/w)^n = 1. n 3.0 at z 105 and 3.6 at
@@ -534,6 +577,8 @@ class Stack:
     #                                 window (EPFV window centre, 12.5 below the plate top; flange front face x 56)
     lens_hole: float = 14.0         # ⚠️ funnel's small end, just ahead of the lens
     lens_fov: float = 90.0          # funnel's included angle: the concave recess flares so it doesn't block the view
+    covers: bool = False            # TPU covers (window plugs, cable grommet, hex-key caps). Off (owner, 2026-12-18): the
+    #                                 key holes and the mount's cable slot stay open
     plug: tuple[float, float, float] = (0.05, 3.0, 1.5)   # TPU covers: fit clearance ⚠️ (friction fit), flange, flange t
     # DFR0969 carrier
     carrier: bool = True            # print the carrier (otherwise the holder stands on its stock posts, drilled into the plate)
@@ -683,14 +728,21 @@ def load_params(config: str | Path | None = None, sets: list[str] | None = None)
         key, _, value = s.partition("=")
         apply_override(p, key.strip(), yaml_value(value.strip()))
         keys.add(key.strip())
-    # The wheel sits on the motor shaft, so a new track moves the motors with the wheels (gearbox face 20.35 inboard
-    # of the wheel centre, STL), unless the gearbox position is given as well.
+    # The wheel sits on the motor shaft, so a new track moves the motors with the wheels (gearbox face 18.74 inboard
+    # of the wheel centre), unless the gearbox position is given as well.
     if "wheels.track" in keys and "drivetrain.gearbox_outer_y" not in keys:
         p.drivetrain.gearbox_outer_y = p.wheels.track / 2 - GEARBOX_TO_WHEEL
+    # The motors sit on the bottom plate at axle height, so a new tyre size raises or lowers the whole body with the
+    # axle, unless the body heights are given as well.
+    if "wheels.tyre_od" in keys:
+        dz = p.wheels.tyre_od / 2 - Wheels.tyre_od / 2
+        for k in ("ground_clearance", "deck_height"):
+            if f"chassis.{k}" not in keys:
+                setattr(p.chassis, k, getattr(p.chassis, k) + dz)
     return p
 
 
-GEARBOX_TO_WHEEL = 64.95 - 44.6   # wheel centre to the gearbox's outboard face, |y|. STL
+GEARBOX_TO_WHEEL = 63.34 - 44.6   # wheel centre to the gearbox's outboard face, |y|. Calipers (wheel), STL (gearbox)
 
 
 def yaml_value(text: str) -> Any:

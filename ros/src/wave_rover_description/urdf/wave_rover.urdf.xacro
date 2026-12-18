@@ -8,7 +8,7 @@
   <xacro:property name="body_h" value="0.0337"/>
   <xacro:property name="mass" value="0.86"/>
   <xacro:property name="wheel_r" value="0.040"/>
-  <xacro:property name="wheel_w" value="0.0425"/>
+  <xacro:property name="wheel_w" value="0.0433"/>   <!-- measured 43.3 mm, 2026-12-18 -->
   <xacro:property name="track" value="0.125"/>
   <xacro:property name="wheelbase" value="0.097"/> <!-- hub centres in chassis DXF -->
   <xacro:property name="body_z" value="0.0"/>      <!-- body centre at axle height, estimate -->

@@ -7,8 +7,8 @@ subsystem doc, then delete the row.
 |---|---|---|---|
 | 1 | Motor no-load rpm on this unit (66 vs 200) and gear ratio | Speed model | Elevate, `T:1` 0.5, measure rpm |
 | 2 | Real `max_wheel_speed` and deadband on target floors | Kinematics params | Timed runs ([drivetrain calibration](../subsystems/drivetrain/README.md#calibration-procedure-to-do-on-your-unit)) |
-| 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified), 0.1299 m (wheel centres in the vendor STL, see [`cad/`](../../cad/README.md)) |
-| 4 | Expansion-plate height; IMU **position** in `base_link` (ground clearance is 33.7 mm, vendor drawing + STL). The IMU orientation is measured: x backwards, y right, z up, yaw π from `base_link` (2026-12-18) | URDF, Nav2 footprint | Measure |
+| 3 | Effective skid-steer track width | Accurate turning | Spin test with IMU `gz`. Candidates: 0.125 m (firmware), 0.1307 m (CAD-derived in [waver](https://github.com/GGomezMorales/waver) `util.xacro:67`, unverified), 0.1299 m (wheel centres in the vendor STL, see [`cad/`](../../cad/README.md)), 0.1267 m (wheel centres measured on this unit, 2026-12-18, [robot-spec](robot-spec.md#mechanical)) |
+| 4 | Expansion-plate height; IMU **position** in `base_link` (ground clearance is 33.7 mm in the vendor drawing + STL; ≈ 33.0 mm derived from this unit's measured 80.0 mm tyres, not yet measured). The IMU orientation is measured: x backwards, y right, z up, yaw π from `base_link` (2026-12-18) | URDF, Nav2 footprint | Measure |
 | 6 | Is the BMP280 populated on this board? | Extra sensor | `i2cdetect` / inspect |
 | 8 | Connector housings not printed on the General Driver schematic (power H1, motors, servo H5/H6, I²C, P3) | BOM / cables | Inspect board (ROS Driver prints PH2.0 / 5264 2.5 mm / XH2.54) |
 | 9 | Which motor port(s) carry the second motor of each pair (2P + 6P, or a Y-harness) | Rewiring / encoder upgrade | Inspect harness |
