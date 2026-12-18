@@ -23,8 +23,10 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "local"))
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import (LAYOUTS, TRIGGER_ON, layout_from_sdl, point_and_squeeze, squeeze_frac,  # noqa: E402
-                         trigger01)
+from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, SPIN_DPS_PER_RADS, SPIN_FLOORS, TRIGGER_ON,  # noqa: E402
+                         CurveLoop, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
+                         spin_target_dps, squeeze_frac, trigger01)
+from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
@@ -32,9 +34,11 @@ W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
 DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular": 9.0,
             "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
-            "power": "cells"}
+            "power": "cells", "floor": "auto"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
+IMU_POLL_S = 0.2             # the gyro is read this often when nothing is held on it, for the dash's turn rate
+SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
 NO_BATT_V = 6.0               # a 3S pack never reads this low; USB power alone reads ~0.6 V (bench 2026-12-18)
@@ -46,7 +50,7 @@ POWER_CHOICES = ("cells", "adapter")
 STEER_DZ = 0.3               # the right stick takes over the turn once pushed this far sideways
 DPAD = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
 BUTTONS = ("a", "b", "x", "y", "lb", "rb", "back", "start") + tuple(DPAD)
-N_FIELDS = 8                 # settings: 4 address octets, max speed, max turn rate, connection, power
+N_FIELDS = 9                 # settings: 4 address octets, max speed, max turn rate, connection, power, floor
 VALVE_VID = 0x28DE           # Valve: the Deck's built-in controller is a USB serial device too
 
 # Look: an "under construction" job site in yellow and black, after the bumblebee-striped muscle cars of the
@@ -73,9 +77,10 @@ FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
 # Touch: these screen rectangles answer a tap as well as being drawn. A tap can stop the rover, toggle the lights,
 # send the OLED message, open or change settings and clear the warning. It can never make the rover move.
 FIELD_RECTS = ([(240 + i * 150, 220, 120, 70) for i in range(4)] +          # address octets
-               [(240 + j * 410, 350, 390, 70) for j in range(2)] +          # max speed, max turn rate
-               [(240, 480, 440, 70), (700, 480, 340, 70)])                  # connection, power
-CYCLE_FIELDS = (6, 7)          # choice fields: a tap in the middle steps to the next choice
+               [(240 + j * 280, 350, 260, 70) for j in range(2)] +          # max speed, max turn rate
+               [(240, 480, 440, 70), (700, 480, 340, 70)] +                 # connection, power
+               [(800, 350, 240, 70)])                                       # floor (picks the tuned spin set)
+CYCLE_FIELDS = (6, 7, 8)       # choice fields: a tap in the middle steps to the next choice
 SAVE_RECT, CANCEL_RECT = (240, 618, 300, 60), (560, 618, 240, 60)
 WARN_OK_RECT = (420, 512, 440, 60)
 ROW_Y0, ROW_DY = 170, 56       # controls panel rows
@@ -130,6 +135,15 @@ class Link:
         self.rx_at = 0.0
         self._lock = threading.Lock()
         self._drive = (0.0, 0.0)
+        self._spin_dps = 0.0          # a gyro-held spin's asked-for rate, deg/s (0: drive open loop from _drive)
+        self._curve_dps = 0.0         # a gyro-trimmed curve's turn rate, deg/s (0: the curve stays open loop)
+        self.curve = CurveLoop()
+        self._hard = False            # a hard stop: end a spin at once, no easing
+        self.spin = SpinLoop()
+        self.gz: Optional[float] = None
+        self.gz_at = 0.0
+        self._spin_at = 0.0
+        self._imu_at = 0.0
         self._sent: Optional[tuple] = None
         self._oneshots: list = []
         self._rover: Optional[Rover] = None
@@ -153,9 +167,12 @@ class Link:
     def ever_ok(self) -> bool:
         return (self.rx_at if self._reply_based else self.ok_at) > 0
 
-    def set_drive(self, v: float, w: float) -> None:
+    def set_drive(self, v: float, w: float, spin_dps: float = 0.0, hard: bool = False, curve_dps: float = 0.0) -> None:
+        """Open-loop (v, w); with spin_dps a spin held on the gyro; with curve_dps a curve trimmed on the gyro.
+        hard=True stops a spin at once."""
         with self._lock:
-            self._drive = (v, w)
+            self._drive, self._spin_dps, self._curve_dps = (v, w), spin_dps, curve_dps
+            self._hard = self._hard or hard
 
     def send_once(self, cmd: dict) -> None:
         with self._lock:
@@ -179,6 +196,8 @@ class Link:
             self.rx_at = time.monotonic()
         if msg.get("T") == 1001:
             self.feedback = msg
+        elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
+            self.gz, self.gz_at = float(msg["gz"]), time.monotonic()
 
     def _close_rover(self) -> None:
         r, self._rover = self._rover, None
@@ -212,13 +231,42 @@ class Link:
                     self._mark_ok()
                 with self._lock:
                     drive, once, self._oneshots = self._drive, self._oneshots, []
+                    spin, hard, self._hard = self._spin_dps, self._hard, False
+                    curve = self._curve_dps if drive != (0.0, 0.0) and not spin else 0.0
                 for cmd in once:
                     rover.send(cmd)
                     self._mark_ok()
-                if drive != self._sent:
+                if hard or (not spin and drive != (0.0, 0.0)):
+                    self.spin.reset()              # a hard stop, or the driver left the spin for a curve
+                if not curve:
+                    self.curve.reset()
+                if (spin or self.spin.active or curve) and time.monotonic() - self._spin_at < SPIN_PERIOD_S:
+                    pass                           # gyro passes: at most 25 a second (serial is 115200)
+                elif curve:                        # a curve trimmed on the gyro
+                    self._spin_at = time.monotonic()
+                    rover.send(c.imu_request())
+                    now = time.monotonic()
+                    k = self.curve.step(curve, self.gz, now - self.gz_at, now)
+                    l, r = twist_to_wheels(*drive)
+                    rover.set_wheels(l - k, r + k)
+                    self._sent = None
+                    self._mark_ok()
+                elif spin or self.spin.active:     # gyro-held spin: read gz, set the power
+                    self._spin_at = time.monotonic()
+                    rover.send(c.imu_request())
+                    now = time.monotonic()
+                    u = self.spin.step(spin, self.gz, now - self.gz_at, now)
+                    rover.set_wheels(-u, u)
+                    self._sent = None              # whatever comes next is sent fresh
+                    self._mark_ok()
+                elif drive != self._sent:
                     rover.drive(*drive)
                     self._sent = drive
                     self._mark_ok()
+                if not (spin or self.spin.active or curve) and time.monotonic() - self.gz_at >= IMU_POLL_S \
+                        and time.monotonic() - self._imu_at >= IMU_POLL_S:
+                    self._imu_at = time.monotonic()
+                    rover.send(c.imu_request())    # for the dash's measured turn rate
                 if time.monotonic() - self._last_poll >= POLL_S:
                     self._last_poll = time.monotonic()
                     rover.send(c.feedback_request())
@@ -227,8 +275,10 @@ class Link:
                 self.err = _short(e)
                 self._hb_done = False     # set the heartbeat again when the link returns (the board may have rebooted)
                 self._sent = None          # and resend the current drive command
+                self.spin.reset()          # a spin never resumes on its own after a dropout
+                self.curve.reset()
                 time.sleep(0.3)
-            time.sleep(0.02)
+            time.sleep(0.005 if (self.spin.active or self._curve_dps) else 0.02)
 
     def _mark_ok(self) -> None:
         self.ok_at = time.monotonic()
@@ -260,13 +310,19 @@ class DemoTransport:
 
     def __init__(self, fail: bool = False, v: float = 11.6):
         self.fail, self.v, self._h, self.log = fail, v, None, []
+        self.right = 0.0              # last T:1 R, for a crude carpet spin in T:126 replies
 
     def send(self, cmd) -> None:
         if self.fail:
             raise TimeoutError("timed out")
         self.log.append(cmd)
+        if cmd.get("T") == 1:
+            self.right = float(cmd.get("R", 0.0)) if cmd.get("L", 0.0) == -cmd.get("R", 0.0) else 0.0
         if cmd.get("T") == 130 and self._h:
             self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v})
+        if cmd.get("T") == 126 and self._h:          # still below 0.21, then about 580 deg/s per unit (spin sweeps)
+            a = abs(self.right)
+            self._h({"T": 1002, "gz": math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0})
 
     def start_reader(self, h) -> None:
         self._h = h
@@ -332,7 +388,17 @@ class App:
         self.lights = False
         self.running = True
         self.start_down: Optional[float] = None
-        self.drive = (0.0, 0.0)
+        self.drive = (0.0, 0.0)       # what is sent: eased toward target by the smoother
+        self.target = (0.0, 0.0)      # what the trigger and stick ask for this frame
+        self.smooth = Smoother()
+        self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
+        self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
+        self.holds_seen = 0
+        self.curve_dps = 0.0
+        link.spin.g = dict(SPIN_FLOORS[self.floor()])
+        self.spun = False             # the last frame was a gyro-held spin
+        self.spin_dps = 0.0
+        self.clock = time.monotonic   # tests swap in a fake clock
         self.status = "NO CONTROLLER"
         self.fonts: dict = {}
         self.edit = self._edit_from_cfg()
@@ -348,6 +414,26 @@ class App:
         m = getattr(self.pad, "m", None) or LAYOUTS[self.cfg["layout"]]
         return {i: n for n, i in m.items() if n in BUTTONS}
 
+    def floor(self) -> str:
+        """The floor whose tuned gains are in use: the setting, or with Auto the floor the spins have shown."""
+        f = self.cfg.get("floor", "auto")
+        if f == "auto":
+            return self.auto_floor
+        return f if f in SPIN_FLOORS else "carpet"
+
+    def watch_floor(self) -> None:
+        """Auto floor: each finished spin leaves a hold-power estimate; 2 of the last 3 agreeing switch the gains."""
+        holds = self.link.spin.holds
+        if len(holds) == self.holds_seen:
+            return
+        self.holds_seen = len(holds)
+        votes = [floor_from_hold(h) for h in holds[-3:]]
+        for f in ("carpet", "laminate"):
+            if votes.count(f) >= 2 and f != self.auto_floor:
+                self.auto_floor = f
+                if self.cfg.get("floor", "auto") == "auto":
+                    self.link.spin.g = dict(SPIN_FLOORS[f])
+
     def _edit_from_cfg(self) -> dict:
         try:
             octets = [max(0, min(255, int(p))) for p in self.cfg["host"].split(".")]
@@ -359,7 +445,7 @@ class App:
         if port and port not in ports:
             ports.append(port)
         return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports,
-                "power": self.cfg.get("power", "cells")}
+                "power": self.cfg.get("power", "cells"), "floor": self.cfg.get("floor", "auto")}
 
     def open_settings(self) -> None:
         self.edit, self.field, self.mode = self._edit_from_cfg(), 0, "settings"
@@ -370,6 +456,8 @@ class App:
         self.cfg["linear"], self.cfg["angular"] = round(self.edit["linear"], 2), round(self.edit["angular"], 1)
         self.cfg["serial_port"] = self.edit["port"]
         self.cfg["power"] = self.edit["power"]
+        self.cfg["floor"] = self.edit["floor"]
+        self.link.spin.g = dict(SPIN_FLOORS[self.floor()])
         self.need_release = True
         save_config(self.cfg)
         if not self.demo:
@@ -424,7 +512,9 @@ class App:
                 self.change(10 if name == "rb" else -10)
         elif name == "b":
             self.estop = True
-            self.link.set_drive(0.0, 0.0)
+            self.smooth.reset()
+            self.drive = (0.0, 0.0)
+            self.link.set_drive(0.0, 0.0, hard=True)
         elif name == "x":
             self.lights = not self.lights
             v = 255 if self.lights else 0
@@ -455,6 +545,9 @@ class App:
             # (18 % PWM) spun the wheels in the air but not the rover on the floor, and 6.0 (44 %) was weak on thin carpet
             # (2026-12-18); 12.0 (88 %) was too much, 9.0 (66 %) is the default. 13.5 rad/s is 0.84 m/s per wheel, full PWM.
             self.edit["angular"] = max(0.5, min(13.5, self.edit["angular"] + 0.5 * (1 if step > 0 else -1)))
+        elif f == 8:   # floor: picks the spin gains tuned for it
+            i = FLOOR_CHOICES.index(self.edit["floor"]) if self.edit["floor"] in FLOOR_CHOICES else 0
+            self.edit["floor"] = FLOOR_CHOICES[(i + 1) % len(FLOOR_CHOICES)]
         elif f == 7:   # power: cells or charger only
             i = POWER_CHOICES.index(self.edit["power"]) if self.edit["power"] in POWER_CHOICES else 0
             self.edit["power"] = POWER_CHOICES[(i + 1) % len(POWER_CHOICES)]
@@ -525,6 +618,7 @@ class App:
         if not held:
             self.need_release = False
         v = w = 0.0
+        glide = False                 # True: ease to what is asked; False: a hard stop, sent at once
         if not self.pad:
             self.status = "NO CONTROLLER"
         elif self.mode != "main" or not self.focused:
@@ -535,13 +629,36 @@ class App:
             self.status = "STOPPED: LET GO"
         elif not held:
             self.status = "SQUEEZE TO GO"
+            glide = True                       # letting go glides to a stop over GLIDE_S (user choice, 2026-12-18)
         elif self.need_release:
             self.status = "LET GO FIRST"       # never start from a trigger that was already held
         else:
             v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.cfg["linear"], self.cfg["angular"])
             self.status = "DRIVING" if (v or w) else "POINT A STICK"
-        self.drive = (round(v, 2), round(w, 2))
-        self.link.set_drive(*self.drive)
+            glide = True
+        self.target = (round(v, 2), round(w, 2))
+        spin = 0.0
+        if glide and v == 0.0 and w != 0.0 and self.gyro_spin:
+            spin = spin_target_dps(w, self.throttle(), self.cfg["angular"])   # a spin on the spot: held on the gyro
+            self.smooth.reset()                # the link eases the spin; on release nothing is left to glide
+            self.spun = True
+        elif glide:
+            if self.spun and (v or w):         # out of a spin into a curve: carry on from the spin's power
+                u = self.link.spin.u / 0.5 * 0.85
+                self.smooth.seed(-u, u)
+            self.spun = False                  # (let go of a spin: the link eases it down, nothing to glide here)
+            v, w = self.smooth.step(v, w, self.clock())
+        else:
+            self.smooth.reset()                # B, no link, paused, no controller: stop now, no glide
+            self.spun = False
+        self.drive = (round(v, 2) + 0.0, round(w, 2) + 0.0)
+        self.spin_dps = round(spin, 1)
+        k = CURVE_K.get(self.floor())
+        curve = self.drive[1] * k if (k and self.gyro_spin and not spin and self.drive[0] and self.drive[1]
+                                      and held) else 0.0
+        self.curve_dps = round(curve, 1)
+        self.link.set_drive(*self.drive, spin_dps=spin, hard=not glide, curve_dps=curve)
+        self.watch_floor()
 
     # ---- drawing
     def font(self, size: int):
@@ -819,10 +936,15 @@ class App:
         self.text("TURN", 18, FAINT, 800, 578, "midtop")
         self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
         self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
-        self.text(f"{w:+.2f} rad/s", 34, INK, 640, 560, "center")
+        gz = self.link.gz if time.monotonic() - self.link.gz_at < 1.0 else None
+        asked = self.spin_dps or self.curve_dps
+        turn = f"Turning {gz:+.0f} °/s" if gz is not None else f"{w:+.2f} rad/s"
+        self.text(turn + (f"  (asked {asked:+.0f})" if asked else ""), 34 if not asked else 30, INK, 640, 560, "center")
         label = f"Throttle {int(squeeze_frac(rt) * 100)} %" if rt >= TRIGGER_ON else "Throttle off"
         self.text(label, 30, MUTED, 640, 608, "center")
-        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 24, FAINT, 640, 644, "center")
+        auto = " (auto)" if self.cfg.get("floor", "auto") == "auto" else ""
+        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
+                  24, FAINT, 640, 644, "center")
         if self.pad:
             src = getattr(self.pad, "source", "")
             self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, FAINT, 640, 676, "center")
@@ -886,6 +1008,9 @@ class App:
         self.text("Power", 30, MUTED, 700, 440)
         self.field_box(7)
         self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, BLK if self.field == 7 else INK, 870, 515, "center")
+        self.text("Floor", 30, MUTED, 800, 310)
+        self.field_box(8)
+        self.text(self.edit["floor"].capitalize(), 40, BLK if self.field == 8 else INK, 920, 385, "center")
         self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)   or tap", 26, MUTED, 240, 572)
         self.button(SAVE_RECT, "A   SAVE", True)
         self.button(CANCEL_RECT, "B   CANCEL", False)

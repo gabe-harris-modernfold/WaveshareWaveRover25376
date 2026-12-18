@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 27 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 33 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
 user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
 logged during those runs, so short dips are not ruled out ⚠️.
@@ -80,21 +80,54 @@ only points the way:
 | Input | Action |
 |---|---|
 | Squeeze **LT** or **RT** (L2 / R2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed |
-| Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it snaps to exactly straight (or exactly a spin) |
+| Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it is exactly straight (or exactly a spin); in between it eases smoothly from a gentle curve into a spin |
 | Right stick (optional) | Steer. Pushed more than 30 % sideways, it takes over the turn and the left stick only gives forward or back, so you can drive two-handed: left thumb forward, right thumb steers, finger on a trigger |
-| Let go of the trigger | STOP |
-| **B** | STOP. Let go of the trigger, then squeeze again to drive |
+| Let go of the trigger | Glides to a stop in about 0.3 s |
+| **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
 | **Y** | OLED message "Deck connected" |
-| **View** (Back) | Settings: rover address, maximum speed and turn rate, connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
+| **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
 **Spins need far more power than driving straight.** Spinning in place drags all four tyres sideways. At the old 2.5 rad/s
 (0.156 m/s per wheel, about 18 % PWM, the same as driving straight at 0.15 m/s) the wheels turned in the air but the
 rover would not spin on the floor, and 6.0 rad/s (about 44 %) was still weak on thin carpet (2026-12-18). The defaults
-were doubled to 0.30 m/s (about 35 %) and 12.0 rad/s (about 88 %); 12.0 spun too hard, so the spin default is 9.0 rad/s (about 66 %). Settings → Max turn rate goes up to 13.5 rad/s (full
+were doubled to 0.30 m/s (about 35 %) and 12.0 rad/s (about 88 %); 12.0 spun too hard, so the spin default is 9.0 rad/s (about 66 %). A gyro sweep on rug carpet then showed why the
+first part of the trigger did nothing in a spin: the rover does not turn at all below about 45 % power, then breaks loose
+([drivetrain](../subsystems/drivetrain/README.md)). The first touch of the trigger now asks for 6.0 rad/s (44 %), just
+at breakaway, so the whole trigger range spins, from slow (about 10 °/s) to about 70 °/s at 9.0 rad/s. That still lurched: once
+loose, carpet tyres whip round and grab again (stick-slip). **Spins on the spot are now held on the gyro:** the trigger asks
+for a turn rate, 15 °/s at first touch up to the max turn rate × 7.8 (9.0 rad/s → 70 °/s, the rate that felt right), and
+about 20 times a second the app reads `gz` (`T:126`) and sets the power: the measured carpet curve as a starting
+point plus a PI correction, at most 80 %. The asked-for rate eases in and out at 250 °/s², so letting go stops in
+about 0.3 s; B stops at once. Curves and straight driving stay open loop. The gains were then **evolved on the real rug carpet**
+by `deck/spin_tune.py` (2026-12-18): the rover spun left and right in turn at 20 and 55 °/s while the gyro scored
+each spin (tracking error, jitter, stalls, start-up overshoot), and an evolution strategy kept and mutated the best.
+Over 85 spins the score fell from 0.91 (hand-set) to 0.43, and the old whip to about 3× the asked-for rate at the
+start of a slow spin is gone. The magnetometer agreed with the gyro on how far each spin turned to within about 7 %.
+A second carpet round (4 spins per controller) showed the scores
+were noisy (one controller 0.14 to 2.7) and that every controller still whipped now and then at the start of a slow
+spin: the integral winds up while the tyres are stuck. The controller now cuts that stored power the moment the gyro
+sees the rover move. Clockwise spins were rougher on carpet (236 spins: stalled 17 % of the time at 20 °/s, against 3 %
+counter-clockwise), so clockwise gets its own extra power. **Bare laminate** was then tuned the same way (144 spins):
+mean 0.55 against 1.21 for the carpet set, worst start-up whip 1.6× instead of 3–4×; laminate wants about half the
+power, a hard cut at break-loose, the slowest ease-in, and no clockwise extra. **Settings → Floor** (Carpet or Laminate)
+picks the set; its default, **Auto**, picks it from the spins themselves: once a spin has settled, the power it needs
+to keep going (with the part that buys the measured rate taken out) is about 0.27 on carpet and 0.14 on laminate, and
+never overlapped across all tuning spins (carpet 10th percentile 0.226, laminate 90th 0.17; split at 0.20). Two of the
+last three spins agreeing switch the gains; the dash shows the floor in use. The dash's turn line now shows the
+**measured** turn rate from the gyro (read 5 times a second when idle), with the asked-for rate beside it while the
+gyro is holding a spin or curve. Curves can be trimmed on the gyro too (`CURVE_K` in `local/gamepad_map.py`), but stay
+open loop until each floor's curve turn rate is measured ⚠️. The carpet set's break-loose cut and clockwise extra are not yet tried on real carpet ⚠️. Re-run it on a new floor with `python deck/spin_tune.py --host <rover> --start <best.json>`
+(it runs the motors; lift the rover or pull the cord to stop it). Settings → Max turn rate goes up to 13.5 rad/s (full
 power) in 0.5 steps, so tune it on your floor. On the 12.6 V charger with no cells it drove and spun on the floor
 with only the cord connected (user report, 2026-12-18); the rail was not logged during the spins ⚠️.
+
+**Smoothing (2026-12-18).** On the floor the rover felt like a few fixed speeds and powers, one per manoeuvre. Two changes
+make it glide instead. The stick blends continuously from straight to a spin (it used to jump into a curve at the 25° edge),
+and each wheel's speed changes by at most 1.5 m/s² (0 to 0.30 m/s in 0.2 s; straight into a 9 rad/s spin in about
+0.4 s). Letting go or centring the stick glides to a stop over 0.3 s. B, NO LINK, the controller leaving and the app
+losing focus still stop at once. The rates are first guesses, tuned by feel on the floor ⚠️.
 
 Sticks centred also stops, and the screen says POINT A STICK. If a trigger is already squeezed when the app starts or
 settings are saved, the screen says LET GO FIRST and nothing moves until it has been released once. LB and RB do nothing
@@ -137,7 +170,7 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 ## Safety behaviour
 
 - The firmware heartbeat is set to 1 s on connect, and again whenever the link returns.
-- The rover stops when the trigger is released, the controller disconnects, the app loses focus (for example the Steam overlay), the
+- The rover glides to a stop (0.3 s) when the trigger is released, and stops at once when B is pressed, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
 - Speeds are open loop (no encoders), so the numbers are approximate.

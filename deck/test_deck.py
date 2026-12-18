@@ -36,7 +36,19 @@ def make(pad=True):
     p = FakePad() if pad else None
     cfg = dict(rd.DEFAULTS, ack_warning=True)
     app = rd.App(pygame, pygame.display.get_surface(), cfg, link, p, demo=True)
+    app.clock = FakeClock()
     return app, link, p, tr
+
+
+class FakeClock:
+    """Each read moves time on by one 60 Hz frame, so the smoother's ramps are the same on any machine."""
+
+    def __init__(self, dt=1 / 60):
+        self.t, self.dt = 100.0, dt
+
+    def __call__(self):
+        self.t += self.dt
+        return self.t
 
 
 def wait(cond, secs=3.0):
@@ -53,8 +65,10 @@ def last_drive(tr):
     return (moves[-1]["L"], moves[-1]["R"]) if moves else None
 
 
-def step(app):
-    app.update()
+def step(app, frames=60):
+    """One second of frames with the inputs held, so ramps and glides have finished. frames=1 for a single frame."""
+    for _ in range(frames):
+        app.update()
 
 
 def squeeze(app, pad, ly=-1.0, trig="rt"):
@@ -382,6 +396,138 @@ def test_one_scheme_trigger_goes_stick_points():
         assert app.drive == (0.0, 0.0)
     finally:
         link.close()
+
+
+def test_changes_glide_but_hard_stops_are_instant():
+    app, link, pad, tr = make()
+    try:
+        app.gyro_spin = False                                                  # the open-loop smoother on its own
+        lin, ang = app.cfg["linear"], app.cfg["angular"]
+        squeeze(app, pad, ly=0.0)                                              # trigger held, stick centred
+        pad.ax["ly"] = -1.0
+        step(app, 1)
+        assert app.target == (lin, 0.0) and 0 < app.drive[0] < lin             # asks for full speed, eases into it
+        frames = 1 + count_until(app, lambda: app.drive == (lin, 0.0))
+        assert 9 <= frames <= 15, frames                                       # 0.30 m/s at 1.5 m/s^2: 0.2 s
+        pad.ax.update(lx=-1.0, ly=0.0)                                         # straight into a spin: glides across
+        step(app, 1)
+        assert app.target == (0.0, ang) and app.drive[0] > 0 and 0 < app.drive[1] < ang, app.drive
+        step(app)
+        assert app.drive == (0.0, ang)
+        pad.ax["rt"] = 0.0                                                     # let go: a glide, about 0.3 s
+        step(app, 1)
+        assert app.status == "SQUEEZE TO GO" and app.target == (0.0, 0.0) and 0 < app.drive[1] < ang
+        frames = 1 + count_until(app, lambda: app.drive == (0.0, 0.0))
+        assert 16 <= frames <= 20, frames
+        pad.ax["lx"] = 0.0
+        squeeze(app, pad)
+        assert app.drive == (lin, 0.0)
+        app.on_button("b")                                                     # B: no glide
+        assert app.drive == (0.0, 0.0)
+        step(app, 1)
+        assert app.drive == (0.0, 0.0) and app.status == "STOPPED: LET GO"
+        squeeze(app, pad)
+        app.focused = False                                                    # focus lost: no glide either
+        step(app, 1)
+        assert app.drive == (0.0, 0.0) and app.status == "PAUSED"
+    finally:
+        link.close()
+
+
+def test_spins_are_held_on_the_gyro():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        squeeze(app, pad, ly=0.0)
+        pad.ax["lx"] = 1.0                                                     # spin right, full squeeze
+        step(app, 1)
+        want = -app.cfg["angular"] * rd.SPIN_DPS_PER_RADS
+        assert app.spin_dps == round(want, 1)
+        assert wait(lambda: link.gz is not None and abs(link.gz - want) < 8.0), link.gz    # the sim carpet tracks it
+        spins = [m for m in tr.log if m.get("T") == 1 and m["L"]]
+        assert spins and all(m["L"] == -m["R"] and m["R"] < 0 for m in spins[-5:])
+        assert any(m.get("T") == 126 for m in tr.log)
+        pad.ax["rt"] = 0.0                                                     # let go: eased down, then stopped
+        step(app, 1)
+        t = time.monotonic()
+        assert wait(lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0))
+        assert time.monotonic() - t < 1.0
+        squeeze(app, pad, ly=0.0)
+        pad.ax["lx"] = -1.0
+        step(app, 1)
+        assert wait(lambda: link.spin.active and link.spin.u > 0.2)
+        app.on_button("b")                                                     # B: the spin ends at once
+        assert wait(lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0), 0.3)
+        step(app, 1)
+        assert app.status == "STOPPED: LET GO"
+    finally:
+        link.close()
+
+
+def test_floor_setting_picks_the_spin_gains():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        assert app.cfg["floor"] == "auto" and app.floor() == "carpet" and link.spin.g == rd.SPIN_FLOORS["carpet"]
+        link.spin.holds += [0.14, 0.27, 0.15]                                  # auto: 2 of the last 3 spins say laminate
+        app.watch_floor()
+        link.spin.holds += [0.14]
+        app.watch_floor()
+        assert app.floor() == "laminate" and link.spin.g == rd.SPIN_FLOORS["laminate"]
+        link.spin.holds += [0.28]                                              # one carpet-like spin is not enough
+        app.watch_floor()
+        assert app.floor() == "laminate"
+        app.open_settings()
+        app.field = 8
+        app.on_hat(0, 1)                                                       # up: next choice
+        assert app.edit["floor"] == "carpet"
+        app.on_button("a")
+        assert app.cfg["floor"] == "carpet" and link.spin.g == rd.SPIN_FLOORS["carpet"]
+        link.spin.holds += [0.14, 0.14]                                        # a fixed floor ignores the spins
+        app.watch_floor()
+        assert link.spin.g == rd.SPIN_FLOORS["carpet"]
+        app.open_settings()
+        x, y, w, h = rd.FIELD_RECTS[8]
+        app.tap(x + w / 2, y + h / 2)                                          # a tap in the middle cycles on
+        assert app.edit["floor"] == "laminate"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_curves_trimmed_on_the_gyro_once_measured():
+    app, link, pad, tr = make()
+    old = dict(rd.CURVE_K)
+    try:
+        assert wait(lambda: link.ok)
+        assert wait(lambda: link.gz is not None)                              # the dash's gyro reads run when idle
+        squeeze(app, pad, ly=-1.0)
+        pad.ax["lx"] = -0.7                                                    # up-left: a curve, still open loop
+        step(app)
+        assert app.curve_dps == 0.0
+        rd.CURVE_K["carpet"] = 10.0                                            # now as if measured: trimmed on gz
+        step(app)
+        assert app.curve_dps > 0
+        open_l, open_r = rd.twist_to_wheels(*app.drive)
+        assert wait(lambda: last_drive(tr) is not None and last_drive(tr)[1] - last_drive(tr)[0] > open_r - open_l + 0.02)
+        pad.ax["rt"] = 0.0                                                     # let go: no trim left behind
+        step(app)
+        assert wait(lambda: last_drive(tr) == (0.0, 0.0)) and link.curve.c == 0.0
+    finally:
+        rd.CURVE_K.clear()
+        rd.CURVE_K.update(old)
+        link.close()
+
+
+def count_until(app, cond, limit=120):
+    for n in range(limit):
+        if cond():
+            return n
+        app.update()
+    raise AssertionError("never happened")
 
 
 def test_saving_settings_needs_a_fresh_squeeze():

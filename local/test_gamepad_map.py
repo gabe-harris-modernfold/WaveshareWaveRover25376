@@ -5,7 +5,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from gamepad_map import START_V, START_W, TRIGGER_ON, layout_from_sdl, point_and_squeeze  # noqa: E402
+from gamepad_map import (GLIDE_S, START_V, START_W, TRIGGER_ON, Smoother, layout_from_sdl,  # noqa: E402
+                         point_and_squeeze)
+import math  # noqa: E402
 from teleop_gamepad import deadzone, sticks_to_twist, trigger01  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
@@ -86,8 +88,45 @@ def test_point_and_squeeze():
     assert f(0.0, -1.0, 0.05) == (0.0, 0.0)                # trigger barely touched: stop
     assert f(0.1, 0.1, 1.0) == (0.0, 0.0)                  # stick centred: stop
     assert f(0.0, -1.0, TRIGGER_ON) == (START_V, 0.0)       # first touch: just enough to start the wheels
-    assert f(-1.0, 0.0, TRIGGER_ON) == (0.0, START_W)
+    assert f(-1.0, 0.0, TRIGGER_ON) == (0.0, 1.5)          # spin start above this maximum: the maximum wins
+    assert point_and_squeeze(-1.0, 0.0, TRIGGER_ON, 0.3, 9.0) == (0.0, START_W)   # first touch: spin at breakaway
     assert point_and_squeeze(0.0, -1.0, 1.0, 0.05, 1.5) == (0.05, 0.0)   # a maximum below the floor wins
+    assert f(0.7071, -0.7071, 1.0) == (0.15, -0.75)                    # 45 degrees: half and half
+
+
+def test_rolling_the_thumb_round_has_no_steps():
+    prev = None
+    for deg in range(0, 361):                              # a full circle of the stick, 1 degree at a time
+        a = math.radians(deg)
+        v, w = point_and_squeeze(math.sin(a), -math.cos(a), 1.0, 0.3, 9.0)
+        if prev is not None:
+            assert abs(v - prev[0]) <= 0.3 * 0.06 and abs(w - prev[1]) <= 9.0 * 0.06, (deg, v, w, prev)
+        prev = v, w
+
+
+def test_smoother_eases_and_glides():
+    s = Smoother()
+    t = 0.0
+    s.step(0.3, 0.0, t)
+    for _ in range(6):                                     # 0.1 s at 60 Hz: halfway to 0.30 m/s
+        t += 1 / 60
+        v, w = s.step(0.3, 0.0, t)
+    assert abs(v - 0.15) < 1e-9 and w == 0.0
+    for _ in range(6):
+        t += 1 / 60
+        v, w = s.step(0.3, 0.0, t)
+    assert abs(v - 0.3) < 1e-9
+    n = 0
+    while (v, w) != (0.0, 0.0):                            # target zero: glide down over GLIDE_S
+        t += 1 / 60
+        n += 1
+        v, w = s.step(0.0, 0.0, t)
+        assert v >= 0.0
+    assert abs(n / 60 - GLIDE_S) <= 1.5 / 60, n
+    s.step(0.3, 0.0, t + 5.0)                              # a 5 s stall does not leap: at most 0.1 s of change
+    assert abs(s.l - 0.15) < 1e-9
+    s.reset()
+    assert (s.l, s.r) == (0.0, 0.0)
 
 
 if __name__ == "__main__":
