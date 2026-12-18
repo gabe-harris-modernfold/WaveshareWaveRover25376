@@ -717,6 +717,109 @@ def test_dash_shows_heading_and_voltage_history():
         link.close()
 
 
+def test_sensor_log_keeps_2_s_raw_and_10_min_averages():
+    from sensor_log import LONG_S, SensorLog, runs
+    log, t = SensorLog(), 1000.0
+    for i in range(7200):                                              # 12 minutes at 10 readings a second
+        t = 1000.0 + i / 10
+        log.add_frame(t, {"T": 1002, "gz": 50.0 if i % 10 < 5 else -50.0, "az": 1000 + i % 3, "y": 179.0})
+    raw = log.recent("gz", t)
+    assert 20 <= len(raw) <= 24 and all(t - s <= 2.3 for s, _ in raw)   # 2 s of samples, a little spare
+    hist = log.history("gz", t)
+    assert 595 <= len(hist) <= 602 and all(t - s <= LONG_S + 1 for s, _ in hist)   # 10 min of one-second bins
+    assert all(abs(v) < 10 for _, v in hist[:-1])                      # +50 and -50 each half second: mean ~0
+    assert log.last("y") == (t, 179.0)
+    log.add(t - 5, "gz", 999.0)                                        # a late, out-of-order reading is dropped
+    assert log.last("gz")[1] == -50.0
+    w = SensorLog()                                                    # compass-like: 359 and 1 average to 0
+    for i in range(10):
+        w.add(i / 10, "hdg", 359.0 if i % 2 else 1.0)
+    w.add(1.05, "hdg", 0.0)
+    assert min(abs(w.history("hdg", 1.05)[0][1] - x) for x in (0.0, 360.0)) < 1e-6
+    w.add(30.0, "hdg", 90.0)                                           # readings stopped for 29 s: the line breaks
+    assert any(v is None for _, v in w.history("hdg", 30.0))
+    assert len(runs([(0, 350.0), (1, 5.0), (2, 20.0)], wrap=True)) == 2   # no line drawn across 360 -> 0
+
+
+def test_data_page_y_or_header_button_and_driving_carries_on():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        app.on_button("y")
+        assert app.mode == "data"
+        step(app, 1)
+        assert link.imu_poll_s == rd.DATA_IMU_POLL_S                   # reads faster for the 2 s graphs
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"   # the header button toggles back
+        step(app, 1)
+        assert link.imu_poll_s == rd.IMU_POLL_S
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "data"
+        squeeze(app, pad)                                              # driving carries on with the page up
+        assert app.status == "DRIVING" and app.drive == (app.cfg["linear"], 0.0)
+        assert wait(lambda: (last_drive(tr) or (0,))[0] > 0)            # and it reaches the rover
+        for x in range(0, rd.W, 40):                                   # taps on the page never reach the controls
+            for y in range(110, rd.H, 40):
+                app.tap(x, y)
+        assert app.mode == "data" and not app.lights and not app.estop
+        app.on_button("b")                                             # B still stops at once
+        step(app, 1)
+        assert app.drive == (0.0, 0.0)
+        pad.ax["rt"] = 0.0
+        step(app, 1)
+        app.on_button("y")
+        assert app.mode == "main"
+    finally:
+        link.close()
+
+
+def test_boost_button_raises_top_speed_by_half():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        lin = app.cfg["linear"]
+        assert not app.boost                                           # off at every start
+        for x in range(0, rd.W, 20):                                   # a tap on BOOST alone never moves the rover
+            for y in range(0, 104, 20):
+                app.tap(x, y)
+                step(app, 1)
+                assert app.drive == (0.0, 0.0), (x, y)
+        app.boost, app.mode = False, "main"
+        squeeze(app, pad)
+        assert app.drive == (lin, 0.0)
+        assert app.tap(*centre(rd.BOOST_RECT)) and app.boost
+        step(app)
+        assert app.drive == (round(lin * rd.BOOST_K, 2), 0.0)           # 0.30 -> 0.45 m/s, eased in
+        pad.ax.update(ly=0.0, lx=1.0)                                  # spins keep their own turn rate
+        step(app)
+        assert app.spin_dps and app.drive[0] == 0.0
+        pad.ax.update(lx=0.0, ly=-1.0)
+        step(app)
+        assert app.tap(*centre(rd.BOOST_RECT)) and not app.boost
+        step(app)
+        assert app.drive == (lin, 0.0)
+        app.on_button("y")                                             # the button is on the DATA page too
+        assert app.tap(*centre(rd.BOOST_RECT)) and app.boost and app.mode == "data"
+    finally:
+        link.close()
+
+
+def test_data_page_shows_every_sensor():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.log.last("gz") and link.log.last("v") and link.log.last("hdg"), 3.5)
+        assert wait(lambda: len(link.log.recent("gz", time.monotonic())) >= 3)
+        app.mode = "data"
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt) or pygame.Rect(0, 0, 10, 10)
+        app.draw_data()
+        joined = " | ".join(shown)
+        for title in ("VOLTS", "ROLL, PITCH", "HEADING", "ESP32 CHIP", "GYRO", "ACCEL", "MAGNETOMETER", "WHEEL POWER"):
+            assert title in joined, title
+        assert "11.60" in joined and "compass 030" not in joined and "compass 30" in joined, joined
+        assert "no readings yet" not in joined, joined                # every group has readings, both graphs
+    finally:
+        link.close()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

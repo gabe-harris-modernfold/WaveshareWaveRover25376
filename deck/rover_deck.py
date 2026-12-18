@@ -28,6 +28,7 @@ from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPI
                          TRIGGER_ON, CurveLoop, Overdrive, od_frac, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
                          spin_target_dps, squeeze_frac, trigger01)
 from compass import MAG_CENTRE, Compass  # noqa: E402
+from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -44,6 +45,8 @@ VG_MIN_T = 10.0              # ... and at least this many, so the first readings
 VG_MIN_SPAN = 0.05           # V: the tightest it zooms (the rover reports v to about 0.01 V)
 VG_EASE = 0.15               # each frame the view moves this fraction toward the fit (it widens at once)
 IMU_POLL_S = 0.2             # the gyro is read this often when nothing is held on it, for the dash's turn rate
+DATA_IMU_POLL_S = 0.08       # ... and this often while the DATA page is up, for its 2 s graphs (HTTP manages ~20/s)
+DATA_POLL_S = 0.5            # T:130 (volts) this often on the DATA page, 1 s otherwise
 SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
@@ -90,6 +93,9 @@ FIELD_RECTS = ([(240 + i * 150, 220, 120, 70) for i in range(4)] +          # ad
 CYCLE_FIELDS = (6, 7, 8)       # choice fields: a tap in the middle steps to the next choice
 SAVE_RECT, CANCEL_RECT = (240, 618, 300, 60), (560, 618, 240, 60)
 WARN_OK_RECT = (420, 512, 440, 60)
+DATA_RECT = (880, 22, 130, 52)  # header, above the CONTROLS panel: DATA page on and off (or Y)
+BOOST_RECT = (735, 22, 130, 52) # header, left of DATA: BOOST on and off (tap only)
+BOOST_K = 1.5                   # BOOST: top speed x1.5 (0.30 -> 0.45 m/s at the default; 2026-12-18)
 ROW_Y0, ROW_DY = 170, 56       # controls panel rows
 
 
@@ -151,6 +157,9 @@ class Link:
         self.gz_at = 0.0
         self.compass = Compass()      # heading from the magnetometer and gyro in every T:1002
         self.v_hist: deque = deque(maxlen=int(VHIST_S / POLL_S) + 20)   # (time, volts) for the dash graph
+        self.log = SensorLog()        # every reading, for the DATA page
+        self.wheels = (0.0, 0.0)      # the last T:1 sent, L and R (0.5 = full power)
+        self.imu_poll_s, self.poll_s = IMU_POLL_S, POLL_S   # the app speeds these up on the DATA page
         self._spin_at = 0.0
         self._imu_at = 0.0
         self._sent: Optional[tuple] = None
@@ -204,13 +213,28 @@ class Link:
     def _on_feedback(self, msg: dict) -> None:
         if "T" in msg:
             self.rx_at = time.monotonic()
+        now = time.monotonic()
+        if msg.get("T") in (1001, 1002):
+            self.log.add_frame(now, msg)
         if msg.get("T") == 1001:
             self.feedback = msg
             if isinstance(msg.get("v"), (int, float)):
-                self.v_hist.append((time.monotonic(), float(msg["v"])))
+                self.v_hist.append((now, float(msg["v"])))
         elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
-            self.gz, self.gz_at = float(msg["gz"]), time.monotonic()
+            self.gz, self.gz_at = float(msg["gz"]), now
             self.compass.update(msg.get("mx"), msg.get("my"), self.gz, self.gz_at)
+            self.log.add(now, "hdg", self.compass.heading)
+            self._log_wheels(now)
+
+    def _log_wheels(self, now: float) -> None:
+        l, r = self.wheels
+        self.log.add(now, "wl", l / 0.5 * 100.0)
+        self.log.add(now, "wr", r / 0.5 * 100.0)
+
+    def _send_wheels(self, rover, l: float, r: float) -> None:
+        rover.set_wheels(l, r)
+        self.wheels = (l, r)
+        self._log_wheels(time.monotonic())
 
     def _close_rover(self) -> None:
         r, self._rover = self._rover, None
@@ -261,7 +285,7 @@ class Link:
                     now = time.monotonic()
                     k = self.curve.step(curve, self.gz, now - self.gz_at, now)
                     l, r = twist_to_wheels(*drive)
-                    rover.set_wheels(l - k, r + k)
+                    self._send_wheels(rover, l - k, r + k)
                     self._sent = None
                     self._mark_ok()
                 elif spin or self.spin.active:     # gyro-held spin: read gz, set the power
@@ -269,18 +293,19 @@ class Link:
                     rover.send(c.imu_request())
                     now = time.monotonic()
                     u = self.spin.step(spin, self.gz, now - self.gz_at, now)
-                    rover.set_wheels(-u, u)
+                    self._send_wheels(rover, -u, u)
                     self._sent = None              # whatever comes next is sent fresh
                     self._mark_ok()
                 elif drive != self._sent:
-                    rover.drive(*drive)
+                    self._send_wheels(rover, *twist_to_wheels(*drive, rover.kin))
                     self._sent = drive
                     self._mark_ok()
-                if not (spin or self.spin.active or curve) and time.monotonic() - self.gz_at >= IMU_POLL_S \
-                        and time.monotonic() - self._imu_at >= IMU_POLL_S:
+                ip = self.imu_poll_s
+                if not (spin or self.spin.active or curve) and time.monotonic() - self.gz_at >= ip \
+                        and time.monotonic() - self._imu_at >= ip:
                     self._imu_at = time.monotonic()
                     rover.send(c.imu_request())    # for the dash's measured turn rate
-                if time.monotonic() - self._last_poll >= POLL_S:
+                if time.monotonic() - self._last_poll >= self.poll_s:
                     self._last_poll = time.monotonic()
                     rover.send(c.feedback_request())
                     self._mark_ok()
@@ -342,8 +367,14 @@ class DemoTransport:
                 self.yaw = (self.yaw - gz * min(0.5, now - self._yaw_at)) % 360.0
             self._yaw_at = now
             h = math.radians(self.yaw)                # field as the magnetometer would see it (x back, y right)
-            self._h({"T": 1002, "gz": gz, "mx": round(MAG_CENTRE[0] - 20.0 * math.cos(h)),
-                     "my": round(MAG_CENTRE[1] - 20.0 * math.sin(h))})
+            k = now * 6.0                             # a little made-up rumble on everything else
+            self._h({"T": 1002, "r": round(1.2 + 0.4 * math.sin(k / 2), 2), "p": round(-0.8 + 0.3 * math.sin(k / 3), 2),
+                     "y": round((180.0 - self.yaw) % 360.0 - 180.0, 1),
+                     "ax": round(-14 + 9 * math.sin(k * 1.7)), "ay": round(6 + 6 * math.sin(k * 1.3)),
+                     "az": round(1004 + 14 * math.sin(k * 2.3)), "gx": round(0.6 * math.sin(k * 1.1), 2),
+                     "gy": round(-0.4 * math.sin(k * 0.9), 2), "gz": gz,
+                     "mx": round(MAG_CENTRE[0] - 20.0 * math.cos(h)), "my": round(MAG_CENTRE[1] - 20.0 * math.sin(h)),
+                     "mz": round(-38 + math.sin(k / 9)), "temp": 31.2})
 
     def start_reader(self, h) -> None:
         self._h = h
@@ -430,6 +461,7 @@ class App:
         self.target = (0.0, 0.0)      # what the trigger and stick ask for this frame
         self.smooth = Smoother()
         self.od = Overdrive()         # the trigger's last 15 %, after 4 s straight (2026-12-18)
+        self.boost = False            # BOOST button: top speed x BOOST_K. Off at every start, never saved
         self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
         self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
         self.holds_seen = 0
@@ -440,6 +472,8 @@ class App:
             link.compass.centre = (float(mc[0]), float(mc[1]))   # the last calibration from a spin
         self.fits_saved = 0
         self.vg_view: Optional[tuple] = None   # the voltage graph's (seconds, low V, high V), eased frame to frame
+        self.data_views: dict = {}    # DATA page: each 2 s graph's (low, high), eased frame to frame
+        self.long_cache: dict = {}    # DATA page: each 10 min graph, drawn once a second
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -457,6 +491,10 @@ class App:
     def btn_names(self) -> dict:
         m = getattr(self.pad, "m", None) or LAYOUTS[self.cfg["layout"]]
         return {i: n for n, i in m.items() if n in BUTTONS}
+
+    def linear(self) -> float:
+        """Top speed now, m/s: the setting, times BOOST_K while BOOST is on."""
+        return self.cfg["linear"] * (BOOST_K if self.boost else 1.0)
 
     def floor(self) -> str:
         """The floor whose tuned gains are in use: the setting, or with Auto the floor the spins have shown."""
@@ -573,7 +611,7 @@ class App:
             v = 255 if self.lights else 0
             self.link.send_once(c.io_pwm(v, v))
         elif name == "y":
-            self.link.send_once(c.oled_text(0, "Deck connected"))
+            self.mode = "main" if self.mode == "data" else "data"   # the DATA page (driving carries on)
         elif name == "back":
             self.open_settings()
         elif name == "start":
@@ -614,7 +652,7 @@ class App:
         """Rows of the controls panel: (key, what it does, enabled, button a tap presses or "")."""
         return [("LT or RT", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
                 ("Right stick", "Steer (optional)", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
-                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "OLED message", True, "y"),
+                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data page", True, "y"),
                 ("D-pad", "Emotes (later)", False, ""), ("View", "Settings", True, "back"),
                 ("Start (hold)", "Quit", True, "")]
 
@@ -625,8 +663,16 @@ class App:
         if self.mode == "settings":
             out = [(r, (lambda i: lambda dx, w: self.tap_field(i, dx, w))(i)) for i, r in enumerate(FIELD_RECTS)]
             return out + [(SAVE_RECT, lambda dx, w: self.on_button("a")), (CANCEL_RECT, lambda dx, w: self.on_button("b"))]
-        return [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
-                for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
+        data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost())]
+        if self.mode == "data":
+            return data
+        return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
+                       for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
+
+    def toggle_boost(self) -> None:
+        """More top speed for the trigger. It changes no speed by itself: the rover moves only while a trigger is held,
+        and the smoother eases to the new speed."""
+        self.boost = not self.boost
 
     def tap(self, x: float, y: float) -> bool:
         for (rx, ry, rw, rh), act in self.targets():
@@ -676,7 +722,7 @@ class App:
         driving = False
         if not self.pad:
             self.status = "NO CONTROLLER"
-        elif self.mode != "main" or not self.focused:
+        elif self.mode not in ("main", "data") or not self.focused:
             self.status = "PAUSED"
         elif not self.link.ok:
             self.status = "NO LINK"
@@ -688,8 +734,8 @@ class App:
         elif self.need_release:
             self.status = "LET GO FIRST"       # never start from a trigger that was already held
         else:
-            v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.cfg["linear"], self.cfg["angular"])
-            v = self.od.step(v, w, self.throttle(), now, self.cfg["linear"])
+            v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.linear(), self.cfg["angular"])
+            v = self.od.step(v, w, self.throttle(), now, self.linear())
             driving = True
             self.status = ("OVERDRIVE" if self.od.on else "DRIVING") if (v or w) else "POINT A STICK"
             glide = True
@@ -719,6 +765,8 @@ class App:
         self.link.set_drive(*self.drive, spin_dps=spin, hard=not glide, curve_dps=curve)
         self.watch_floor()
         self.watch_compass()
+        on = self.mode == "data"                       # the DATA page reads the rover faster, for its 2 s graphs
+        self.link.imu_poll_s, self.link.poll_s = (DATA_IMU_POLL_S, DATA_POLL_S) if on else (IMU_POLL_S, POLL_S)
 
     # ---- drawing
     def font(self, size: int):
@@ -814,6 +862,12 @@ class App:
         r = self.text("SUPER BEE", 72, BLK, 34, 8)          # the rover's nickname; the app is still Rover Deck
         self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
         self.bee((r.right if r else 330) + 70, 50)
+        self.key(BOOST_RECT, OD_COL if self.boost else BLK)  # BOOST: lit orange while on
+        bx, by, bw, bh = BOOST_RECT
+        self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")
+        self.key(DATA_RECT, BLK)                             # DATA page button (Y does the same)
+        x, y, w, h = DATA_RECT
+        self.text("DASH" if self.mode == "data" else "DATA", 34, YEL, x + w // 2, y + h // 2, "center")
         link = self.link
         if link.ok:
             label, col, lit = "LINK OK", GOOD, True
@@ -848,9 +902,12 @@ class App:
         pg, s = self.pg, self.screen
         s.fill(BG)
         self.draw_header()
-        self.draw_battery()
-        self.draw_drive()
-        self.draw_controls()
+        if self.mode == "data":
+            self.draw_data()
+        else:
+            self.draw_battery()
+            self.draw_drive()
+            self.draw_controls()
         self.hazard(0, H - 12, W, 12, 12)
         link = self.link
         if not link.ok and link.err:
@@ -897,7 +954,7 @@ class App:
             col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
             self.text(f"{v:.1f} V", 60, col, 62, 164)
             self.segments(62, 222, 326, 12, 13, (v - 9.0) / (12.6 - 9.0), col)
-            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 20, col if v < LOW_V else MUTED, 62, 240)
+            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 22, col if v < LOW_V else MUTED, 62, 240)
         else:
             self.text("-- V", 60, FAINT, 62, 164)
             self.text("no battery data yet", 22, MUTED, 62, 236)
@@ -908,7 +965,7 @@ class App:
         for i, (k, label, unit) in enumerate((("r", "ROLL", "deg"), ("p", "PITCH", "deg"), ("temp", "BOARD", "C"))):
             val = fb.get(k)
             x = 62 + i * 112
-            self.text(f"{label} ({unit})", 20, MUTED, x, 540)
+            self.text(f"{label} ({unit})", 22, MUTED, x, 538)
             self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 38, INK, x, 560)
         cp = self.link.compass
         fresh = cp.heading is not None and time.monotonic() - cp.at < 2.0
@@ -926,7 +983,7 @@ class App:
         pts = [(t, v) for t, v in list(self.link.v_hist) if now - t <= VHIST_S]
         if len(pts) < 2:
             self.vg_view = None
-            self.text("voltage graph: waiting for readings", 20, FAINT, box.centerx, box.centery, "center")
+            self.text("voltage graph: waiting for readings", 22, FAINT, box.centerx, box.centery, "center")
             return
         self.vg_view = vgraph_view(pts, now, self.vg_view)
         t_span, lo, hi = self.vg_view
@@ -946,10 +1003,10 @@ class App:
         pg.draw.lines(s, col, False, [at(t, v) for t, v in pts], 3)
         s.set_clip(None)
         nd = 2 if hi - lo < 1.0 else 1
-        self.text(f"{hi:.{nd}f}", 18, MUTED, x + 8, py0 - 2)
-        self.text(f"{lo:.{nd}f}", 18, MUTED, x + 8, py1 - 16)
+        self.text(f"{hi:.{nd}f}", 20, MUTED, x + 6, py0 - 2)
+        self.text(f"{lo:.{nd}f}", 20, MUTED, x + 6, py1 - 18)
         span = f"{t_span:.0f} s" if t_span < 120 else f"{t_span / 60:.0f} min"
-        self.text(span, 16, FAINT, px0 + 4, py1 - 14)
+        self.text(span, 18, FAINT, px0 + 4, py1 - 16)
 
     def draw_compass(self, x: int, y: int, w: int, h: int, heading) -> None:
         """Heading tape: the card slides under a fixed pointer, like an aircraft's heading indicator."""
@@ -970,7 +1027,7 @@ class App:
             pg.draw.line(s, INK if major else MUTED, (px, y + 6), (px, y + (20 if major else 13)), 2)
             if major:
                 lab = {0: "N", 90: "E", 180: "S", 270: "W"}.get(d, str(d))
-                self.text(lab, 26 if lab.isalpha() else 18, YEL if lab.isalpha() else INK, px, y + 24, "midtop")
+                self.text(lab, 26 if lab.isalpha() else 20, YEL if lab.isalpha() else INK, px, y + 24, "midtop")
         s.set_clip(None)
         pg.draw.polygon(s, YEL, [(cx, y + h - 22), (cx - 9, y + h - 6), (cx + 9, y + h - 6)])   # fixed pointer
         pg.draw.line(s, YEL, (cx, y + 4), (cx, y + 22), 3)
@@ -1024,8 +1081,8 @@ class App:
                 self.pg.draw.line(self.screen, INK, (sx, ty), (sx + d * ln, ty), 2)
             if deg % 30 == 0:
                 lab = f"{deg:+d}" if deg else "0"
-                self.text(lab, 18, INK, x + 24, ty, "midleft")
-                self.text(lab, 18, INK, x + w - 24, ty, "midright")
+                self.text(lab, 20, INK, x + 24, ty, "midleft")
+                self.text(lab, 20, INK, x + w - 24, ty, "midright")
 
     def dial(self, cx: int, cy: int, r: int, dx: float, dy: float) -> None:
         """Stick gauge in a chrome bezel, like an old dash dial."""
@@ -1058,10 +1115,10 @@ class App:
             self.dial(cx, 304, 74, dx, dy)
             self.text(label, 24, MUTED, cx, 396, "midtop")
         v, w = self.drive
-        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.cfg["linear"]), OD_COL if self.od.on else YEL, vertical=True)
+        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.linear()), OD_COL if self.od.on else YEL, vertical=True)
         self.segments(790, 440, 20, 130, 8, abs(w) / max(0.01, self.cfg["angular"]), YEL, vertical=True)
-        self.text("SPD", 18, FAINT, 480, 578, "midtop")
-        self.text("TURN", 18, FAINT, 800, 578, "midtop")
+        self.text("SPD", 20, FAINT, 480, 578, "midtop")
+        self.text("TURN", 20, FAINT, 800, 578, "midtop")
         self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
         self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
         gz = self.link.gz if time.monotonic() - self.link.gz_at < 1.0 else None
@@ -1077,7 +1134,8 @@ class App:
         else:
             self.text(label, 30, MUTED, 640, 608, "center")
         auto = " (auto)" if self.cfg.get("floor", "auto") == "auto" else ""
-        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
+        boost = " BOOST" if self.boost else ""
+        self.text(f"Max {self.linear():.2f} m/s{boost}, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
                   24, FAINT, 640, 644, "center")
         if self.pad:
             src = getattr(self.pad, "source", "")
@@ -1096,6 +1154,87 @@ class App:
             self.text(d, 28, INK if on else FAINT, 1045, y + 19, "midleft")
             if on and b:                                             # tappable: a small hand-off mark
                 self.pg.draw.polygon(self.screen, YEL_DIM, [(1206, y + 11), (1216, y + 19), (1206, y + 27)])
+
+    # ---- DATA page (Y or the header's DATA button; driving carries on underneath)
+    def draw_data(self) -> None:
+        """A card per sensor group: the last 2 s above, the last 10 min below. Every field the rover reports."""
+        self.panel(40, 110, 1200, 650, "DATA")
+        self.text("Upper graph: last 2 s.   Lower graph: last 10 min.", 24, BLK, 150, 135, "midleft")
+        col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
+        msg = f"{self.status}   {self.drive[0]:+.2f} m/s"
+        tw = self.font(26).size(msg)[0]
+        chip = self.pg.Rect(1096 - tw - 28, 117, tw + 28, 36)
+        self.pg.draw.rect(self.screen, BLK, chip, border_radius=8)
+        self.text(msg, 26, col, chip.centerx, chip.centery, "center")
+        now = time.monotonic()
+        for i, g in enumerate(GROUPS):
+            self.draw_card(g, 56 + (i % 4) * 294, 166 + (i // 4) * 294, 284, 284, now)
+
+    def draw_card(self, g, x: int, y: int, w: int, h: int, now: float) -> None:
+        key, title, unit, nd, min_span, chans = g
+        pg, s = self.pg, self.screen
+        pg.draw.rect(s, BLK, (x, y, w, h), border_radius=8)
+        self.text(title, 24, YEL, x + 10, y + 6)
+        self.text(unit, 22, MUTED, x + w - 10, y + 8, "topright")
+        lx, signed = x + 10, key not in ("v", "temp", "hdg")
+        for ch, label, col in chans:                   # the latest reading of each channel, in its line's colour
+            last = self.link.log.last(ch)
+            val = (f"{last[1]:+.{nd}f}" if signed else f"{last[1]:.{nd}f}") if last and now - last[0] < 3.0 else "--"
+            lx = self.text(f"{label} {val}".strip(), 22, col, lx, y + 34).right + 14
+        self.draw_series(g, x + 6, y + 64, w - 12, 100, now, long=False)
+        stamp, surf = self.long_cache.get(key, (None, None))
+        if stamp != int(now) or surf is None:          # the 10 min graph moves 1 px per 2 s: redraw it once a second
+            surf = pg.Surface((w - 12, 104))
+            self.screen = surf
+            try:
+                self.draw_series(g, 0, 0, w - 12, 104, now, long=True)
+            finally:
+                self.screen = s
+            self.long_cache[key] = (int(now), surf)
+        s.blit(surf, (x + 6, y + 172))
+
+    def draw_series(self, g, x: int, y: int, w: int, h: int, now: float, long: bool) -> None:
+        """One graph: every channel of the group on a shared scale that fits the readings in view."""
+        key, _, _, nd, min_span, chans = g
+        pg, s = self.pg, self.screen
+        span = LONG_S if long else SHORT_S
+        pg.draw.rect(s, BLK, (x, y, w, h))
+        pg.draw.rect(s, (28, 27, 23), (x, y, w, h), border_radius=6)
+        log, series = self.link.log, {}
+        for ch, _, _ in chans:
+            pts = log.history(ch, now) if long else log.recent(ch, now)
+            if not long and pts and now - pts[-1][0] < 1.5:
+                pts.append((now, pts[-1][1]))          # hold the last reading up to now (volts come twice a second)
+            series[ch] = pts
+        vals = [v for pts in series.values() for t, v in pts if v is not None and now - t <= span]
+        px0, px1, py0, py1 = x + 54, x + w - 4, y + 6, y + h - 6
+        label = "10 min" if long else "2 s"
+        if not vals:
+            self.text(f"{label}: no readings yet", 22, FAINT, x + w // 2, y + h // 2, "center")
+            return
+        if long:
+            lo, hi = fit_range(vals, min_span)
+        else:
+            lo, hi = self.data_views[key] = fit_range(vals, min_span, self.data_views.get(key))
+
+        def at(t, v):
+            return (px1 - (now - t) / span * (px1 - px0), py1 - (v - lo) / (hi - lo) * (py1 - py0))
+
+        for frac in (0.0, 0.5, 1.0):
+            gy = py1 - frac * (py1 - py0)
+            pg.draw.line(s, CHIP, (px0, gy), (px1, gy), 1)
+        s.set_clip(pg.Rect(px0, y + 2, px1 - px0, h - 4))
+        for ch, _, col in chans:
+            for run in runs(series[ch], wrap=ch in WRAPS, gap=0.0 if long else 1.5):
+                pts = [at(t, v) for t, v in run]
+                if len(pts) > 1:
+                    pg.draw.lines(s, col, False, pts, 2)
+                else:
+                    pg.draw.circle(s, col, pts[0], 2)
+        s.set_clip(None)
+        self.text(f"{hi:.{nd}f}", 20, MUTED, x + 4, py0 - 2)
+        self.text(f"{lo:.{nd}f}", 20, MUTED, x + 4, py1 - 18)
+        self.text(label, 20, FAINT, x + 4, (py0 + py1) // 2, "midleft")   # in the gutter, clear of the lines
 
     def dim(self) -> None:
         shade = self.pg.Surface((W, H), self.pg.SRCALPHA)
@@ -1170,7 +1309,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -1202,6 +1341,24 @@ def main() -> None:
                 else:
                     load = 0.25 if 40 <= i % 70 < 55 else 0.0
                     link.v_hist.append((t0 - VHIST_S + i, volts + 0.15 - 0.0012 * i - load))
+            if args.scenario == "data":                # and a made-up 10 minutes of everything for the DATA page
+                log = SensorLog()                      # (filled aside, then swapped in: the link is already reading)
+                for i in range(int(LONG_S) * 2):
+                    t, k = t0 - LONG_S + i / 2, i / 2
+                    turn = (k % 90) > 70
+                    drive = 0.0 if (k % 90) > 80 else 0.45
+                    log.add_frame(t, {"v": volts + 0.2 - 0.0006 * k - (0.3 if drive else 0) - 0.01 * (i % 3),
+                                           "r": 1.2 + math.sin(k / 9), "p": -0.8 + 0.7 * math.sin(k / 13),
+                                           "y": (k * 0.6) % 360 - 180, "temp": 30.0 + 2.0 * (1 - math.exp(-k / 200)),
+                                           "ax": -14 + 40 * drive * math.sin(k * 3), "ay": 6 + 20 * math.sin(k * 2),
+                                           "az": 1004 + 60 * drive * math.sin(k * 5), "gx": 2 * math.sin(k * 3),
+                                           "gy": 2 * math.cos(k * 3), "gz": 300 if turn else 4 * math.sin(k),
+                                           "mx": -4 - 20 * math.cos(k / 30), "my": -28 - 20 * math.sin(k / 30),
+                                           "mz": -38 + 2 * math.sin(k / 50)})
+                    log.add(t, "hdg", (k * 1.9) % 360)
+                    log.add(t, "wl", -66 if turn else drive * 70)
+                    log.add(t, "wr", 66 if turn else drive * 70)
+                link.log = log
     else:
         link = Link(make_factory(cfg))
 
@@ -1227,6 +1384,8 @@ def main() -> None:
                 else:
                     app.handle(e)
             if args.shot and frames == 5:
+                if args.scenario == "data":
+                    app.mode = "data"
                 if args.scenario == "settings":
                     app.open_settings()
                 elif args.scenario == "stopped":

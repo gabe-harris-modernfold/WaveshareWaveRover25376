@@ -64,6 +64,8 @@ page and public distribution through Steam.
 | H2 | Battery voltage from `T:1001` `v`, with a bar for a 3S pack (about 9.0 V empty to 12.6 V full, ⚠️ rough) and a low-battery warning |
 | H3 | Roll, pitch and temperature from `T:1001` |
 | H3a | A voltage graph from `T:1001` `v` (1 reading a second) that zooms itself to the readings: 10 s to 3 min wide, at least 0.05 V tall, and a compass heading tape: magnetic heading from the raw `T:1002` `mx`/`my` with the hard-iron centre removed, blended with `gz`, recalibrated whenever a spin covers most of a circle (`local/compass.py`; added 2026-12-18) |
+| H3b | A DATA page (Y, or the header's DATA button): one card per sensor group (volts, roll and pitch, heading, chip temperature, gyro, accelerometer, magnetometer, wheel power sent), each with a 2 s graph of raw samples above a 10 min graph of one-second averages. Driving carries on underneath. The Deck reads `T:126` every 0.08 s and `T:130` every 0.5 s while it is up (`deck/sensor_log.py`; added 2026-12-18) |
+| H3c | A BOOST button in the header (tap only): top speed ×1.5 while on, off at every start, never saved, spins unchanged (added 2026-12-18) |
 | H4 | Stick positions, deadman state, commanded speed and turn rate |
 | H5 | Last error text (for example "timeout") in plain words |
 
@@ -75,7 +77,7 @@ does not, the screen shows link state from request success only and hides the ba
 | Input | Action |
 |---|---|
 | X | Toggle IO4/IO5 lights |
-| Y | Write "Deck connected" on the OLED |
+| Y | DATA page on and off (replaced the OLED message, 2026-12-18) |
 | D-pad | Reserved for emotes. Shown greyed out in v1 |
 | Back (View) | Settings |
 | Hold Start 1 s | Quit |

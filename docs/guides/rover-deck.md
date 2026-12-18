@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 40 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 44 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
 user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
 logged during those runs, so short dips are not ruled out ⚠️.
@@ -86,7 +86,7 @@ only points the way:
 | Let go of the trigger | Glides to a stop in about 0.3 s |
 | **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
-| **Y** | OLED message "Deck connected" |
+| **Y** | DATA page on and off (the header's DATA button does the same). The OLED message it used to send is gone |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
@@ -142,7 +142,7 @@ the right stick (STEER). The readout under them is the commanded speed and turn 
 
 | Tap | Does |
 |---|---|
-| **B / STOP**, **X / Lights**, **Y / OLED message**, **View / Settings** rows (marked ▸) | The same as the button |
+| **B / STOP**, **X / Lights**, **Y / Data page**, the header's **DATA** button, **View / Settings** rows (marked ▸) | The same as the button |
 | A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Connection or Power steps to the next choice |
 | **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
 | The black button on the first-run warning | Clears it |
@@ -205,6 +205,29 @@ cord at that speed. Not yet driven on the floor ⚠️.
   on the logged floor spins: the magnetometer heading turned opposite to `gz` in all 139 spins over 60°, at 0.98 of
   the gyro's rate. Magnetic north, not true north; indoors, steel and wiring bend it, and the absolute heading has not
   been checked against a real compass ⚠️.
+
+**DATA page (2026-12-18, the user's request).** Y, or the **DATA** button in the header above the CONTROLS panel,
+swaps the three panels for a page of graphs; the button then says **DASH**, and Y or a tap goes back. Driving carries
+on underneath (the status and speed stay in the page's title bar, B still stops); taps on the page reach nothing but
+that button. One card per group, each with the latest readings in the line colours, **the last 2 s above and the last
+10 minutes below**: volts; roll and pitch; heading (the Deck's compass and the firmware's own yaw); ESP32 chip
+temperature; gyro x, y, z (°/s); accelerometer x, y, z (mg); magnetometer x, y, z (µT); and the wheel power the Deck
+sent, L and R (% of full PWM), so the readings can be read against what was asked. Axes are x red, y green, z blue;
+the channels of a card share one scale that fits the readings in view (at least 0.05 V, 2°, 10°, 0.5 °C, 5 °/s,
+20 mg, 5 µT, 5 % tall). The 2 s graphs are the raw samples: while the page is up the Deck reads `T:126` every 0.08 s
+(otherwise 0.2 s) and `T:130` every 0.5 s (otherwise 1 s). The 10 min graphs are one-second averages (compass-like
+channels averaged round the circle); a pause in readings of more than 3 s breaks the line. The history is kept from
+the app's start whichever page is shown (`deck/sensor_log.py`). Not yet looked at with the real rover ⚠️: how close
+to 12 readings a second HTTP gets with the page up, and whether the faster polling makes driving any less smooth.
+
+**BOOST (2026-12-18, the user's request).** A **BOOST** button in the header, left of DATA, raises the top speed by
+half: 0.30 → 0.45 m/s at the default setting (about 53 % PWM). Tap it on and off; it glows orange while on, and the
+drive panel's line says "Max 0.45 m/s BOOST". It starts off at every launch and is never saved. It only changes what
+a squeezed trigger asks for, so the tap itself never moves the rover, and the change is eased in. Spins keep their
+own turn rate. Overdrive still works on top, from 0.45 m/s up to the 0.85 m/s ceiling. Not yet tried on the floor ⚠️.
+
+**Small print 2 px bigger (2026-12-18).** Every 16, 18 and 20 px label on the dash (graph ranges, horizon scale,
+compass degrees, SPD and TURN, the readout labels, the battery caption) is now 18, 20 and 22.
 
 Screens: the main screen shows link state, battery, a voltage graph, roll, pitch, board temperature, compass heading, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.
