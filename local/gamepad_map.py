@@ -1,4 +1,5 @@
 """Pure gamepad mapping helpers (no pygame, no side effects). Shared by teleop_gamepad.py and deck/rover_deck.py."""
+import math
 from typing import Optional, Tuple
 
 # Raw axis and button indices differ by pad, driver and OS. Prefer layout_from_sdl(): SDL's game-controller database
@@ -52,6 +53,46 @@ def sticks_to_twist(ly: float, rx: float, rt: float, linear_max: float, angular_
     v = -deadzone(ly, dz) * linear_max * scale
     w = -deadzone(rx, dz) * angular_max * scale
     return v, w
+
+
+TRIGGER_ON = 0.1   # one-hand mode: the trigger must be past this to drive; letting go stops
+# The slowest the wheels can be asked to go and still start: wheels up, all four start at T:1 0.045 (23/255 duty, bench
+# 2026-12-17), which is 0.077 m/s at the kinematics' 0.85 m/s per T:1 0.5. On the floor it will take more ⚠️.
+START_V = 0.08     # m/s
+START_W = 1.3      # rad/s: the same wheel speed in a spin on the 0.125 m track (0.08 / 0.0625)
+
+
+def squeeze_frac(trig: float) -> float:
+    """How far the trigger is squeezed past TRIGGER_ON: 0 at first touch (and below), 1 fully squeezed."""
+    if trig < TRIGGER_ON:
+        return 0.0
+    return (min(1.0, trig) - TRIGGER_ON) / (1.0 - TRIGGER_ON)
+
+
+def point_and_squeeze(lx: float, ly: float, trig: float, linear_max: float, angular_max: float,
+                      dz: float = 0.3, snap_deg: float = 25.0, v_start: float = START_V,
+                      w_start: float = START_W) -> Tuple[float, float]:
+    """One-handed: the trigger is the throttle, the left stick only points the way.
+
+    Up = forward, down = back, left/right = spin on the spot, diagonals = curves. How far the stick is pushed does not
+    matter, only where it points. Pointing within snap_deg of straight up/down or straight sideways snaps to exactly
+    straight or exactly a spin, so a crooked thumb still drives straight. Stick centred or trigger released: stop.
+    The first touch of the trigger asks for v_start / w_start (just enough to turn the wheels, capped at the maximum),
+    rising to the maximum fully squeezed, so no part of the trigger's travel does nothing.
+    """
+    mag = math.hypot(lx, ly)
+    if trig < TRIGGER_ON or mag < dz:
+        return 0.0, 0.0
+    k = squeeze_frac(trig)
+    v_mag = min(linear_max, v_start) + max(0.0, linear_max - v_start) * k
+    w_mag = min(angular_max, w_start) + max(0.0, angular_max - w_start) * k
+    fwd, turn = -ly / mag, -lx / mag            # stick up is -1; left is +w (counter-clockwise)
+    snap = math.sin(math.radians(snap_deg))
+    if abs(turn) < snap:
+        fwd, turn = math.copysign(1.0, fwd), 0.0
+    elif abs(fwd) < snap:
+        fwd, turn = 0.0, math.copysign(1.0, turn)
+    return fwd * v_mag, turn * w_mag
 
 
 def trigger01(raw: float) -> float:

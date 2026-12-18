@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from gamepad_map import layout_from_sdl  # noqa: E402
+from gamepad_map import START_V, START_W, TRIGGER_ON, layout_from_sdl, point_and_squeeze  # noqa: E402
 from teleop_gamepad import deadzone, sticks_to_twist, trigger01  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
@@ -72,6 +72,22 @@ def test_sdl_layout_skips_hats_and_needs_the_drive_inputs():
     m = layout_from_sdl(xbox)
     assert m["rb"] == 5 and "up" not in m and "lt" not in m
     assert layout_from_sdl({"a": "b0"}) is None
+
+
+def test_point_and_squeeze():
+    f = lambda lx, ly, t: point_and_squeeze(lx, ly, t, 0.3, 1.5)  # noqa: E731
+    assert f(0.0, -1.0, 1.0) == (0.3, 0.0)                 # up, full squeeze: full forward
+    assert f(0.0, -0.4, 1.0) == (0.3, 0.0)                 # how far the stick goes does not matter
+    assert f(0.25, -0.9, 1.0) == (0.3, 0.0)                # within 25 degrees of up: snaps straight
+    assert f(0.0, 1.0, 1.0) == (-0.3, 0.0)                 # down: back
+    assert f(-1.0, 0.1, 1.0) == (0.0, 1.5)                 # left: spin counter-clockwise
+    v, w = f(-0.7, -0.7, 1.0)
+    assert v > 0 and w > 0                                 # up-left: curve left
+    assert f(0.0, -1.0, 0.05) == (0.0, 0.0)                # trigger barely touched: stop
+    assert f(0.1, 0.1, 1.0) == (0.0, 0.0)                  # stick centred: stop
+    assert f(0.0, -1.0, TRIGGER_ON) == (START_V, 0.0)       # first touch: just enough to start the wheels
+    assert f(-1.0, 0.0, TRIGGER_ON) == (0.0, START_W)
+    assert point_and_squeeze(0.0, -1.0, 1.0, 0.05, 1.5) == (0.05, 0.0)   # a maximum below the floor wins
 
 
 if __name__ == "__main__":

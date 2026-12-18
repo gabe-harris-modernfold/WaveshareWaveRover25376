@@ -1,6 +1,6 @@
 # Spec: Rover Deck (Steam Deck controller app)
 
-**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); not yet driven (no battery fitted). See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
+**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); driven wheels up on the charger with no cells; not yet driven on the floor. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
 is the starting point; this spec says what the app adds and what it must not do.
 
 ## 1. Purpose
@@ -39,7 +39,7 @@ page and public distribution through Steam.
 |---|---|
 | D1 | Deadman: the rover moves only while RB is held |
 | D2 | Left stick = forward/back, right stick = turn. Dead zone 15 %, rescaled |
-| D3 | RT sets speed (35 % to 100 % of the configured maximum). Default maximum 0.3 m/s and 1.5 rad/s, adjustable in settings |
+| D3 | RT sets speed (35 % to 100 % of the configured maximum). Default maximum 0.15 m/s (was 0.3 until 2026-12-18: too fast for a first drive) and 2.5 rad/s (was 1.5, then 2.0: spins felt slow, user reports 2026-12-18), adjustable in settings |
 | D4 | Speeds are open loop (no encoders), so show "approx." beside m/s values |
 | D5 | Send a stop when RB is released, the controller disconnects, the link fails, the app loses focus, or the app exits |
 

@@ -4,8 +4,8 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 20 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
-home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Not yet driven** ⚠️ (no battery fitted).
+own controls. All 24 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. Not yet driven on the floor ⚠️.
 
 ## Put the rover on your home Wi-Fi
 
@@ -80,11 +80,25 @@ it to `~/Desktop/` and make it executable (`chmod +x`); the first launch asks wh
 | **B** | STOP. Release and press RB again to drive |
 | **X** | Lights |
 | **Y** | OLED message "Deck connected" |
-| **View** (Back) | Settings: rover address, maximum speed and turn rate, connection (Wi-Fi or a USB serial port). D-pad to edit, A saves, B cancels |
+| **View** (Back) | Settings: rover address, maximum speed and turn rate, sticks (two sticks or one hand), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
 On the Deck, RB is **R1**, RT is **R2**, and Start is the **Menu** button (three lines). The **…** button and the
 Steam button are not used.
+
+**One hand** (Settings → Sticks → One hand), for driving with the left hand alone. The trigger is the throttle and the
+thumb only points the way:
+
+| Input | Action |
+|---|---|
+| Squeeze **LT** (L2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed. RT also works |
+| Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it snaps to exactly straight (or exactly a spin) |
+| Let go of **LT** | STOP |
+| **B** | STOP. Let go of LT, then squeeze again to drive |
+
+Stick centred also stops. If LT is already squeezed when the mode starts, the screen says LET GO OF LT FIRST and
+nothing moves until it has been released once. LB, RB and the right stick do nothing in this mode. Everything else,
+including the safety behaviour, is the same.
 
 Screens: the main screen shows link state, battery, roll, pitch, board temperature, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.
@@ -92,7 +106,7 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 ## Safety behaviour
 
 - The firmware heartbeat is set to 1 s on connect, and again whenever the link returns.
-- The rover stops when RB is released, the controller disconnects, the app loses focus (for example the Steam overlay), the
+- The rover stops when RB (in one-hand mode, LT) is released, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
 - Speeds are open loop (no encoders), so the numbers are approximate.
@@ -101,7 +115,7 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 
 ```bash
 python deck/rover_deck.py --demo --windowed            # fake rover and fake pad
-python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless
+python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: onehand, adapter, usbpower)
 python deck/test_deck.py                               # safety drills
 ```
 

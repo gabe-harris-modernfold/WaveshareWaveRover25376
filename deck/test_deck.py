@@ -177,7 +177,7 @@ def test_settings_edit_ip_and_speed():
         app.on_hat(0, 1)                    # speed +0.05
         app.on_button("rb")                 # LB/RB act on the selected field: speed again
         assert app.edit["ip"][:2] == [193, 167]
-        assert app.edit["linear"] > 0.3
+        assert app.edit["linear"] > rd.DEFAULTS["linear"]
         app.cfg["host"] = "192.168.4.1"
     finally:
         link.close()
@@ -268,13 +268,13 @@ def test_settings_connection_cycles_to_usb():
         rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
         app.open_settings()
         app.edit["ports"] = ["", "/dev/ttyUSB0"]
-        app.field = 6
+        app.field = 7
         app.on_hat(0, 1)
         assert app.edit["port"] == "/dev/ttyUSB0"
         app.on_button("a")
         assert app.cfg["serial_port"] == "/dev/ttyUSB0" and app.mode == "main"
         app.open_settings()
-        app.edit["ports"], app.field = ["", "/dev/ttyUSB0"], 6
+        app.edit["ports"], app.field = ["", "/dev/ttyUSB0"], 7
         app.on_hat(0, -1)
         assert app.edit["port"] == ""                            # back to Wi-Fi
     finally:
@@ -311,7 +311,7 @@ def test_power_setting_says_no_cells_on_the_charger():
         app.draw_battery()
         assert "3S pack" in " | ".join(shown)                   # default: cells
         app.open_settings()
-        app.field = 7
+        app.field = 8
         app.on_hat(0, 1)
         assert app.edit["power"] == "adapter"
         app.on_button("a")
@@ -324,6 +324,53 @@ def test_power_setting_says_no_cells_on_the_charger():
         link.feedback = {"v": 0.6}                               # USB only still wins
         app.draw_battery()
         assert "NO BATTERY" in " | ".join(shown)
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_one_hand_squeeze_to_go_thumb_points():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        pad.ax.update(ly=-1.0, lx=0.0, rx=0.0, lt=1.0, rt=0.0)
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "HOLD RB TO DRIVE"   # two sticks: LT alone does nothing
+        app.open_settings()
+        app.field = 6
+        app.on_hat(0, 1)
+        app.on_button("a")
+        assert app.cfg["sticks"] == "one" and app.mode == "main"
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "LET GO OF LT FIRST"  # LT was already held: no start
+        pad.ax["lt"] = 0.0
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "SQUEEZE LT TO GO"
+        pad.ax["lt"] = 1.0
+        step(app)
+        assert app.status == "DRIVING" and app.drive == (round(app.cfg["linear"], 2), 0.0), app.drive
+        pad.ax.update(lx=-0.25, ly=-0.6)                                     # 23 deg crooked, short push: straight, full
+        step(app)
+        assert app.drive == (round(app.cfg["linear"], 2), 0.0), app.drive
+        pad.ax["lt"] = 0.3                                                   # lighter squeeze: slower
+        step(app)
+        assert 0 < app.drive[0] < app.cfg["linear"]
+        pad.ax.update(lx=0.0, ly=0.0)                                        # thumb off the stick: stop
+        step(app)
+        assert app.drive == (0.0, 0.0)
+        pad.ax.update(ly=-1.0, lt=1.0)
+        app.on_button("b")                                                   # B stops
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "STOPPED: RELEASE LT"
+        pad.ax["lt"] = 0.0                                                   # letting go stops and clears it
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "SQUEEZE LT TO GO" and not app.estop
+        pad.btn["lb"] = pad.btn["rb"] = True                                 # bumpers are not the throttle
+        step(app)
+        assert app.drive == (0.0, 0.0)
     finally:
         link.close()
         try:

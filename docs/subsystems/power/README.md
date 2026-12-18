@@ -113,6 +113,22 @@ From a photo of the open battery compartment
 5. Install the acrylic insulating board under the module before use.
 6. Don't mix old and new cells or brands. Replace cells after their rated cycles or 2 years.
 
+### Running from the charger with no cells (bench, 2026-12-18)
+
+With no cells fitted and the supplied 12.6 V 2 A charger in the DC jack, the rover runs normally, motors included. The
+input feeds `EB+` through its ideal diode and on to `VBAT` without passing the protection FETs (see
+[UPS_Module_3S.md](../../../hardware/schematics/UPS_Module_3S.md)), so nothing depends on the cells.
+
+- `T:1001.v` read a steady **12.38–12.40 V** at rest, which looks like a healthy pack. The app cannot tell the charger
+  from cells (the 0x41 monitor that sees pack current is not wired to the ESP32), so Rover Deck has a manual
+  Power setting ([rover-deck.md](../../guides/rover-deck.md)).
+- **Wheels up**, `T:1` ±0.2 (40 %), a `T:13` spin and `T:1` 0.5 (**100 %**), 2–4 s each: all four wheels behaved as on
+  battery, and `v` stayed within **12.35–12.40 V**. A 90 s Deck drive stayed within 12.36–12.41 V.
+- `v` changed in steps about 10 s apart during the log, so short dips could be missed ⚠️ (update rate not checked in
+  the firmware).
+- **Not tested:** driving on the floor, where the motors work harder. Four stalled motors draw about 1.8 A
+  (4 × 0.45 A), close to the charger's 2 A limit, plus the board's own draw.
+
 ## Battery facts
 
 | Item | Value |
