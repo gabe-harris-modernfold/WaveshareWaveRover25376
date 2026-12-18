@@ -14,7 +14,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | 2 | Top window | 1 | Tinted acrylic, 2 mm, flush in the deck opening over the driver board; 6 countersunk M2.5 holes and the 40-pin header slot. Outline in `cad/wave_rover_cad/outlines.py` | Reported breakable | ✅ size (STL); ⚠️ fragile |
 | 3 | Expansion mounting plate (EP) | 1 | Aluminium plate with Pi / Jetson / LiDAR / pan-tilt holes | `geometry/mounting-plate/` | ✅ |
 | 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, N20 frame 12 × 10 mm, 34 mm long, Ø3 mm D-shaft × 10 | Stall 0.45 A / 0.7 kg·cm. No Waveshare product page | ✅ |
-| 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Press-fit on the motor shaft | ✅ |
+| 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Mounted on a brass **12 mm hex** coupler (1/10 RC standard, measured) grub-screwed to the D-shaft, held by a cap screw into the coupler's end. Not press-fit (verified 2026-12-18, see [robot-spec](ai-context/robot-spec.md#mechanical)). Any rim with a matching hex socket fits | ✅ |
 | 6 | Suspension | 4 | Shock-absorbing motor mounts (type unpublished) | n/a | ❓ |
 | 7 | Driver board | 1 | Waveshare **General Driver for Robots**, ESP32-WROOM-32UE, 65 × 65 mm | See [controller](subsystems/controller/README.md) | ✅ |
 | 8 | WiFi antenna | 1 | External antenna on IPEX1 (U.FL) | -32UE module has no PCB antenna | ✅ |
@@ -159,7 +159,7 @@ Ranked by impact for ROS / autonomy use.
 | 9 | **USB serial over 40-pin UART** | 40-pin link is unreliable for many owners | Use the CP2102 USB-C with a udev symlink `/dev/rover` |
 | 10 | **Bumpers / ToF ring** | Safety near people | VL53L1X × 4 via an I²C mux (TCA9548A) |
 | 11 | **E-stop** | Field safety | Inline latching switch on the XH2.54 battery lead |
-| 12 | **Wheel retention** | Wheels loosen on the D-shaft | Thread-locker or set-screw hubs |
+| 12 | **Wheel retention** | Wheels loosen if the coupler's grub screw or the hub screw backs off | Medium (blue) thread-locker on both screws. The stock hub is already a set-screw hex coupler |
 | 13 | **Low CG mounting** | RoArm-M2 / tall masts tip the rover | Mount heavy items low and central; limit acceleration |
 | 14 | **Move up a platform** | For Jetson + depth camera + Nav2 | UGV02 / UGV Rover (DCGM-370 encoder motors, ROS Driver board) |
 | 15 | **Per-motor current sensing** | No encoders, so motor current is the only wheel-load signal (stall, jam, slip) | 4 × INA219 breakout (0.1 Ω shunt, ~$3–5 each) in each motor's M+ lead via PH2.0 2P pass-through pigtails; Pi I²C bus 3 (0x40/0x44/0x45 by pads, the 4th needs an A1-to-SDA wire for 0x48) or the ESP32 bus (0x40/0x41/0x44/0x45 by pads). See [current-sensing.md](subsystems/drivetrain/current-sensing.md) |

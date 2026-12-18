@@ -35,15 +35,16 @@ Pt = tuple[float, float]
 
 @dataclass
 class Wheels:
-    tyre_od: float = 81.4          # lug tips. STL 81.1-81.2 (+0.2 so the motors rest on the bottom plate, see ground_clearance); PP 80
-    tyre_width: float = 42.5       # PP, DWG, STL
+    tyre_od: float = 81.4          # lug tips. STL 81.1-81.2 (+0.2 so the motors rest on the bottom plate, see ground_clearance); PP 80.
+    #                                Measured 80.0 over the lugs (calipers, 2026-12-18); model not changed yet (axle height depends on it)
+    tyre_width: float = 42.5       # PP, DWG, STL. Measured 43.3 at the widest point of the sidewalls (calipers, 2026-12-18); model kept at 42.5
     tread_depth: float = 2.0       # STL (carcass ≈ 77 mm)
     shoulder_radius: float = 9.0   # tyre cross-section corner, STL section
     lug_rows: int = 2              # staggered rows across the tread
     lugs_per_row: int = 16
     lug_length: float = 9.0        # circumferential
     lug_width: float = 13.0        # axial
-    rim_od: float = 53.7           # STL hub component
+    rim_od: float = 53.7           # STL hub component. Measured 51.17 (calipers, 2026-12-18); model not changed yet
     rim_width: float = 38.6        # STL hub component
     rim_inset: float = 0.95        # rim inboard face sits this far outboard of the tyre inboard face (STL)
     beadlock_id: float = 41.0
@@ -57,7 +58,15 @@ class Wheels:
     spoke_recess: float = 3.0      # spokes sit this far in from the outboard face
     boss_d: float = 14.0
     web_thickness: float = 1.5     # ⚠️ back wall of the rim dish (the STL rim is closed behind the spokes)
-    hex_af: float = 7.0            # hex coupler on the hub (STL)
+    hex_af: float = 7.0            # outboard hub-nut feature in the vendor STL (`hub_nut`). NOT the drive hex; unverified on the real wheel
+    # Drive interface, measured with calipers 2026-12-18 (not modelled yet): brass coupler grub-screwed to the D-shaft,
+    # rim pocket clamped to the coupler's end by a cap screw. 12 mm across flats = 1/10 RC standard.
+    coupler_hex_af: float = 11.98
+    coupler_hex_len: float = 5.4   # hex end of the coupler
+    hex_pocket_depth: float = 4.27 # rim's hex pocket; a replacement pocket must be <= coupler_hex_len
+    coupler_end_from_wall: float = 22.43  # outer face of the side wall -> coupler end face (= the wheel's mounting face)
+    tyre_gap_to_wall: float = 3.69        # outer face of the side wall -> tyre inner sidewall, wheel fitted
+    # => tyre middle 3.69 + 43.3/2 = 25.34 out from the wall, 2.91 outboard of the mounting face (the wheel's offset)
     wheelbase: float = 97.0        # DXF hub centres; DWG 97.00
     track: float = 129.9           # STL wheel centres (±64.95). Firmware TRACK_WIDTH = 125 (FW)
 
