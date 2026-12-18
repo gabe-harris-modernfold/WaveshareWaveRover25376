@@ -221,10 +221,10 @@ the app's start whichever page is shown (`deck/sensor_log.py`). Not yet looked a
 to 12 readings a second HTTP gets with the page up, and whether the faster polling makes driving any less smooth.
 
 **BOOST (2026-12-18, the user's request).** A **BOOST** button in the header, left of DATA, raises the top speed by
-half: 0.30 → 0.45 m/s at the default setting (about 53 % PWM). Tap it on and off; it glows orange while on, and the
-drive panel's line says "Max 0.45 m/s BOOST". It starts off at every launch and is never saved. It only changes what
+70 %: 0.30 → 0.51 m/s at the default setting (about 60 % PWM; it started at ×1.5, 0.45 m/s, which felt a little weak). Tap it on and off; it glows orange while on, and the
+drive panel's line says "Max 0.51 m/s BOOST". It starts off at every launch and is never saved. It only changes what
 a squeezed trigger asks for, so the tap itself never moves the rover, and the change is eased in. Spins keep their
-own turn rate. Overdrive still works on top, from 0.45 m/s up to the 0.85 m/s ceiling. Not yet tried on the floor ⚠️.
+own turn rate. Overdrive still works on top, from 0.51 m/s up to the 0.85 m/s ceiling. Not yet tried on the floor ⚠️.
 
 **Small print 2 px bigger (2026-12-18).** Every 16, 18 and 20 px label on the dash (graph ranges, horizon scale,
 compass degrees, SPD and TURN, the readout labels, the battery caption) is now 18, 20 and 22.

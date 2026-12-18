@@ -771,7 +771,7 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         link.close()
 
 
-def test_boost_button_raises_top_speed_by_half():
+def test_boost_button_raises_top_speed():
     app, link, pad, tr = make()
     try:
         assert wait(lambda: link.ok)
@@ -787,7 +787,7 @@ def test_boost_button_raises_top_speed_by_half():
         assert app.drive == (lin, 0.0)
         assert app.tap(*centre(rd.BOOST_RECT)) and app.boost
         step(app)
-        assert app.drive == (round(lin * rd.BOOST_K, 2), 0.0)           # 0.30 -> 0.45 m/s, eased in
+        assert app.drive == (round(lin * rd.BOOST_K, 2), 0.0)           # 0.30 -> 0.51 m/s, eased in
         pad.ax.update(ly=0.0, lx=1.0)                                  # spins keep their own turn rate
         step(app)
         assert app.spin_dps and app.drive[0] == 0.0

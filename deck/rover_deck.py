@@ -95,7 +95,7 @@ SAVE_RECT, CANCEL_RECT = (240, 618, 300, 60), (560, 618, 240, 60)
 WARN_OK_RECT = (420, 512, 440, 60)
 DATA_RECT = (880, 22, 130, 52)  # header, above the CONTROLS panel: DATA page on and off (or Y)
 BOOST_RECT = (735, 22, 130, 52) # header, left of DATA: BOOST on and off (tap only)
-BOOST_K = 1.5                   # BOOST: top speed x1.5 (0.30 -> 0.45 m/s at the default; 2026-12-18)
+BOOST_K = 1.7                   # BOOST: top speed x1.7 (0.30 -> 0.51 m/s at the default; x1.5 felt a little weak, 2026-12-18)
 ROW_Y0, ROW_DY = 170, 56       # controls panel rows
 
 
