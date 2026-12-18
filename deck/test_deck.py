@@ -11,7 +11,7 @@ import pygame  # noqa: E402
 import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
 
-rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"   # no test ever writes the real config
+rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no test ever writes the real config
 
 
 class FakePad:
@@ -215,7 +215,7 @@ def test_first_run_warning_blocks_until_a():
         app.pad.ax.update(rt=1.0, ly=-1.0)
         step(app)
         assert app.drive == (0.0, 0.0)
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"   # don't touch the real config
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # don't touch the real config
         app.on_button("a")
         assert app.mode == "main"
     finally:
@@ -287,7 +287,7 @@ def test_deck_dpad_buttons_edit_settings():
 def test_settings_connection_cycles_to_usb():
     app, link, pad, tr = make()
     try:
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         app.open_settings()
         app.edit["ports"] = ["", "/dev/ttyUSB0"]
         app.field = 6
@@ -326,7 +326,7 @@ def test_battery_panel_says_no_battery_on_usb_power():
 def test_power_setting_says_no_cells_on_the_charger():
     app, link, pad, tr = make()
     try:
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         shown = []
         app.text = lambda txt, *a, **k: shown.append(txt)
         link.feedback = {"v": 12.38}
@@ -471,7 +471,7 @@ def test_spins_are_held_on_the_gyro():
 def test_floor_setting_picks_the_spin_gains():
     app, link, pad, tr = make()
     try:
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         assert app.cfg["floor"] == "auto" and app.floor() == "carpet" and link.spin.g == rd.SPIN_FLOORS["carpet"]
         link.spin.holds += [0.14, 0.27, 0.15]                                  # auto: 2 of the last 3 spins say laminate
         app.watch_floor()
@@ -537,7 +537,7 @@ def count_until(app, cond, limit=120):
 def test_saving_settings_needs_a_fresh_squeeze():
     app, link, pad, tr = make()
     try:
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         squeeze(app, pad)
         assert app.status == "DRIVING"
         app.open_settings()
@@ -560,7 +560,7 @@ def centre(rect, frac=0.5):
 def test_taps_never_drive_and_reach_the_right_buttons():
     app, link, pad, tr = make()
     try:
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         assert wait(lambda: link.ok)
         # the first-run warning: a tap beside the button does nothing, a tap on it clears the warning
         app.mode = "warning"
@@ -620,7 +620,7 @@ def test_finger_events_tap_and_touch_mouse_copies_are_ignored():
         x, y = centre(rd.WARN_OK_RECT)
         app.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)), touch=True))
         assert app.mode == "warning"                                         # SDL's copy of a touch
-        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"
         app.handle(pygame.event.Event(pygame.FINGERDOWN, x=x / rd.W, y=y / rd.H, touch_id=0, finger_id=0))
         assert app.mode == "main"
     finally:
@@ -870,6 +870,17 @@ def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
     assert syn.counts["chirp"] == 1                                        # overdrive: a shift with a chirp
     run_engine(syn, 1.0, on=True, rev=1.0, spin=1.0)                       # a hard spin squeals
     assert syn.squeal > 0.5 and syn.counts["blowoff"] == 1                 # (and BOOST off blew off)
+    plain = es.EngineSynth()                                               # the bee: no muscle-car effects
+    run_engine(plain, 2.0, on=True, fx=False)
+    run_engine(plain, 1.0, on=True, rev=1.0, drive=0.5, fx=False)
+    run_engine(plain, 1.5, on=True, fx=False)                              # lift off: no pops
+    run_engine(plain, 0.3, on=True, boost=True, fx=False)                  # BOOST: no bang
+    run_engine(plain, 1.5, on=True, rev=1.0, boost=True, fx=False)         # floored standing: no limiter
+    calm = run_engine(plain, 1.0, on=True, rev=1.0, drive=1.0, boost=True, fx=False)
+    run_engine(plain, 1.0, on=True, rev=1.0, spin=1.0, fx=False)           # BOOST off: no blow-off; tyres still squeal
+    assert not any(plain.counts[k] for k in ("bang", "pop", "blowoff")) and not plain.limiting
+    assert plain.squeal > 0.5 and plain.state == "running" and plain.rpm > 1000
+    assert share_above(calm, 1000) < 0.6 * share_above(boosted, 1000)     # no supercharger whine
     run_engine(syn, 3.0, on=False)                                         # link lost: winds down and stalls
     assert syn.state == "off" and not run_engine(syn, 0.3, on=False).any()
 
@@ -880,7 +891,11 @@ def test_engine_process_reads_the_controls_and_stalls_when_the_app_stops():
     ep.arr = arr
     ep.set(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55)
     kw = es.inputs_from(arr, time.monotonic())
-    assert kw == dict(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55)
+    assert kw == dict(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55, fx=True)
+    ep.set(on=True, fx=False)
+    assert not es.inputs_from(arr, time.monotonic())["fx"]
+    ep.set(on=True, rev=0.7, drive=0.4, spin=0.0, boost=True, od=False, gain=0.55)
+    kw = es.inputs_from(arr, time.monotonic())
     assert not es.inputs_from(arr, time.monotonic() + es.STALE_S + 0.1)["on"]   # the app froze or quit: it stalls
     syn = es.EngineSynth()                                # and the synth takes them as they are
     syn.set(**kw)
@@ -930,6 +945,20 @@ def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
         rows = {r[3]: i for i, r in enumerate(app.control_rows())}
         assert app.control_rows()[rows["engine"]][1] == "Engine LOW"
         assert app.tap(1000, rd.ROW_Y0 + rows["engine"] * rd.ROW_DY + 20) and app.cfg["engine"] == "med"
+        app.draw()                                                     # the bee: the effects off, the engine runs on
+        assert snd.calls[-1]["fx"]
+        assert app.tap(*app.bee_at) and not app.cfg["engine_fx"] and not rd.load_config()["engine_fx"]
+        step(app, 1)
+        assert snd.calls[-1]["on"] and not snd.calls[-1]["fx"] and app.cfg["engine"] == "med"
+        assert app.drive == (0.0, 0.0)                                 # (a tap never drives)
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt) or pygame.Rect(0, 0, 10, 10)
+        app.draw_header()
+        del app.text
+        assert "FX OFF" in shown
+        app.on_button("y")                                             # on the DATA page too
+        assert app.tap(*app.bee_at) and app.cfg["engine_fx"]
+        app.on_button("y")
         app.open_settings()                                            # in settings the D-pad edits settings
         app.on_hat(0, 1)
         assert app.cfg["engine"] == "med" and app.edit["ip"][0] == 193

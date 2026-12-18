@@ -9,6 +9,8 @@ Nothing here is recorded: every sound is made from the inputs, a chunk at a time
 - Let go of the trigger, or B, while moving: a little brake squeal.
 - OVERDRIVE: a shift (revs drop and climb again) with a tyre chirp.
 - Hard spins on the spot: tyre squeal.
+- The muscle-car effects (the bangs, pops, limiter, blow-off and supercharger whine) can be turned off on their own
+  (fx=False, the bee in the header): the engine, its revs and the tyre sounds carry on.
 - Link lost or app in the background: the engine winds down and stalls; it cranks again when the link returns.
 
   python deck/engine_sound.py --wav engine-demo.wav      # a 21 s scripted drive, to listen to on any PC
@@ -39,6 +41,7 @@ NORMAL_CAP = 0.6               # without BOOST the revs stop at 60 % of the rang
 DRIVE_K = 0.93                 # flat out on the move stays just under the limiter
 VOLUMES = ("off", "low", "med", "loud")
 GAIN = {"off": 0.0, "low": 0.25, "med": 0.55, "loud": 1.0}
+FX_KINDS = ("bang", "pop", "blowoff")   # the muscle-car effects that fx=False leaves out (with the limiter and whine)
 CRANK_S = 0.9                  # starter cranking before it catches
 # Firing order 1-8-4-3-6-5-7-2 on a cross-plane V8: each bank fires unevenly (L R R L R L L R), which is the burble.
 BANK = (0, 1, 1, 0, 1, 0, 0, 1)                      # 0 left bank, 1 right bank, in firing order
@@ -75,14 +78,16 @@ class EngineSynth:
         hiss = np.convolve(white, np.ones(5) / 5, "same")              # exhaust rasp: noise, softened
         self.noise = hiss / np.abs(hiss).max()
         self.npos = 0
-        self.inp = dict(on=False, rev=0.0, drive=0.0, spin=0.0, boost=False, od=False, gain=1.0)
+        self.inp = dict(on=False, rev=0.0, drive=0.0, spin=0.0, boost=False, od=False, gain=1.0, fx=True)
+        self.fx, self.fxm = True, 1.0       # muscle-car effects on; fxm eases the whine in and out
         self.counts = {"pop": 0, "bang": 0, "blowoff": 0, "chirp": 0, "brake": 0}   # for the tests
 
     # ---- controls, once a frame
     def set(self, on: bool, rev: float = 0.0, drive: float = 0.0, spin: float = 0.0, boost: bool = False,
-            od: bool = False, gain: float = 1.0) -> None:
+            od: bool = False, gain: float = 1.0, fx: bool = True) -> None:
         """on: the engine should run. rev: trigger 0..1. drive: speed sent, 0..1 of BOOST top speed. spin: turn sent,
-        0..1 of the turn setting. boost, od: BOOST and OVERDRIVE on. gain: 0..1 volume."""
+        0..1 of the turn setting. boost, od: BOOST and OVERDRIVE on. gain: 0..1 volume. fx: the muscle-car effects."""
+        self.fx = bool(fx)
         old = self.inp
         running = self.state == "running"
         if on and self.state in ("off", "stopping"):
@@ -107,9 +112,12 @@ class EngineSynth:
         if running and was > 0.08 and ((old["rev"] >= 0.15 > rev) or now < was * 0.5):
             self.add("brake", min(1.0, was * 2.5))          # let go or B while moving: a little brake squeal
         self.inp = dict(on=on, rev=max(0.0, min(1.0, rev)), drive=max(0.0, min(1.0, drive)),
-                        spin=max(0.0, min(1.0, spin)), boost=boost, od=od, gain=max(0.0, min(1.0, gain)))
+                        spin=max(0.0, min(1.0, spin)), boost=boost, od=od, gain=max(0.0, min(1.0, gain)),
+                        fx=self.fx)
 
     def add(self, kind: str, amp: float, delay_s: float = 0.0) -> None:
+        if kind in FX_KINDS and not self.fx:
+            return
         self.events.append([-int(delay_s * self.sr), kind, amp, random.uniform(0.25, 0.75)])
         self.counts[kind] = self.counts.get(kind, 0) + 1
 
@@ -169,7 +177,7 @@ class EngineSynth:
         if self.state == "running":
             idle_w = np.clip(1.0 - (rpm - IDLE_RPM) / 700.0, 0.0, 1.0)
             rpm = rpm + 55.0 * idle_w * np.sin(2 * math.pi * 1.6 * t)                 # lumpy idle
-        self.limiting = self.state == "running" and self.frac_target() > 1.0 and r1 >= RED_RPM * 0.985
+        self.limiting = self.fx and self.state == "running" and self.frac_target() > 1.0 and r1 >= RED_RPM * 0.985
         cut = np.ones(n)
         if self.limiting:                                                              # rev limiter: brap-brap-brap
             gate = np.sin(2 * math.pi * 14.0 * t) > 0.2
@@ -204,11 +212,12 @@ class EngineSynth:
         left, right = left + exhaust, right + exhaust
 
         # BOOST: supercharger whine, rising with the revs
-        if self.bm > 0.001 or b0 > 0.001:
+        f0, self.fxm = self.fxm, self.fxm + ((1.0 if self.fx else 0.0) - self.fxm) * min(1.0, dt / 0.15)
+        if (self.bm > 0.001 or b0 > 0.001) and (self.fxm > 0.001 or f0 > 0.001):
             wf = rpm * 0.33 + 40.0
             wp = self.wphase + 2 * math.pi * np.cumsum(wf) / sr
             self.wphase = float(wp[-1]) % (2 * math.pi)
-            whine = (np.sin(wp) + 0.45 * np.sin(2.004 * wp) + 0.2 * np.sin(3 * wp)) * bm * (0.10 + 0.32 * (rpm / RED_RPM))
+            whine = (np.sin(wp) + 0.45 * np.sin(2.004 * wp) + 0.2 * np.sin(3 * wp)) * bm * ramp(f0, self.fxm, n) * (0.10 + 0.32 * (rpm / RED_RPM))
             left, right = left + whine, right + whine
         # tyre squeal on hard spins
         if self.squeal > 0.001 or s0 > 0.001:
@@ -313,7 +322,7 @@ class EngineSound:
 
 
 # ---------------------------------------------------------------- its own process
-FIELDS = ("on", "rev", "drive", "spin", "boost", "od", "gain")
+FIELDS = ("on", "rev", "drive", "spin", "boost", "od", "gain", "fx")
 STAMP, QUIT = len(FIELDS), len(FIELDS) + 1     # shared slots after the controls: when the app last wrote, and "stop"
 STALE_S = 1.5                  # the app has not written for this long (frozen or gone): the engine stalls
 
@@ -321,7 +330,7 @@ STALE_S = 1.5                  # the app has not written for this long (frozen o
 def inputs_from(arr, now: float) -> dict:
     """The controls as EngineSynth.set takes them, from the shared slots."""
     kw = {k: arr[j] for j, k in enumerate(FIELDS)}
-    for k in ("on", "boost", "od"):
+    for k in ("on", "boost", "od", "fx"):
         kw[k] = kw[k] > 0.5
     if now - arr[STAMP] > STALE_S:
         kw["on"] = False
@@ -356,7 +365,7 @@ class EngineProcess:
 
     def set(self, **kw) -> None:
         for j, k in enumerate(FIELDS):
-            self.arr[j] = float(kw.get(k, 0.0))
+            self.arr[j] = float(kw.get(k, 1.0 if k in ("gain", "fx") else 0.0))
         self.arr[STAMP] = time.monotonic()
 
     def pump(self) -> None:

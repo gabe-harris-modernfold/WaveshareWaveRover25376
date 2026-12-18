@@ -38,7 +38,7 @@ W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
 DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular": 9.0,
             "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
-            "power": "cells", "floor": "auto", "engine": "loud"}
+            "power": "cells", "floor": "auto", "engine": "loud", "engine_fx": True}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
 VHIST_S = 180.0              # the dash's voltage graph shows up to this many seconds
@@ -463,7 +463,8 @@ class App:
         self.smooth = Smoother()
         self.od = Overdrive()         # the trigger's last 15 %, after 4 s straight (2026-12-18)
         self.boost = False            # BOOST button: top speed x BOOST_K. Off at every start, never saved
-        self.sound = None             # the engine sound (engine_sound.EngineSound), or None: silent
+        self.sound = None             # the engine sound (engine_sound.EngineProcess), or None: silent
+        self.bee_at = (366, 50)       # where the header bee was last drawn: a tap on it turns the muscle-car effects off and on
         self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
         self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
         self.holds_seen = 0
@@ -671,7 +672,9 @@ class App:
         if self.mode == "settings":
             out = [(r, (lambda i: lambda dx, w: self.tap_field(i, dx, w))(i)) for i, r in enumerate(FIELD_RECTS)]
             return out + [(SAVE_RECT, lambda dx, w: self.on_button("a")), (CANCEL_RECT, lambda dx, w: self.on_button("b"))]
-        data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost())]
+        bx, by = self.bee_at
+        data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost()),
+                ((bx - 50, 4, 120, 84), lambda dx, w: self.toggle_fx())]
         if self.mode == "data":
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
@@ -686,6 +689,12 @@ class App:
             self.cfg["engine"] = VOLUMES[i]
             save_config(self.cfg)
 
+    def toggle_fx(self) -> None:
+        """The bee: the muscle-car effects (bangs, pops, limiter, blow-off, supercharger whine) off and on. The engine
+        itself keeps running. Saved."""
+        self.cfg["engine_fx"] = not self.cfg.get("engine_fx", True)
+        save_config(self.cfg)
+
     def feed_engine(self) -> None:
         """The engine sound follows the trigger, the speed and turn sent, BOOST and OVERDRIVE. It runs while the link is up
         and the app is in front; it stalls when the link is lost."""
@@ -697,7 +706,7 @@ class App:
             self.sound.set(on=bool(self.link.ok) and self.focused and self.mode != "warning" and lvl != "off",
                            rev=self.throttle() if self.focused else 0.0, drive=abs(self.drive[0]) / vfull,
                            spin=abs(self.drive[1]) / max(0.1, self.cfg["angular"]), boost=self.boost, od=self.od.on,
-                           gain=ENGINE_GAIN.get(lvl, 1.0))
+                           gain=ENGINE_GAIN.get(lvl, 1.0), fx=bool(self.cfg.get("engine_fx", True)))
             self.sound.pump()
         except Exception:  # noqa: BLE001  (a sound fault must never stop the driving: go silent)
             self.sound = None
@@ -895,7 +904,10 @@ class App:
         self.hazard(0, 92, W, 12, 12)
         r = self.text("SUPER BEE", 72, BLK, 34, 8)          # the rover's nickname; the app is still Rover Deck
         self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
-        self.bee((r.right if r else 330) + 70, 50)
+        self.bee_at = ((r.right if r else 296) + 70, 50)
+        self.bee(*self.bee_at)
+        if not self.cfg.get("engine_fx", True):              # the effects tapped off: say so under the bee
+            self.text("FX OFF", 18, BLK, self.bee_at[0] + 8, 72, "midtop")
         self.key(BOOST_RECT, OD_COL if self.boost else BLK)  # BOOST: lit orange while on
         bx, by, bw, bh = BOOST_RECT
         self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")
