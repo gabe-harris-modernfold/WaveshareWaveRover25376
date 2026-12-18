@@ -29,15 +29,19 @@ from wave_rover import commands as c  # noqa: E402
 W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
 DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.3, "angular": 1.5,
-            "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False}
+            "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
+            "power": "cells"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
 NO_BATT_V = 6.0               # a 3S pack never reads this low; USB power alone reads ~0.6 V (bench 2026-12-18)
+# The charger jack and the cells feed the same rail, so `v` cannot tell them apart (12.38 V steady from the
+# 12.6 V charger with no cells, bench 2026-12-18). The user says which in Settings: "cells" or "adapter".
+POWER_CHOICES = ("cells", "adapter")
 DPAD = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
 BUTTONS = ("a", "b", "x", "y", "lb", "rb", "back", "start") + tuple(DPAD)
-N_FIELDS = 7                 # settings: 4 address octets, max speed, max turn rate, connection
+N_FIELDS = 8                 # settings: 4 address octets, max speed, max turn rate, connection, power
 VALVE_VID = 0x28DE           # Valve: the Deck's built-in controller is a USB serial device too
 
 
@@ -314,7 +318,8 @@ class App:
         ports = [""] + serial_ports()
         if port and port not in ports:
             ports.append(port)
-        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports}
+        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports,
+                "power": self.cfg.get("power", "cells")}
 
     def open_settings(self) -> None:
         self.edit, self.field, self.mode = self._edit_from_cfg(), 0, "settings"
@@ -324,6 +329,7 @@ class App:
         self.cfg["host"] = ".".join(str(o) for o in self.edit["ip"])
         self.cfg["linear"], self.cfg["angular"] = round(self.edit["linear"], 2), round(self.edit["angular"], 1)
         self.cfg["serial_port"] = self.edit["port"]
+        self.cfg["power"] = self.edit["power"]
         save_config(self.cfg)
         if not self.demo:
             self.link.reconfigure(make_factory(self.cfg))
@@ -401,6 +407,9 @@ class App:
             self.edit["linear"] = max(0.05, min(0.6, self.edit["linear"] + 0.05 * (1 if step > 0 else -1)))
         elif f == 5:
             self.edit["angular"] = max(0.3, min(3.0, self.edit["angular"] + 0.1 * (1 if step > 0 else -1)))
+        elif f == 7:   # power: cells or charger only
+            i = POWER_CHOICES.index(self.edit["power"]) if self.edit["power"] in POWER_CHOICES else 0
+            self.edit["power"] = POWER_CHOICES[(i + 1) % len(POWER_CHOICES)]
         else:   # connection: Wi-Fi, then each USB serial port found
             ports = self.edit["ports"]
             i = ports.index(self.edit["port"]) if self.edit["port"] in ports else 0
@@ -488,6 +497,10 @@ class App:
             self.text("NO BATTERY", 64, (110, 170, 240), 62, 190)
             self.text(f"{v:.1f} V. Board on USB power", 26, (200, 208, 222), 62, 284)
             self.text("Likely dev mode: motors off", 26, (140, 150, 170), 62, 318)
+        elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
+            self.text("NO CELLS", 64, (110, 170, 240), 62, 190)
+            self.text(f"{v:.1f} V from the charger jack", 26, (200, 208, 222), 62, 284)
+            self.text("Motors powered: wheels up", 26, (230, 180, 50), 62, 318)
         elif isinstance(v, (int, float)):
             col = (230, 70, 70) if v < LOW_V else (230, 180, 50) if v < WARN_V else (60, 200, 110)
             self.text(f"{v:.1f} V", 100, col, 62, 178)
@@ -562,8 +575,11 @@ class App:
             pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 350, 340, 70), border_radius=12)
             self.text(val, 44, (255, 255, 255), x + 170, 385, "center")
         self.text("Connection", 30, (140, 150, 170), 240, 440)
-        pg.draw.rect(s, (70, 110, 190) if self.field == 6 else (50, 56, 70), (240, 480, 740, 70), border_radius=12)
-        self.text(f"USB serial  {self.edit['port']}" if usb else "Wi-Fi (rover address above)", 44, (255, 255, 255), 610, 515, "center")
+        pg.draw.rect(s, (70, 110, 190) if self.field == 6 else (50, 56, 70), (240, 480, 440, 70), border_radius=12)
+        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi (address above)", 34, (255, 255, 255), 460, 515, "center")
+        self.text("Power", 30, (140, 150, 170), 700, 440)
+        pg.draw.rect(s, (70, 110, 190) if self.field == 7 else (50, 56, 70), (700, 480, 340, 70), border_radius=12)
+        self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, (255, 255, 255), 870, 515, "center")
         self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)", 26, (170, 178, 195), 240, 590)
         self.text("A: save and reconnect      B: cancel", 28, (235, 240, 250), 240, 635)
 
@@ -585,7 +601,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -605,7 +621,9 @@ def main() -> None:
 
     if demo:
         fail = args.scenario == "nolink"
-        volts = 0.6 if args.scenario == "usbpower" else 11.6
+        volts = {"usbpower": 0.6, "adapter": 12.4}.get(args.scenario, 11.6)
+        if args.scenario == "adapter":
+            cfg["power"] = "adapter"
         link = Link(lambda: DemoTransport(fail=fail, v=volts))
     else:
         link = Link(make_factory(cfg))

@@ -5,7 +5,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
 own controls. All 20 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
-home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V). `T:130` over HTTP answered in about 20 ms from the Deck. **Not yet driven** ⚠️ (no battery fitted).
+home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Not yet driven** ⚠️ (no battery fitted).
 
 ## Put the rover on your home Wi-Fi
 
@@ -44,6 +44,12 @@ Found and fixed on 2026-12-18:
   is wrong, so the list now shows only USB adapters and skips Valve's devices.
 - **The 11.6 V in demo mode** is the fake rover's fixed value. The real rover reads about 0.6 V on USB power alone, so below 6 V the panel now says **NO BATTERY**, "Board on
   USB power", "Likely dev mode: motors off" instead of a red LOW BATTERY. Preview: `--scenario usbpower`.
+- **The 12.6 V charger with no cells** reads a steady 12.38 V, which looks like a healthy pack (bench, 2026-12-18). The
+  charger jack and the cells feed the same rail ahead of the board's INA219 (0x42), and the UPS board's own monitor
+  (0x41), which could see pack current, is not wired to the ESP32. So the app cannot tell them apart: set
+  **Settings → Power → Charger, no cells**, and the panel shows **NO CELLS**, "from the charger jack", "Motors powered:
+  wheels up". The setting is saved as `"power": "adapter"` in `deck.json`; set it back to Cells when cells go in.
+  Preview: `--scenario adapter`.
 
 ## Install (on the Deck, Desktop Mode)
 

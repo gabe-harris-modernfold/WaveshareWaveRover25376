@@ -301,6 +301,37 @@ def test_battery_panel_says_no_battery_on_usb_power():
         link.close()
 
 
+def test_power_setting_says_no_cells_on_the_charger():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt)
+        link.feedback = {"v": 12.38}
+        app.draw_battery()
+        assert "3S pack" in " | ".join(shown)                   # default: cells
+        app.open_settings()
+        app.field = 7
+        app.on_hat(0, 1)
+        assert app.edit["power"] == "adapter"
+        app.on_button("a")
+        assert app.cfg["power"] == "adapter" and app.mode == "main"
+        shown.clear()
+        app.draw_battery()
+        joined = " | ".join(shown)
+        assert "NO CELLS" in joined and "12.4 V" in joined and "3S pack" not in joined, joined
+        shown.clear()
+        link.feedback = {"v": 0.6}                               # USB only still wins
+        app.draw_battery()
+        assert "NO BATTERY" in " | ".join(shown)
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
