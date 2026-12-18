@@ -11,7 +11,8 @@ HOOD: an inverted U channel over the motor, standing on the bottom plate.
     12 × 10, so their corners stop against it: the motor cannot slide inboard
   * two crush ribs on the ceiling pinch the can when the screws are tightened (the stock clamp works by friction too)
   * behind the end cap: room for the solder joints (or the encoder PCB), closed end wall with a wire notch
-  * outboard: a thin SLEEVE (0.8 walls) that passes through the side-wall motor window (14.6 × 11.82) and
+  * outboard: a thin SLEEVE (0.6 side walls, 0.8 roof) that passes through the side-wall motor window
+    (≈14.0 × 11.5, measured) and
     covers the open gear train up to ``sleeve_setback`` short of the gearbox face (the wheel rim is 0.05 mm
     beyond that face, so there is no room for an end plate)
 
@@ -57,7 +58,7 @@ def datums(p: Params) -> dict[str, float]:
     d["half_ch"] = m.body_w / 2 + s.clr                 # channel half-width
     d["z_ceil"] = zc + m.body_h / 2 + s.top_clr
     d["z_roof"] = d["z_ceil"] + s.wall
-    d["z_sleeve_top"] = d["z_ceil"] + s.sleeve_wall
+    d["z_sleeve_top"] = d["z_ceil"] + s.sleeve_roof
     d["half_sleeve"] = d["half_ch"] + s.sleeve_wall
     d["y_ear"] = max(y for _, y in BOTTOM_PLATE)       # end of the bottom-plate ear under the gearbox (40.8)
     return d
@@ -192,6 +193,35 @@ def belly_clip(p: Params) -> cq.Shape:
         leg = [(xi, zl), (xo, zl), (xo, z_lip1), (x_lip, z_lip1), (x_lip, z_lip0), (xi, z_lip0)]
         parts.append(prism_xz([(sx * x, z) for x, z in leg], y0, y_floor0 + 0.5))
     return union_all(parts).clean()
+
+
+def slot_plug(p: Params) -> cq.Shape:
+    """Plug for the open middle of the bottom-plate tab slot under the gearbox (chassis.plate_slot). The wall tabs
+    fill only the slot's ends, so floor dust otherwise reaches the gear train through it, shroud or not.
+
+    Pushed in from below: a stem between the wall tabs (top just under the plate top, where the motor rests), crush
+    ribs on its long faces, and a thin lip under the plate that covers the whole slot, the ends beside the tabs
+    included (the tabs stop short of the plate's underside). Symmetric, so one print fits all four corners."""
+    s, c = p.shroud, p.chassis
+    sl, sw, sy = c.plate_slot
+    pt, t = p.plate_top, c.t
+    z_bot, z_top = pt - t, pt - s.plug_top_gap
+    stem_l = 2 * (c.wall_tab[0] - s.plug_end_clr)
+    stem_w = sw - 2 * s.plug_side_clr
+    h = z_top - z_bot
+    stem = cq.Workplane("XY").box(stem_l, stem_w, h).edges(">Z").chamfer(s.plug_lead).val()
+    stem = stem.translate((0, sy, z_bot + h / 2))
+    ribs = []
+    rib_h = h - s.plug_lead - 0.2
+    for x in s.plug_ribs_x:
+        for side in (1, -1):
+            yc = sy + side * (stem_w / 2 + s.plug_rib / 2 - 0.05)
+            ribs.append(box(x, yc, z_bot + rib_h / 2, s.plug_rib_w, s.plug_rib + 0.1, rib_h))
+    lip_l, lip_w = sl + 2 * s.plug_lip_margin, sw + 2 * s.plug_lip_margin
+    lip = (cq.Workplane("XY").box(lip_l, lip_w, s.plug_lip_t).edges("|Z").fillet(s.plug_lip_r)
+           .faces("<Z").edges().chamfer(min(0.3, s.plug_lip_t / 2)).val())
+    lip = lip.translate((0, sy, z_bot - s.plug_lip_t / 2))
+    return union_all([lip, stem, *ribs]).clean()
 
 
 SHROUD_COLOR = (0.95, 0.55, 0.15, 1.0)   # PETG orange, so it stands out in renders

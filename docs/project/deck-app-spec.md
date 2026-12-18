@@ -1,6 +1,6 @@
 # Spec: Rover Deck (Steam Deck controller app)
 
-**Status: v1 approved and built (2026-12-16), tested with fakes only. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
+**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); driven wheels up, then on the floor, on the charger with no cells and only the power cord connected. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
 is the starting point; this spec says what the app adds and what it must not do.
 
 ## 1. Purpose
@@ -37,11 +37,12 @@ page and public distribution through Steam.
 
 | ID | Requirement |
 |---|---|
-| D1 | Deadman: the rover moves only while RB is held |
-| D2 | Left stick = forward/back, right stick = turn. Dead zone 15 %, rescaled |
-| D3 | RT sets speed (35 % to 100 % of the configured maximum). Default maximum 0.3 m/s and 1.5 rad/s, adjustable in settings |
+| D1 | Deadman: the rover moves only while LT or RT is squeezed past 10 %. A trigger already held when the app starts or settings are saved must be released once first. (Until 2026-12-18 there was also a two-stick mode with RB as the deadman; merged into one scheme at the user's request because the two behaved slightly differently) |
+| D2 | The left stick points the way (direction only; dead zone 30 %; within 25° of straight is exactly straight or a spin; between, an S-curve blend from straight to spin with no step, 2026-12-18). Each wheel's speed changes by at most 1.5 m/s², so speed and manoeuvre changes glide (user: floor driving felt like a few fixed speeds, 2026-12-18). The right stick, once more than 30 % sideways, takes over the turn while the left stick gives forward/back |
+| D3 | The trigger sets speed: first touch = the slowest that moves the rover (0.08 m/s, the wheels-up start; 6.0 rad/s, about 44 % PWM, the spin breakaway measured with the gyro on rug carpet 2026-12-18; it was 1.3 rad/s, which did nothing on the floor), fully squeezed = the configured maximum. Default maximum 0.30 m/s and 9.0 rad/s (user reports, 2026-12-18: 0.3 m/s was first cut to 0.15 as too fast wheels up; spins went 1.5 → 2.0 → 2.5 rad/s wheels up; 2.5 rad/s, about 18 % PWM, would not spin the rover on the floor; 6.0, about 44 %, was weak on thin carpet; both maximums then doubled to 0.30 m/s, about 35 % PWM, and 12.0 rad/s, about 88 %; 12.0 was too much on the spin, so 9.0, about 66 %). Adjustable in settings: speed up to 0.6 m/s, turn rate 0.5 to 13.5 rad/s in 0.5 steps (13.5 rad/s is 0.84 m/s per wheel, full PWM). The floor value that spins reliably is not measured ⚠️ |
+| D3a | Spins on the spot (stick within 25° of sideways) are held on the gyro: the trigger asks for 15 °/s at first touch up to max turn rate × 7.8 °/s per rad/s; the link reads `gz` with `T:126` and sets `T:1` ±u from feed-forward (0.201 + 0.00158 × target) plus PI (kp 0.00097, ki 0.0056), u ≤ 0.40, at most 25 times a second; the asked-for rate eases at 153 °/s²; no gyro reading for 0.5 s stops it. Gains evolved by `deck/spin_tune.py` on rug carpet (2026-12-18, 85 spins; score 0.91 → 0.43) and bare laminate (144 spins; 1.21 → 0.55), one set per floor chosen in Settings → Floor (Auto by default: the settled hold power of each spin, split at 0.20, 2 of the last 3 agreeing). When gz first shows motion the integral is cut to `drop` (stops the start-up whip); clockwise adds `cw` (rougher on carpet) |
 | D4 | Speeds are open loop (no encoders), so show "approx." beside m/s values |
-| D5 | Send a stop when RB is released, the controller disconnects, the link fails, the app loses focus, or the app exits |
+| D5 | Stop when the trigger is released or the stick centred: a glide to zero over 0.3 s (user choice, 2026-12-18). Stop at once, with no glide, on B, when the controller disconnects, the link fails, the app loses focus, or the app exits |
 
 ### Safety (v1, non-negotiable)
 
@@ -49,7 +50,7 @@ page and public distribution through Steam.
 |---|---|
 | S1 | On connect the app sets the firmware heartbeat (`T:136`) to 1000 ms, never outside 200–3000 ms ([defect F1](../subsystems/firmware/README.md)) |
 | S2 | A visible **NO LINK** banner when no reply or successful send in 3 s. Driving input is ignored while it shows |
-| S3 | A large **STOP** button (B): sends stop and requires releasing and re-pressing RB before driving again |
+| S3 | A large **STOP** button (B): sends stop and requires releasing and re-squeezing the trigger before driving again |
 | S4 | The app never starts motion by itself. No autonomous or scripted moves in v1 |
 | S5 | A first-run warning: "wheels off the ground for the first test" |
 | S6 | Commands are rate-limited: send only on change, plus the keep-alive already in `core` |
@@ -77,10 +78,14 @@ does not, the screen shows link state from request success only and hides the ba
 | Back (View) | Settings |
 | Hold Start 1 s | Quit |
 
+Touch (added 2026-12-18): tapping the STOP, Lights, OLED and Settings rows does the same as the button. A tap can never
+make the rover move. Tried by hand on the Deck (2026-12-18).
+
 ### Settings (v1)
 
 - Rover address, edited with the D-pad (four numbers, up/down changes, left/right moves). USB serial port as an alternative.
 - Maximum speed and turn rate.
+- By touch as well: tap a field to select it, its ends to step it, and SAVE or CANCEL.
 - Saved to `~/.config/wave-rover/deck.json`.
 
 ### Later (not v1)
@@ -119,7 +124,7 @@ Steam Deck (Rover Deck)
 
 ## 7. Packaging and install (level A)
 
-- `deck/install.sh`: creates a virtual environment (SteamOS's system folders are read-only), installs `pygame`, writes a
+- `deck/install.sh`: creates a virtual environment (SteamOS's system folders are read-only), installs `pygame-ce` and `pyserial`, writes a
   `.desktop` entry and icon so the app appears in Steam's **Add a Non-Steam Game** list.
 - Steam steps (once): Desktop Mode, Games, Add a Non-Steam Game, tick Rover Deck, set the controller layout to **Gamepad**.
 - Artwork (grid, hero, logo, icon) is added by hand or from SteamGridDB, as for any non-Steam game.

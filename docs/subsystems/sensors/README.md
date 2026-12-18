@@ -26,15 +26,18 @@
 | Item | Value |
 |---|---|
 | Accel / gyro | QMI8658C 6-axis (1.8 V domain via LSF0204 level shifter) |
+| Axes on the rover | x **backwards**, y **right**, z up: yaw π from `base_link` (measured 2026-12-18; URDF `imu_joint` `rpy="0 0 pi"`). Accelerometer, gyro and magnetometer all share these axes. Fused `r`/`p` are about the IMU axes, so they have the opposite sign to `base_link` roll/pitch ([checks](../firmware/README.md#gyro-xy-magnetometer-axes-and-fused-rollpitch-from-the-six-face-log-2026-12-18)) |
 | Magnetometer | AK09918C 3-axis |
 | Fusion | Mahony AHRS on the ESP32 (Kp 4.5, Ki 1.0) gives roll / pitch / yaw in **degrees** |
 | Fusion defects (source) | The integral accumulators are locals reset to 0 every call, so **Ki has no effect** (`IMU.cpp:130`). The sample period is hard-coded (`halfT = 0.024`, `IMU.cpp:131`) whatever the loop rate. `calibrateMagn()` is commented out at init (`IMU.cpp:59`), so the magnetometer uses fixed offsets. Together these explain the yaw drift reported by owners |
 | Read | `{"T":126}` → `T:1002` {r,p,y,ax,ay,az,gx,gy,gz,mx,my,mz,temp}. r/p/y are also in `T:1001` |
+| Units and rate (measured 2026-12-17) | Accel mg, gyro °/s (0.0625 step, counter-clockwise from above is +`gz`, as REP-103), mag µT (whole numbers). About 38 replies/s request/response; poll at 25 Hz with the stream off. Full results: [IMU test](../firmware/README.md#imu-streaming-and-raw-sensor-test-2026-12-17) |
+| Measured quality (2026-12-17/18) | Boot calibration assumes a level, still board (a tilted boot left roll 21° when flat), and even a flat boot left `gz` 0.31 °/s off; after that `gz` bias is stable to 0.02 °/s, so estimate it on the server whenever the rover is still ([warm-up log](../firmware/README.md#gyro-warm-up-log-on-usb-power-2026-12-18)). Rare ±16 °/s spikes on `gy`/`gz` from torn register reads ⚠️. Magnetometer hard-iron offset is large and uncorrected, so fused yaw read +64° for a 180° turn while integrated `gz` gave 188°. Firmware defects F19–F22 |
 | Calibrate | `{"T":127}` (keep still ~5 s); offsets `T:128` / `T:129` |
 | Quality (community) | Roll and pitch a few degrees off on level ground but stable (roll usable to 90°, pitch ~80°). **Fused yaw drifts and swings badly**: don't trust it for heading |
 | ROS advice | Publish raw gyro/accel, do a gyro-bias calibration, fuse with `robot_localization` or use LiDAR odometry |
 | Vibration / floor sensing | Stock config: 6DOF at **896.8 Hz** (the "1000 Hz" code, gyro-locked), ±16 g, ±2048 dps, extra LPF off → **≈ 246.6 Hz** bandwidth; FIFO left in Bypass ⚠️. The host only sees ~20 Hz snapshots. Tread signature, carpet detection and every IMU setting option: [imu-vibration-sensing.md](imu-vibration-sensing.md) |
-| Possible variants | Upstream firmware also supports ICM-20948, so check your board. A BMP280 barometer footprint is on the schematic |
+| Possible variants | Upstream firmware also supports ICM-20948, so check your board. **This unit has the QMI8658**: boot log `Qmi8658Register_WhoAmI = 0x5` (verified 2026-12-17, [firmware boot log](../firmware/README.md#serial-boot-log-of-the-shipped-unit)). The boot message "Position your ICM20948 flat" is a leftover string in the QMI8658 driver and does not mean an ICM-20948 is fitted. A BMP280 barometer footprint is on the schematic |
 
 ### INA219: see [power](../power/README.md#ina219-driver-board).
 

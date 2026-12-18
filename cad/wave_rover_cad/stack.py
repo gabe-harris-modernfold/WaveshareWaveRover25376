@@ -533,7 +533,7 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
     s = p.stack
     zb, zl = wall_bottom(p), lid_underside(p)
     F = _front_region(p)
-    region = prism_xy(list(F.exterior.coords)[:-1], zb - 40, deck_top(p) + 5)   # low enough for the pod's aprons
+    region = prism_xy(list(F.exterior.coords)[:-1], zb - 70, deck_top(p) + 5)   # low enough for the pod's rear apron (z 31)
     front, rear = hood.intersect(region), hood.cut(region)
     w, th, clr = s.seam_lap
     inner = Polygon(wrap_outline(p)).buffer(-s.wrap_t, join_style=2)
@@ -697,7 +697,7 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
     if p.stack.legs != "printed" and not sealed(p):
         out["stack_standoffs"] = (standoffs(p), STANDOFF_C, 0.0)
     if sealed(p):
-        for name, shape in covers(p).items():
+        for name, shape in (covers(p).items() if p.stack.covers else ()):
             out[name] = (shape, TPU_C, TPU_DENSITY)
         out["stack_gasket"] = (gasket(p), GASKET_C, 0.15)
     return out

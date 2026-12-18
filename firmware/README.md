@@ -19,7 +19,10 @@ install and cannot pick up ESP32 core 3.x (which breaks the vendor code). Target
 
 - ✅ `setup.ps1` and `build.ps1` verified: the unmodified vendor sketch compiles on core 2.0.11 (992 KB, 75 % of flash; 48 KB RAM, 14 %).
   Expect deprecation warnings from ArduinoJson 7 (`StaticJsonDocument`, `containsKey`); they are harmless.
-- ⚠️ `flash.ps1`, `backup.ps1`, `restore.ps1` and `monitor.ps1` are **not tested on hardware**: no board was connected. The no-board path fails with a clear message.
+- ✅ 2026-12-17: `backup.ps1` and `flash.ps1` verified on hardware (COM3). The 4 MB backup matched the chip under `esptool verify_flash`. **The unit now runs this build** (v0.9 plus the temperature fix in [CHANGES.md](wave_rover/CHANGES.md)).
+  API parity against the shipped firmware: 13 of 13 probes pass. `T:1002` adds `imu_temp`, and the `T:131` stream runs at 108 Hz instead of 79 (shorter floats).
+  Details: [firmware parity](../docs/subsystems/firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17).
+- ⚠️ `restore.ps1` and `monitor.ps1` are not tested on hardware yet.
 
 ## Workflow
 
@@ -34,6 +37,10 @@ Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to 
 ```
 
 - `flash.ps1` finds the CP210x port itself. Pass `-Port COM5` to override, `-NoBuild` to skip compiling, `-SkipBackup` to skip the backup.
+- `api_parity.py` checks a build against a known-good one. `capture --port COMx --out firmware/backups/<name>.json` waits for boot, sends 13 safe probes (reads, zero speed, bad input) and toggles the `T:131` stream. `compare A B` reports PASS/FAIL per probe. Capture before flashing, then after.
+- `wifi_join.py --port COMx` joins the rover to a home Wi-Fi network (one `T:407`, mode AP+STA, saved to flash). You type the name and password at the prompt; the password is not echoed, printed or saved on the PC. Prints the rover's address. See [Rover Deck](../docs/guides/rover-deck.md#put-the-rover-on-your-home-wi-fi).
+- `drive_test.py step --port COMx --cmd '<json>' --secs <s>` runs one motor command with keep-alive, then stops. Wheels up, one step at a time.
+- `imu_stream_test.py` (no motors): `rates --port COMx --out <json>` measures `T:126` latency and poll rates and the `T:131` stream with `T:142`; `turn --port COMx --secs 30 [--out <json>]` integrates `gz` while you turn the rover by hand; `warmup --port COMx --mins 20 --out <jsonl>` resets the board and logs gyro bias against temperature while it sits still; `sixface --port COMx --secs 240 --out <jsonl>` fits accel offset and scale while you put the rover on each of its six faces. `imu_sixface_checks.py <log>` then checks gyro x/y sign and scale, magnetometer axis alignment and the fused roll/pitch from that log, offline. Results: [IMU test](../docs/subsystems/firmware/README.md#imu-streaming-and-raw-sensor-test-2026-12-17).
 - `backup.ps1` saves the full 4 MB flash to `backups/` (stock firmware plus LittleFS). `restore.ps1` writes the newest one back. The backup is the quickest way back to stock without the factory download.
 - Backups can contain WiFi credentials, so they are not committed.
 - **Power:** a USB-only board runs the ESP32 but not the motors. For motor tests, also power the board from the UPS/battery and keep the wheels off the ground.

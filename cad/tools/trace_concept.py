@@ -227,6 +227,22 @@ def main() -> int:
     face = face + [(-y, z) for y, z in reversed(face[1:-1])]
     panel = [(side_x("sideA", c - 512), side_z("sideA", r)) for c, r in PANEL]
     rc = cols["rear"] + 512
+    # rear view's lower panel (below the body outline: a separate tan area between the wheels): half width per z,
+    # from the tan run through the centre column, upward from its lowest row
+    r0, c0 = QUAD["rear"]
+    rt = tan[r0:r0 + Q, c0:c0 + Q]
+    cc = int(round(cols["rear"]))
+    rear_low = []
+    for z in np.arange(20.0, 62.01, 1.0):
+        row = int(round(fr_ground - z / S))
+        if not rt[row, cc]:
+            continue
+        lo = hi = cc
+        while lo > 0 and rt[row, lo - 1]:
+            lo -= 1
+        while hi < Q - 1 and rt[row, hi + 1]:
+            hi += 1
+        rear_low.append((float(z), (hi - lo + 1) / 2 * S))
     smile = [((rc - c) * S, (fr_ground - r) * S) for c, r in SMILE_LEFT]
 
     rnd = lambda a, n=2: None if a is None or (isinstance(a, float) and np.isnan(a)) else round(float(a), n)
@@ -256,6 +272,7 @@ def main() -> int:
         "vent_side": [(rnd(x), rnd(z)) for x, z in vside],
         "panel": [(rnd(x), rnd(z)) for x, z in panel],
         "smile": [(rnd(y), rnd(z)) for y, z in smile],
+        "rear_low": [(rnd(z), rnd(w)) for z, w in rear_low],
     }
     OUT.write_text(json.dumps(data, indent=1))
     print(f"scale {S:.5f} mm/px; hubs at ±{hub_x:.1f} (real 48.5); lens z {data['lens']['z']} d {data['lens']['d']}; "

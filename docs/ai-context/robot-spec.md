@@ -22,6 +22,7 @@ Single source of truth for numbers. Every row cites its source:
 | Price | $89.99 direct; $99–130 retail | PP, CR | ✅ |
 | Warranty | 12 months; 15-day return | CR | ✅ |
 | Firmware ID | `mainType = 1` (1 WAVE ROVER, 2 UGV02, 3 UGV01) | FW | ✅ |
+| Shipped firmware vs v0.9 source | Same boot text, and 11 of 13 safe probes give identical replies. The shipped app adds `temp` (ESP32 die temperature) to `T:1001`/`T:1002` and prints floats with 9 significant digits. Its bootloader runs flash at 40 MHz. The unit now runs the project build; the stock image is backed up | Bench, [parity](../subsystems/firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17) 2026-12-17 | ✅ |
 | Siblings | UGV01 (tracked), UGV02 (6x4), RaspRover (this chassis with a Pi and encoder motors) | PP | ✅ |
 
 ## Mechanical
@@ -29,23 +30,26 @@ Single source of truth for numbers. Every row cites its source:
 | Item | Value | Src | Status |
 |---|---|---|---|
 | Outline L × W × H | 194 × 168 × 100 mm | PP | ✅ |
-| Ground clearance (ground → tub underside) | 33.70 mm (vendor drawing), 33.8 mm (vendor STL). The product page calls this "chassis height" | DWG, STL | ✅ |
-| Deck height (ground → deck top) | 88.5 mm (drawing 88.50, STL 88.54) | DWG, STL | ✅ |
+| Ground clearance (ground → tub underside) | 33.70 mm (vendor drawing), 33.8 mm (vendor STL). The product page calls this "chassis height". On this unit's measured 80.0 mm tyres (the STL's are 81.2) it works out at **≈ 33.0 mm**, if the motors sit on the bottom plate: axle 40.0 − 5 (motor half height) − 2 (plate). The CAD uses 33.0 | DWG, STL; derived from calipers 2026-12-18 | ✅ drawing; ⚠️ 33.0 not measured |
+| Deck height (ground → deck top) | 88.5 mm (drawing 88.50, STL 88.54). **≈ 87.7 mm** on the measured 80.0 mm tyres, by the same reasoning as the ground clearance. The CAD uses 87.74 | DWG, STL; derived | ✅ drawing; ⚠️ 87.7 not measured |
 | Upper surface area | 17 551 mm² | PP | ✅ |
 | Mass | 860 g (without cells) | PP | ✅ |
 | Body | 2 mm 5052 aluminium alloy | PP | ✅ |
-| Tyres | 80 mm dia × 42.5 mm wide, nylon hub, rubber tyre | PP | ✅ |
+| Tyres | 80 mm dia × 42.5 mm wide, nylon hub, rubber tyre. **Measured: outside diameter 80.0 mm over the lugs, width 43.3 mm** at the widest point of the sidewalls, rim outside diameter 51.17 mm, rim edge to lugs 12.8 mm. 51.17 + 2 × 12.8 = 76.8 mm, about 3 mm less than 80.0, so the 12.8 was probably taken to the tread between the lugs (lugs ≈ 1.6 mm tall ⚠️; CAD has 2.0). The rim's 51.17 matches the DXF hub circle (Ø51.1). The CAD wheel uses these measurements, with the tread read from a photo: 10 repeats round the tyre, each a Π lug in the middle with a notched block on each shoulder, then a winged bar with an edge nub on each side (shapes approximate ⚠️). **Weight 46 g** per wheel (tyre on rim; the 1 g M3 screw weighed separately; whether the coupler was on the scale is unconfirmed ⚠️), so the four wheels are about 184 g, about 21 % of the 860 g rover | PP; calipers on this unit, 2026-12-18 | ✅ |
+| Wheel mount | **Not press-fit.** A brass hex coupler is grub-screwed to the motor's D-shaft, and the rim's hex socket slides onto the coupler and is held by a cap screw into the coupler's end (RC-car style). Measured on the part: **hex 11.98 mm across the flats, i.e. the 12 mm 1/10 RC standard** (the vendor STL's 7 mm hex on the outboard face of the hub is not the drive hex), coupler hex end 5.4 mm long, rim hex pocket 4.27 mm deep, so about 1.1 mm of hex stays outside the pocket on the motor side. **Position:** the coupler's end face (the wheel's mounting face) is 22.43 mm out from the outer face of the side wall, and the tyre's inner sidewall is 3.69 mm from the wall, so the tyre middle is 25.34 mm out from the wall and **2.91 mm outboard of the mounting face** (the wheel's offset). The hub screw is an **M3 cap screw, 1 g** (length not yet measured), and the coupler's grub screw is **M3**. A replacement keeps the stock track if its tyre middle sits 2.91 mm outboard of its pocket floor; with the same middle, a tyre wider than about 46 mm would reach the wall (calipers, 2026-12-18). Both screws are very tight from the factory (thread-locker likely ⚠️): pliers were needed to hold the wheel while undoing them | Disassembly and calipers on this unit, photos, 2026-12-18; STL | ✅ mount type, hex, depths, offset, M3 hub screw, M3 grub screw; ⚠️ hub-screw length |
 | Track width (wheel centres) | 0.125 m (firmware `TRACK_WIDTH`, mainType 1) | FW | ✅ |
-| Track width in vendor CAD | 129.9 mm (STL wheel centres ±64.95; 172.4 over the tyres, RaspRover drawing 172.4) | STL | ⚠️ differs from firmware; verify on unit |
+| Track width measured (wheel centres) | **126.7 mm** = 2 × (38.0 + 25.34): the tyre middle is 25.34 mm out from the side wall's outer face (calipers), and that face is 38.0 mm from the centre line (vendor STL). **About 170.0 mm over the tyres** (76 + 2 × (3.69 + 43.3)); the product page says 168. The CAD uses 126.68. This is the wheels' geometric spacing; the effective skid-steer track is [open question 3](open-questions.md) | Calipers 2026-12-18; STL | ✅ wheel offset; ⚠️ wall position from the STL |
+| Track width in vendor CAD | 129.9 mm (STL wheel centres ±64.95; 172.4 over the tyres, RaspRover drawing 172.4). 3.2 mm wider than measured on this unit | STL | ✅ superseded by the measurement |
 | Wheelbase (axle centres) | 97.0 mm (hub centres in chassis DXF, drawing 1:1) | DXF | ✅ verify on unit |
 | Payload | 0.8 kg | PP | ✅ (marginal for turning, see drivetrain). A YouTube creator speculated "1 kg or less" ([field review](../references/community-field-review.md)): a guess, not tested ⚠️ |
 | Climb / step | 22° slope / 40 mm vertical | PP | ⚠️ lightly loaded only (A). Statics estimate for 80 mm wheels at 860 g: about 10 mm should cross, 15 mm marginal, 20 mm and up unlikely ([goals](../project/goals.md#floors-and-obstacles-owner-2026-12-16)); [open question 23](open-questions.md) |
 | Turning radius | 0 m (in-place rotation, skid steer) | PP | ✅ |
 | Suspension | shock-absorbing (type not specified) | PP | ❓ |
 | Mounting | plate for Pi 4B/5/Zero, Jetson Nano/Orin Nano, LD19/STL-27L LiDAR, pan-tilt | PP, WK | ✅ |
-| LiDAR (planned) | D500 kit = LDROBOT STL-19P: 0.03–12 m, 5000 Hz, 10 Hz scan, 230400 UART, 5 V 290 mA, 45 g, 54 × 46.29 × 35.0 mm. Scan plane 27.2 above the mounting face. **Chosen layout: payload stack** (plate → printed carrier + DFR0969 → printed LiDAR deck on its own printed legs): scan plane **189.6 mm**, axis over the rotation centre, 0° forward. Alternatives: roof 121.6 (0° backward), plate alone 153.6 (30 mm plate standoffs ⚠️) | [STL-19P DS](https://files.waveshare.com/wiki/D500-LiDAR-Kit/LDROBOT_STL-19P_Datasheet_EN_v1.0(1).pdf), `cad/` ([d500-lidar](../subsystems/sensors/d500-lidar.md)) | ✅ datasheet / ⚠️ heights not measured |
+| LiDAR (planned) | D500 kit = LDROBOT STL-19P: 0.03–12 m, 5000 Hz, 10 Hz scan, 230400 UART, 5 V 290 mA, 45 g, 54 × 46.29 × 35.0 mm. Scan plane 27.2 above the mounting face. **Chosen layout: payload stack** (plate → printed carrier + DFR0969 → printed LiDAR deck on its own printed legs): scan plane **188.9 mm**, axis over the rotation centre, 0° forward. Alternatives: roof 120.9 (0° backward), plate alone 152.9 (30 mm plate standoffs ⚠️) | [STL-19P DS](https://files.waveshare.com/wiki/D500-LiDAR-Kit/LDROBOT_STL-19P_Datasheet_EN_v1.0(1).pdf), `cad/` ([d500-lidar](../subsystems/sensors/d500-lidar.md)) | ✅ datasheet / ⚠️ heights not measured |
 | Body construction | Upper shell (deck with an opening for the 2 mm tinted acrylic top window, 45° end caps, nose legs), two side skirts, two side walls joined by a top web under the deck, flat bottom plate with ears (81.6 wide) and 45° flanges screwed to the nose legs | photos, STL | ✅ |
 | Case holes | Deck: 4 × Ø3.2, 4 × Ø2.05. Top window: 6 × Ø2.6 countersunk to Ø4.6 (driver board 49 × 58) and the header slot. Full table: [`geometry/dimensions.md`](../../geometry/dimensions.md#aluminium-case-holes) | STL, DXF | ✅ |
+| Motor window and tab slot (each motor) | Side-wall motor window **≈ 14.0 × 11.5 mm**: about 1.0 mm each side of the 12 mm gearbox and 1.5 mm above it (vendor STL 14.6 × 11.82). Bottom-plate slot under it **22.15 × 2.28 mm** (STL 22.2 × 2.4); the wall tabs fill its ends, the middle is open under the gearbox. Stock clamp screws: outer hole row, centred on the shaft. See [motor shroud](../subsystems/drivetrain/motor-shroud.md) | calipers 2026-12-18 (window from gaps, gearbox width nominal ⚠️) | ✅ |
 | Parametric CAD model | CadQuery, every dimension sourced: [`cad/`](../../cad/README.md). Holes within 0.03 mm of the vendor STL | STL, DXF, DWG | ✅ |
 
 ## Drivetrain
@@ -76,8 +80,9 @@ Single source of truth for numbers. Every row cites its source:
 | PWM | 100 kHz, 8-bit, LEDC channels 5/6 | FW | ✅ |
 | Speed claimed / realistic | 1.25 m/s claimed; ~0.8–0.85 m/s realistic | PP, CR | ⚠️ |
 | T:1 scaling | PWM = value × 512 × spd_rate, so 0.5 → 255 (full) | FW | ✅ |
-| Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) | CR | ⚠️ |
-| Heartbeat stop | 3000 ms default, settable with `T:136`. Unvalidated: values ≤ 0 break it (see firmware defects F1) | FW | ✅ |
+| Deadband | ~0.05 straight, ~0.18 spinning (T:1 units) on the floor. **Starting threshold in the air** (`T:11`, raw duty): front left, back left, front right start at 20/255 (7.8 %), back right at 23/255 (9.0 %); none at 19. So **`T:1` ≥ 0.045 starts all four** wheels up (bench 2026-12-17, ±1 step, starting is marginal at the threshold). **Once turning**, all four keep going down to 17/255 (6.7 %, `T:1` ≈ 0.033): back left 15, front left and front right 16, back right 17. Floor values still unmeasured | CR, bench | ⚠️ floor |
+| Heartbeat stop | 3000 ms default, settable with `T:136`. Unvalidated: values ≤ 0 break it (see firmware defects F1). **Bench**: one `T:1` 0.1, then silence: motors stopped after about 3 s; after `T:136` 1000, about 1 s (timed by eye, project build, 2026-12-17) | FW, bench | ✅ |
+| Drive direction and mapping | `+L`/`+R` = forward; `L` = left pair, `R` = right pair; `T:13` `+Z` = counter-clockwise from above (ROS convention); `T:11` raw duty drives all four forward | Bench, wheels up, 2026-12-17 | ✅ |
 
 ## Power
 
@@ -103,10 +108,11 @@ Single source of truth for numbers. Every row cites its source:
 |---|---|---|---|
 | MCU | ESP32-WROOM-32UE (IPEX1 antenna), 240 MHz dual-core, 4 MB flash | GD, CR | ✅ |
 | Board size | 65 × 65 mm, holes 49 × 58 mm, Ø3 mm | GD | ✅ |
-| IMU | QMI8658C 6-axis + AK09918C magnetometer | GD, FW | ✅ |
+| IMU | QMI8658C 6-axis + AK09918C magnetometer. This unit confirmed QMI8658 (boot log WhoAmI 0x05, 2026-12-17), not the ICM-20948 variant | GD, FW, boot log | ✅ |
+| IMU axes on the rover | `ax` points **backwards**, `ay` to the **right**, `az` up: yaw π from `base_link` (REP-103 x forward, y left). Nose down gave `ax` +1005 mg, left side down gave `ay` +1011 mg. Rotations follow the same axes (gx/gy signs and scale checked on six face changes, best scale 0.99), so `gz` is unchanged (counter-clockwise positive) and `gx`/`gy` change sign in `base_link`. **Magnetometer axes match the accelerometer's** (dip 67.2° steady within 2.5° across 17 still poses; 3D hard-iron centre (−3.5, −26.2, −0.6) µT, \|B\| 54.7 µT). Firmware `r`/`p` are about the IMU axes, so both have the opposite sign to REP-103 roll/pitch in `base_link`. URDF `imu_joint` has `rpy="0 0 pi"` | Bench 2026-12-18 | ✅ |
 | IMU sampling (stock FW) | QMI8658C 6DOF, ODR code "1000 Hz" = **896.8 Hz** gyro-locked, ±16 g / ±2048 dps, extra LPF off → 246.6 Hz BW; accel mg, gyro dps (`QMI8658.cpp:5,380-394`, DS Table 11); read once per `loop()` | FW, DS | ✅ source; ⚠️ loop rate unknown |
 | Barometer | BMP280 on 1.8 V IMU sub-bus @ 0x77 | SCH | ⚠️ populated? |
-| USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230 | GD, SCH | ✅ |
+| USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230. The ESP32 USB-C is the one **nearest the TF slot**; both enumerate as VID 10C4 / PID EA60. Windows 11 needed the CP210x driver installed by hand (Code 28) | GD, SCH, bench test 2026-12-17 | ✅ |
 | OLED | 0.91" SSD1306 128 × 32 @ 0x3C | GD | ✅ |
 | Storage | microSD (HSPI 14/12/13/15) + LittleFS in flash | GD, FW | ✅ |
 | Arduino core | ESP32 Arduino 2.0.11, board "ESP32 Dev Module" | GD | ✅ |
@@ -116,9 +122,18 @@ Single source of truth for numbers. Every row cites its source:
 | Item | Value | Src | Status |
 |---|---|---|---|
 | Serial | 115200 8N1, newline JSON (USB-C CP2102 or 40-pin GPIO1/3) | FW | ✅ |
-| WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1; boot mode 3 (AP+STA) | WK, FW | ✅ |
+| WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1. New unit boots mode 1 (AP only); switches to mode 3 (AP+STA) after the first successful STA join (`wifi_ctrl.h:19,26`; boot log 2026-12-17) | WK, FW, boot log | ✅ |
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
-| `T:1001` `L`/`R` on WAVE ROVER | Overwritten each loop from unattached encoders, so probably ≈ 0; not commanded PWM | FW | ⚠️ confirm by capture |
+| `T:131` stream rate | ≈ 79 Hz stock, ≈ 108 Hz project build (ArduinoJson 7 prints shorter floats). Limited by the 115200-baud link | Bench 2026-12-17 | ✅ |
+| Temperature | `temp` = ESP32 die sensor, ≈ 70 °C at idle, 0.56 °C steps, uncalibrated (trend only). Project build adds `T:1002` `imu_temp` = QMI8658, ≈ 31 °C on the bench, 1/256 °C. No ambient sensor | Bench 2026-12-17, QMI8658C datasheet Table 18 | ✅ (accuracy ⚠️) |
+| `T:1002` units | Accel **mg** (`az` reads 980 flat: the boot calibration forces 980, not 1000). Gyro **°/s**, 0.0625 °/s steps; **counter-clockwise (seen from above) is +`gz`**, as REP-103 (180° hand turns integrated to −188° clockwise and +194.5° counter-clockwise; a clean full circle gave −380.2° gyro vs −377.2° calibrated magnetometer, so the scale is within about 1 % of nominal). Mag **µT**, whole numbers only (driver scales ×0.15 with integer maths), \|B\| ≈ 56 µT on the desk | Bench 2026-12-17, `AK09918.cpp:80-82` | ✅ |
+| `T:1002` noise, flat and still | Accel 1.6–4.5 mg std; gyro 0.2 °/s std on x and z; `gy`/`gz` have rare ±256-count (±16 °/s) spikes (firmware F21); mag 0.9 µT | Bench 2026-12-17 | ✅ |
+| IMU calibration | Done once at boot and assumes the board is **level and still**: a tilted boot gave roll 21°/pitch 11° and \|a\| 1187 mg when flat. Gyro bias after a boot on the stand was 1–3 °/s; after a flat, still boot it was gx 0.0 / gy −0.33 / **gz −0.31 °/s** (the 50 ms boot average misses it), then drifted with temperature by −0.034 / −0.003 / +0.005 °/s per °C (USB warm-up 18 → 25.5 °C). gz bias held within 0.02 °/s over 1-min windows, so a server estimate taken while still is good for about 1° of heading per minute. Accel drifts +1.0 / +0.3 / −0.2 mg per °C (x / y / z). Six-face test (2026-12-18): accel scale within 0.3 % on all axes (1 g = 997.2 / 1002.6 / 1000.1 mg); after a flat boot the offsets are +7 / +8 / **−22 mg**, the −22 mg on z being the firmware's 980 mg assumption. Mag hard-iron offsets are hard-coded and wrong for this unit (fitted centre (−4.7, −24.8) µT vs 19.6 µT horizontal field), so fused `y` reported +64° for a 180° turn. Use raw gyro and server-side calibration | Bench 2026-12-17, firmware F20/F22 | ✅ |
+| `T:126` poll rate | Request/response: **38.5 replies/s**, latency p50 26 ms, max 35 ms. Fixed-rate polling: 25 and 50 Hz all fresh; 100 Hz gives 61/s, 39 % lost, all stale. Use 25 Hz with the `T:131` stream off | Bench 2026-12-17 | ✅ |
+| `T:142` (stream extra delay) | 0 / 10 / 20 / 50 ms → 110 / 71 / 47 / 18 `T:1001` frames/s (project build) | Bench 2026-12-17 | ✅ |
+| Serial overload | Polling `T:126` at 100 Hz with the stream on stalls `loop()` (stream 110 → 0.3 frames/s, IMU stale, heartbeat check stalls too): firmware F19. Keep total output well under 11.5 kB/s | Bench 2026-12-17 | ✅ |
+| `T:1001` `L`/`R` on WAVE ROVER | **Always 0**, also while driving: overwritten each loop from the unattached encoders, so not the commanded PWM. Seen in every `T:1001` during `T:1` ±0.2, `T:13`, `T:11` (project build, wheels up) | FW, bench 2026-12-17 | ✅ |
+| `T:1001` `v` refresh | The INA219 is read only every **10 s** (`oledInfoUpdate`, `oled_ctrl.h:56`), so `v` cannot show load sag. Current is read but never reported | FW | ✅ |
 | Servo bus | UART1 1 Mbaud on GPIO 18/19 | FW | ✅ |

@@ -35,7 +35,7 @@ Deep references: `hardware/chips.md` + `hardware/datasheets/` (every chip, with 
 - Firmware heartbeat: motors stop after `HEART_BEAT_DELAY` = 3000 ms without a motion command (`T:136` changes it).
 - Feedback `T:1001` `L`/`R` are **not usable** on WAVE ROVER: per v0.9 source they are overwritten every loop from unattached encoders (probably ≈ 0, unverified on hardware). `r`/`p`/`y` are degrees.
 - Never send `T:136` with a value ≤ 0: the firmware does not validate it, and a negative value disables the motion failsafe.
-- Geometry: track 0.125 m (firmware; the vendor STL has 0.1299 m), wheelbase 0.097 m (DXF), wheel Ø 80 mm, 860 g. The product page's "chassis height 33.7 mm" is ground clearance; the deck is 88.5 mm up.
+- Geometry: track 0.125 m (firmware; measured wheel centres 0.1267 m, the vendor STL has 0.1299 m), wheelbase 0.097 m (DXF), wheel Ø 80.0 × 43.3 mm (measured), 860 g. The product page's "chassis height 33.7 mm" is ground clearance; the deck is 88.5 mm up.
 - **Pulling capacity is tiny**: about 0.7 kgf (7 N) at most, and only at stall (0.09 kgf continuous at rated torque). The N20 motors and the 860 g of traction both limit it. A second H-bridge does **not** increase it; only higher-torque motors (BOM #2) plus a driver with the current headroom do. Derived estimate ⚠️, not measured.
 - Realistic top speed ≈ 0.85 m/s (the 1.25 m/s claim is unsupported). Motor table says 66 rpm but the name says 200 rpm; 200 matches measurements.
 - Module type for the gimbal is `T:4 cmd:2` (firmware); the WAVE ROVER wiki wrongly says 3.

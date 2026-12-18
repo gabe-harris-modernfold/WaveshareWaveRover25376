@@ -38,7 +38,8 @@ heartbeat             →  no motion command for HEART_BEAT_DELAY (3000 ms) ⇒ 
 ```
 
 - `T:138` per-side trims (`spd_rate`) correct veer. Save them with `T:140`.
-- Firmware feedback `T:1001.L/R` is **not** usable as commanded or measured speed on WAVE ROVER (probably ≈ 0, *unverified*; see [json-command-set](../communication/json-command-set.md)). Track commanded PWM on the host.
+- Firmware feedback `T:1001.L/R` is **not** usable as commanded or measured speed on WAVE ROVER: it is always 0, also while driving (verified 2026-12-17; see [json-command-set](../communication/json-command-set.md)). Track commanded PWM on the host.
+- **Verified on this unit, wheels up (2026-12-17)**: `+L`/`+R` drive the wheels forward, `L` is the left pair and `R` the right pair, and `T:13` `+Z` spins counter-clockwise seen from above (left wheels back, right forward: the ROS convention). In the air the motors start at 20/255 duty (7.8 %), except the **back right at 23/255 (9.0 %)**, which has the most friction. So `T:1` 0.045 is the lowest value that starts all four. Once turning they keep going down to 17/255 (`T:1` ≈ 0.033; back left 15, front pair 16, back right 17); each side's two motors share one driver output, so the weakest motor sets the side's threshold. The heartbeat stops them about 3 s after the last motion command, or about 1 s after `T:136` 1000. Details: [firmware drive test](../firmware/README.md#wheels-up-drive-test-2026-12-17).
 - The heartbeat check runs only from `loop()`, so blocking commands (missions, `delay()` in arm commands) postpone it.
 
 ## Physical limits (analysis from the field review)
@@ -46,6 +47,13 @@ heartbeat             →  no motion command for HEART_BEAT_DELAY (3000 ms) ⇒ 
 - **Slope:** at 0.8 kg payload a 22° slope needs ~89 % of the combined stall force.
 - **Point turns:** each wheel must scrub at about μ·W/4. Empty that is ≈1.3–1.7 N per wheel, already 75–100 % of stall. With payload it exceeds stall, so the rover **won't turn** with heavy sensors.
 - **Deadband:** ~0.05 (of 0.5) to move straight, ~0.18 to spin on a bare floor; more on carpet.
+- **Spin breakaway on flat rug carpet (measured 2026-12-18, gyro `gz` logged over Wi-Fi, 12.6 V charger, no cells):**
+  a spin ramped slowly from 0 did not turn the rover at all below about 41–45 % PWM (`T:1` ±0.21–0.23); it broke
+  loose at about 45 % both ways. Ramping back down, a spin already going stalled at about 40 %, so there is little
+  hysteresis. About 70 °/s at 66 % and 80–100 °/s at 70 %, and it stops dead when the power is cut. Between 60 and
+  70 % the rate jumped between about 10 and 85 °/s (stick-slip). A commanded 9.5 rad/s (`T:1` 0.35, kinematics) gave
+  about 1.5 rad/s, so open-loop `T:13` spin rates are far off on carpet. Hard floor not measured ⚠️. Rover Deck now
+  starts spins at 44 % ([rover-deck.md](../../guides/rover-deck.md)).
 - **Nav2 RPP fix (community):** `max_angular_accel: 200.0`, `rotate_to_heading_angular_vel: 10.0`, `max_rotational_vel: 10.0`.
 - **Power budget:** motors ≈ 2.6 W idle, 6.5 W typical, 17 W peak (owner estimate).
 

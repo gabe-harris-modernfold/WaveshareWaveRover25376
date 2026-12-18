@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install Rover Deck on a Steam Deck (SteamOS) or any Linux PC.
-# Creates a virtual environment (SteamOS system folders are read-only), installs pygame, and writes a
+# Creates a virtual environment (SteamOS system folders are read-only), installs pygame-ce and pyserial, and writes a
 # launcher so "Rover Deck" appears in Steam's "Add a Non-Steam Game" list.
 set -euo pipefail
 
@@ -10,7 +10,7 @@ cd "$here"
 echo "Creating the virtual environment in $here/.venv"
 python3 -m venv .venv
 .venv/bin/python -m pip install --quiet --upgrade pip
-.venv/bin/python -m pip install --quiet -r local/requirements-gamepad.txt
+.venv/bin/python -m pip install --quiet --only-binary=:all: -r local/requirements-gamepad.txt
 
 apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 mkdir -p "$apps"

@@ -14,7 +14,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | 2 | Top window | 1 | Tinted acrylic, 2 mm, flush in the deck opening over the driver board; 6 countersunk M2.5 holes and the 40-pin header slot. Outline in `cad/wave_rover_cad/outlines.py` | Reported breakable | ✅ size (STL); ⚠️ fragile |
 | 3 | Expansion mounting plate (EP) | 1 | Aluminium plate with Pi / Jetson / LiDAR / pan-tilt holes | `geometry/mounting-plate/` | ✅ |
 | 4 | Gear motors | 4 | GF12-N20 12 V "200 rpm" (66 rpm in spec table), no encoder, N20 frame 12 × 10 mm, 34 mm long, Ø3 mm D-shaft × 10 | Stall 0.45 A / 0.7 kg·cm. No Waveshare product page | ✅ |
-| 5 | Wheels | 4 | 80 mm × 42.5 mm, nylon hub, soft hollow rubber tyre | Press-fit on the motor shaft | ✅ |
+| 5 | Wheels | 4 | 80.0 mm × 43.3 mm (measured; PP 42.5), rim Ø51.17, nylon hub, soft hollow rubber tyre, 46 g | Mounted on a brass **12 mm hex** coupler (1/10 RC standard, measured) grub-screwed to the D-shaft, held by a cap screw into the coupler's end. Not press-fit (verified 2026-12-18, see [robot-spec](ai-context/robot-spec.md#mechanical)). Any rim with a matching hex socket fits | ✅ |
 | 6 | Suspension | 4 | Shock-absorbing motor mounts (type unpublished) | n/a | ❓ |
 | 7 | Driver board | 1 | Waveshare **General Driver for Robots**, ESP32-WROOM-32UE, 65 × 65 mm | See [controller](subsystems/controller/README.md) | ✅ |
 | 8 | WiFi antenna | 1 | External antenna on IPEX1 (U.FL) | -32UE module has no PCB antenna | ✅ |
@@ -76,7 +76,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R) |
 | I²C expansion | 4-pin (**PH2.0 4P** ⚠️) | 4 | 3V3, GND, SDA 32, SCL 33 | OLED cable |
 | LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 / D500 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with the LD19, **not** with the D500 kit) |
-| USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | Middle USB-C. Reaching it requires disassembly |
+| USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | The USB-C nearest the TF slot (verified 2026-12-17). Reaching it requires removing the top panel |
 | USB (LiDAR) | **USB Type-C** | n/a | CP2102 LiDAR passthrough to host | n/a |
 | Antenna | **IPEX1 / U.FL** | 1 | 2.4 GHz WiFi / BT | External dipole / FPC |
 | Host header | **2 × 20 2.54 mm** female (Raspberry Pi pinout) | 40 | 5 V out, GND, ESP32 UART0 TX/RX (Pi pins 10/8), I²C | Pi mounts upside down; Jetson via adapter |
@@ -121,7 +121,7 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | microSD | FAT32, ≥ 8 GB | Any A1 card |
 | Host computer | **Raspberry Pi Zero 2 WH** (header pre-soldered; project decision, thin node) | + 2 × M2.5 standoffs (~11–12 mm, measure), 16–32 GB A1 microSD, **micro-USB OTG → USB-C cable** (LiDAR), optional Zero camera cable (22 → 15 pin) |
 | Offload server | TBD (any x86/ARM machine on the LAN; GPU if running vision/ML) | Runs ROS 2 Jazzy, SLAM, Nav2, perception. See [architecture](project/architecture.md) |
-| LiDAR (planned) | **D500 kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2; LD19-compatible, 230400 baud. Add a **PH2.0-4P ↔ ZH1.5-4P cable** (~150 mm, straight through: not in the kit), 3 × M2 × 6 screws + 3 M2 heat-set inserts. **Payload stack (sealed hood):** 4 × M3 × 10 socket screws into the roof's corner holes (replace the vendor deck screws ⚠️ length), ≈ 0.5 m of 6 × 3 mm closed-cell foam tape (gasket), TPU 95A for the cable grommet and caps, 4 × M3 heat-set inserts + 4 × M3 × 6 screws (holder on the carrier), 4 × M3 × 8 + nuts (carrier to plate), 4 × M2.5 × 10 (LiDAR mount legs into the plate's standoffs, replacing the plate's own top screws ⚠️ length), and the printed parts: carrier, LiDAR mount and the two hood pieces (`cad/lidar.py --config cad/config/payload_stack.yaml`) | [d500-lidar](subsystems/sensors/d500-lidar.md) |
+| LiDAR (planned) | **D500 kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2; LD19-compatible, 230400 baud. Add a **PH2.0-4P ↔ ZH1.5-4P cable** (~150 mm, straight through: not in the kit), 3 × M2 × 6 screws + 3 M2 heat-set inserts. **Payload stack (sealed hood):** 4 × M3 × 10 socket screws into the roof's corner holes (replace the vendor deck screws ⚠️ length), ≈ 0.5 m of 6 × 3 mm closed-cell foam tape (gasket), 4 × M3 heat-set inserts + 4 × M3 × 6 screws (holder on the carrier), 4 × M3 × 8 + nuts (carrier to plate), 4 × M2.5 × 10 (LiDAR mount legs into the plate's standoffs, replacing the plate's own top screws ⚠️ length), and the printed parts: carrier, LiDAR mount and the two hood pieces (`cad/lidar.py --config cad/config/payload_stack.yaml`) | [d500-lidar](subsystems/sensors/d500-lidar.md) |
 | Camera (optional) | USB IMX335 5 MP or Pi CSI | n/a |
 | USB-C data cable | For flashing / USB serial | Short USB-A ↔ USB-C ×2 for Pi → ESP32 and Pi → LiDAR |
 
@@ -160,7 +160,7 @@ Ranked by impact for ROS / autonomy use.
 | 9 | **USB serial over 40-pin UART** | 40-pin link is unreliable for many owners | Use the CP2102 USB-C with a udev symlink `/dev/rover` |
 | 10 | **Bumpers / ToF ring** | Safety near people | VL53L1X × 4 via an I²C mux (TCA9548A) |
 | 11 | **E-stop** | Field safety | Inline latching switch on the XH2.54 battery lead |
-| 12 | **Wheel retention** | Wheels loosen on the D-shaft | Thread-locker or set-screw hubs |
+| 12 | **Wheel retention** | Wheels loosen if the coupler's grub screw or the hub screw backs off | Medium (blue) thread-locker on both screws. The stock hub is already a set-screw hex coupler |
 | 13 | **Low CG mounting** | RoArm-M2 / tall masts tip the rover | Mount heavy items low and central; limit acceleration |
 | 14 | **Move up a platform** | For Jetson + depth camera + Nav2 | UGV02 / UGV Rover (DCGM-370 encoder motors, ROS Driver board) |
 | 15 | **Per-motor current sensing** | No encoders, so motor current is the only wheel-load signal (stall, jam, slip) | 4 × INA219 breakout (0.1 Ω shunt, ~$3–5 each) in each motor's M+ lead via PH2.0 2P pass-through pigtails; Pi I²C bus 3 (0x40/0x44/0x45 by pads, the 4th needs an A1-to-SDA wire for 0x48) or the ESP32 bus (0x40/0x41/0x44/0x45 by pads). See [current-sensing.md](subsystems/drivetrain/current-sensing.md) |

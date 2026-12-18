@@ -20,6 +20,10 @@ Stated by the owner on 2026-12-16. Numbers marked ⚠️ are estimates, not meas
 - **Publish publicly.** The goal is to give the community deep, verified information about this chassis. The repo's
   differentiator is the **measured-facts dataset** ([contribution plan](../plans/open-source-contribution-plan.md)), so
   measuring open questions matters as much as building features.
+- **Mostly indoor, low speed (owner, 2026-12-18).** The rover works mainly indoors on laminate and low-pile carpet, and
+  slow driving is preferred over top speed. The **patio is still a goal**, so the rover must still cross the sliding-door
+  track. Wheel and gearing choices should trade speed for tyre force and easy turning (for example smaller wheels on the
+  stock 12 mm RC hex, or slower N20 gearing), **as long as they still cross the door track**.
 
 ## Publishing implications (to resolve before going public)
 
@@ -74,6 +78,9 @@ user, found trash, carrying, blocked (door track), low battery, link lost.
 
 Hardwood, vinyl, some area rugs, and a **sliding-door track** to cross to get onto the patio.
 
+**Update (owner, 2026-12-18):** the floors are **laminate and low-pile carpet**, and the rover is for indoor use at low
+speed. The patio and the door track **are still goals** (owner, 2026-12-18).
+
 | Surface / obstacle | Effect on the rover ⚠️ (estimates, not measured) |
 |---|---|
 | Hardwood, vinyl | Low rolling resistance, so good for trailers. Rubber grip is lower than on carpet and falls further if the floor is dusty or wet, so the traction limit (about 0.7–0.86 kgf) may be optimistic |
@@ -112,6 +119,6 @@ from the other side, mostly gravity-assisted). Measure the track before choosing
 - Mass of the sensor rig and whether it is on wheels.
 - Trash: what kind and weight (it has to be hookable). The pickup method is a printed hook; its design is open.
 - **Emergency stop:** there is no power switch or e-stop on the rover ([open question 25](../ai-context/open-questions.md)).
-- Floors: hard floor, carpet, outdoors?
+- Floors: answered 2026-12-18: mainly indoor on laminate and low-pile carpet; the patio and the door track are still goals.
 - Measure real drawbar pull ([open question 22](../ai-context/open-questions.md)).
 - Consent and data handling for monitoring people.

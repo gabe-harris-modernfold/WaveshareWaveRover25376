@@ -130,8 +130,13 @@ def main(argv=None) -> int:
     af.annotate("turret (on the LiDAR mount;\nstops below the head)", (24, 178), xytext=(38, 200), **note)
     lx, ly, lz = s.lens
     af.annotate("camera face: traced recess,\ntapers back to the lens", (12, lz + 8), xytext=(30, 140), **note)
-    lamp = tr["lamp"]
-    af.annotate("lamp bezel (traced; lamp ⚠️ TBD)", (8, lamp["z"]), xytext=(25, 40), **note)
+    from wave_rover_cad import pod_trace
+
+    ring, _ = pod_trace.lamp(p)
+    if ring is not None:   # where the model put it (pod_lamp "fit" scales it between the chin and the face)
+        lb = ring.BoundingBox()
+        af.annotate(f"lamp bezel Ø{lb.zmax - lb.zmin:.1f} (lamp ⚠️ TBD)", ((lb.ymax + 1), (lb.zmin + lb.zmax) / 2),
+                    xytext=(25, 40), **note)
     vy, vz = np.array(tr["vent_front"]).mean(axis=0)
     af.annotate("corner vent recess (blind:\nthe hood stays sealed)", (abs(vy), vz), xytext=(58, 150), **note)
     af.annotate("skirt over the roof edge", (fy - 4, zr - 2), xytext=(58, 112), **note)

@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import LAYOUTS, deadzone, sticks_to_twist, trigger01  # noqa: E402,F401
+from gamepad_map import LAYOUTS, deadzone, layout_from_sdl, sticks_to_twist, trigger01  # noqa: E402,F401
 
 
 def probe() -> None:
@@ -67,7 +67,8 @@ def main() -> None:
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_transport_args(p)
-    p.add_argument("--layout", choices=sorted(LAYOUTS), default="linux")
+    p.add_argument("--layout", choices=sorted(LAYOUTS), default="linux",
+                   help="fallback numbering, used only when SDL has no mapping for the pad")
     p.add_argument("--linear", type=float, default=0.3, help="max m/s at full stick and full trigger")
     p.add_argument("--angular", type=float, default=1.5, help="max rad/s")
     p.add_argument("--failsafe-ms", type=int, default=1000, help="firmware heartbeat, 200..3000")
@@ -80,9 +81,19 @@ def main() -> None:
     m = LAYOUTS[args.layout]
 
     def open_pad():
+        nonlocal m
         if pygame.joystick.get_count() > args.pad:
             pad = pygame.joystick.Joystick(args.pad)
-            print(f"Controller: {pad.get_name()}")
+            sdl = None
+            try:  # SDL's controller database names the inputs (the Steam Deck's own numbering differs from xpad)
+                from pygame._sdl2 import controller
+                controller.init()
+                if controller.is_controller(args.pad):
+                    sdl = layout_from_sdl(controller.Controller(args.pad).get_mapping())
+            except Exception:  # noqa: BLE001
+                pass
+            m = sdl or LAYOUTS[args.layout]
+            print(f"Controller: {pad.get_name()} ({'SDL mapping' if sdl else args.layout + ' table'})")
             return pad
         return None
 

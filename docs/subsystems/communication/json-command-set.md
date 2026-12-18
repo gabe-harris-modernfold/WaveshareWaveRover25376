@@ -14,8 +14,8 @@ Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_
 
 | T | Name | Fields | Notes |
 |---|---|---|---|
-| 1001 | FEEDBACK_BASE_INFO | `L`, `R`, `r`, `p`, `y`, `temp`, `v` (+ arm `x,y,z,b,s,e,t,torB,torS,torE,torH` if module 1; `pan`,`tilt` if module 2) | **`temp` is commented out in v0.9** (`ugv_advance.h:398`), so v0.9 does not send it; the community example below may come from newer firmware ⚠️. Over HTTP, `/js` returns this frame as the body when the command is `T:130` (`http_server.h:13-22`). On WR, `L`/`R` are **not usable** (probably ≈ 0, *unverified*). `leftCtrl()` sets them to the commanded PWM (`movtion_module.h:235`), but `getLeftSpeed()`/`getRightSpeed()` run every loop (`WAVE_ROVER_V0.9.ino:248,252`) and overwrite them from encoders that are never attached (`initEncoders()` commented out, `movtion_module.h:432`). Never use them as speed. `r`/`p`/`y` in degrees (Mahony fusion). `v` = INA219 load voltage (V). Sent continuously when `T:131 cmd:1`, or once on `T:130` |
-| 1002 | FEEDBACK_IMU_DATA | `r`,`p`,`y`, `ax`,`ay`,`az`, `gx`,`gy`,`gz`, `mx`,`my`,`mz`, `temp` | Reply to `T:126`. Accel/gyro scaling depends on compile flags (probably mg and °/s, unverified). Mag is raw int16 |
+| 1001 | FEEDBACK_BASE_INFO | `L`, `R`, `r`, `p`, `y`, `temp`, `v` (+ arm `x,y,z,b,s,e,t,torB,torS,torE,torH` if module 1; `pan`,`tilt` if module 2) | **`temp` is commented out in v0.9** (`ugv_advance.h:398`), so a v0.9 source build does not send it. The firmware shipped on this unit **does**, and so does the project build since 2026-12-17: the ESP32 die temperature from `temperatureRead()`, about 68–72 °C at idle, coarse and uncalibrated (verified 2026-12-17, [parity check](../firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17)). Treat it as optional. `L`/`R` are always 0 on WAVE ROVER, also while driving (bench, 2026-12-17). `v` is refreshed only every 10 s. With `T:131 cmd:1` the frame streams at about 79 Hz on stock and about 140 Hz on the project build; the 115200-baud link limits it. Over HTTP, `/js` returns this frame as the body when the command is `T:130` (`http_server.h:13-22`). On WR, `L`/`R` are **not usable** (probably ≈ 0, *unverified*). `leftCtrl()` sets them to the commanded PWM (`movtion_module.h:235`), but `getLeftSpeed()`/`getRightSpeed()` run every loop (`WAVE_ROVER_V0.9.ino:248,252`) and overwrite them from encoders that are never attached (`initEncoders()` commented out, `movtion_module.h:432`). Never use them as speed. `r`/`p`/`y` in degrees (Mahony fusion). `v` = INA219 load voltage (V). Sent continuously when `T:131 cmd:1`, or once on `T:130` |
+| 1002 | FEEDBACK_IMU_DATA | `r`,`p`,`y`, `ax`,`ay`,`az`, `gx`,`gy`,`gz`, `mx`,`my`,`mz`, `temp` | Reply to `T:126`. Accel is in **mg** (`az` reads 980 flat after a flat boot). Gyro is in **°/s** (0.0625 °/s steps; scale within about 1 %, checked against the calibrated magnetometer over a full circle), and counter-clockwise seen from above is positive `gz` (REP-103). Fused `y` moves the opposite way and follows the uncalibrated magnetometer. Mag is in **µT**, whole numbers (the driver scales raw × 0.15 with integer maths), with uncorrected hard-iron offsets. All measured 2026-12-17. Request/response gives about 38 replies/s (26 ms latency); poll at 25 Hz with the stream off ([measurements](../firmware/README.md#imu-streaming-and-raw-sensor-test-2026-12-17)). `temp` is the ESP32 die temperature (shipped firmware and project build; a plain v0.9 source build sends 0). **Project build only:** `imu_temp`, the QMI8658 chip temperature in °C (1/256 °C resolution, about 31 °C on the bench), the best on-board temperature |
 | 1003 | CMD_ESP_NOW_RECV | `mac`, `megs` | ESP-NOW message received |
 | 1004 | CMD_ESP_NOW_SEND | `mac`, `status`, `megs` | status: 0 failed, 1 ok, 2 init error, 3 bad MAC, 4 add-peer failed, 5 peer added, 6 peer deleted, 7 send error, 8 sent |
 | 1005 | CMD_BUS_SERVO_ERROR | `id`, `status` | Bus servo fault |
@@ -51,7 +51,7 @@ Example from a real unit, as seen in community logs:
 | 129 | CMD_SET_IMU_OFFSET | `{"T":129,"x":-12,"y":0,"z":0}` | n/a |
 | 130 | CMD_BASE_FEEDBACK | `{"T":130}` | One `T:1001` |
 | 131 | CMD_BASE_FEEDBACK_FLOW | `{"T":131,"cmd":1}` | Continuous `T:1001` (default off in v0.9) |
-| 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames |
+| 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames. Default 0 (about 110 frames/s on the project build); 10 / 20 / 50 ms gave 71 / 47 / 18 frames/s (2026-12-17) |
 | 143 | CMD_UART_ECHO_MODE | `{"T":143,"cmd":0}` | Echo received commands (firmware default **on**, `uartCmdEcho = 1`) |
 | 605 | CMD_INFO_PRINT | `{"T":605,"cmd":1}` | 0 quiet, 1 debug text (default), 2 flow feedback |
 
@@ -137,6 +137,12 @@ Arm geometry constants (from `ugv_config.h`): L1 126.06 mm, L2A 236.82, L2B 30.0
 | 406 | CMD_WIFI_CONFIG_CREATE_BY_STATUS | `{"T":406}` → `wifiConfig.json` |
 | 407 | CMD_WIFI_CONFIG_CREATE_BY_INPUT | `{"T":407,"mode":3,"ap_ssid":"UGV",...}` |
 | 408 | CMD_WIFI_STOP | `{"T":408}` |
+
+To join a home network, send one `T:407` (joins and saves in the same call), not `T:403` then `T:401`/`T:406`: the
+firmware keeps the network name and password as pointers into the last command's buffer, so a second command can save
+the wrong values (defect F23, [firmware](../firmware/README.md)). `firmware/tools/wifi_join.py` does this and prompts
+for the password. Verified 2026-12-18: the rover joined as 192.168.4.79 and answered `/js` from the Deck. While
+connecting, `T:407` blocks the main loop for up to 15 s.
 
 `data/wifiConfig.json` in the vendor source ships with Waveshare's office credentials and AP name `RoArm`. Replace it before building custom firmware.
 

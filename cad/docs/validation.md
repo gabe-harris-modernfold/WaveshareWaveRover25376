@@ -1,10 +1,13 @@
 # Validation against the vendor files
 
-Run: `python cad/validate.py` (default parameters, vendor STEP boards present), 2026-12-15. Exit code 0.
+Run: `python cad/validate.py` (default parameters, vendor STEP boards present), 2026-12-15; sections 1, 3 and 4 re-run
+2026-12-18 with the measured wheel.
 
-The vendor STL's body sits 0.1 mm higher and its axles 0.1 mm lower than the model's. That is a choice made to
-remove a clash in the vendor model (see [Vendor-model defects](#vendor-model-defects)), so `validate.py` shifts the
-vendor bodies by the same amounts before comparing shapes.
+The model's wheels are the ones measured on this unit (2026-12-18): tyre 80.0 × 43.3, rim 51.17, track 126.68. The
+vendor STL's tyres are 81.2 across and its wheel centres 1.6 mm further out on each side. With the motors sitting on
+the bottom plate (see [Vendor-model defects](#vendor-model-defects)), the model's body is 0.8 mm lower than the STL's
+and its axles 0.6 mm lower. `validate.py` shifts the vendor bodies, and the vendor wheels sideways to the measured
+track, by the same amounts before comparing shapes.
 
 ## 1. Surface distance, both directions
 
@@ -16,12 +19,12 @@ the invented motor tabs of the first version).
 |---|---|---|---|---|
 | Sheet metal and top window (deck, end caps, nose legs, skirts, walls, tub web, acrylic) | 0.00 / 0.02 / 0.03 | 0.00 / 0.02 / 0.18 | 0.25 both ways | OK |
 | Bottom plate | 0.00 / 0.00 / 0.06 | 0.00 / 0.00 / 0.05 | 0.25 both ways | OK |
-| Tyres | 1.24 / 2.87 / 4.19 | 0.72 / 7.49 / 10.37 | 3.0 vendor → model | OK |
-| Rims | 1.15 / 2.86 / 6.30 | 1.24 / 5.12 / 9.82 | 4.0 vendor → model | OK |
+| Tyres | 1.02 / 2.32 / 2.78 | 0.74 / 7.00 / 11.63 | 3.0 vendor → model | OK |
+| Rims | 0.80 / 1.95 / 10.59 | 0.57 / 2.45 / 10.13 | 4.0 vendor → model | OK |
 
 The sheet-metal p99 values come from bend-relief and corner fillets of 0.4 to 1 mm on the vendor part. The model
-leaves out fillets smaller than 0.6 mm. Tyres and rims are simplified (block tread, straight spokes, no inner
-detail), so only vendor → model is graded for them.
+leaves out fillets smaller than 0.6 mm. Tyres and rims are simplified (tread read from a photo, straight spokes, no
+inner detail) and are the measured size, not the vendor's, so only vendor → model is graded for them.
 
 ## 2. Holes and cut-outs
 
@@ -44,26 +47,33 @@ material, which drops the vendor mesh's internal faces. Tolerance: 0.15 mm on po
 **78 features matched. Worst position error 0.026 mm, worst size error 0.010 mm.** Regenerate the vendor table with
 `python cad/tools/measure_vendor.py`.
 
-## 3. Envelope against the vendor dimension drawing
+## 3. Envelope against the vendor dimension drawing and the measured wheels
 
 | Check | Model | Drawing | Result |
 |---|---|---|---|
 | Overall length incl. antenna | 194.93 | 194.0 ± 1.5 | OK |
 | Body length (over the nose bend radii) | 183.08 | 183.0 | OK |
-| Overall width over the tyres | 172.40 | 172.4 (RaspRover drawing; product page says 168) | OK |
-| Overall height | 99.63 | 100.0 | OK |
-| Deck height | 88.44 | 88.50 | OK |
-| Ground clearance | 33.70 | 33.70 | OK |
+| Overall width over the tyres | 169.98 | 169.98 measured: 76 + 2 × (3.69 + 43.3) (RaspRover drawing 172.4; product page 168) | OK |
+| Overall height | 98.83 | 100.0 | OK |
+| Deck above the axle | 47.74 | 47.90 (drawing 88.50 − STL axle 40.6) | OK |
+| Tub underside below the axle | 7.00 | 6.90 (STL axle 40.6 − drawing 33.70) | OK |
 | Bottom plate width at the motors | 81.60 | 81.60 | OK |
 
 ## 4. Interference, all pairs
 
-Every pair of parts whose bounding boxes overlap is intersected: 245 pairs. Sheet metal, motors, clamps, wheels,
+Every pair of parts whose bounding boxes overlap is intersected: 301 pairs (2026-12-18). Sheet metal, motors, clamps,
+wheels (tyre, rim, hex coupler, hub screw),
 boards, header, rear panel and antenna share no volume. Parts that should touch do so face to face:
 - motor on the bottom plate;
 - flange on nose leg;
 - wall edges on the end-cap inside faces;
 - web between the walls.
+
+**Vendor driver-board STEP (seen 2026-12-18):** its own bodies overlap each other (`driver_board_smd` ×
+`driver_board_metal` 129 mm³ and smaller ones, `driver_board_pins` × `gpio_header` 0.24 mm³), and one pair
+(`driver_board_smd` × `driver_board_ics`) makes the OCC boolean fail; `validate.py` now reports that pair as SKIP
+instead of crashing. These are inside the vendor file, the same at the old and the new heights, and make the run
+exit 1.
 
 **Remaining: UPS module × the four motor clamps (136 mm³ each).** The vendor STL has no UPS module. Its position
 (`electronics.ups_x`, cells down on the bottom plate) is an estimate (⚠️). The clear length between the clamps is
@@ -87,7 +97,8 @@ The vendor STL contradicts itself in a few places. The model keeps the parts apa
 
 | Where | Vendor STL | Model |
 |---|---|---|
-| Motors on the bottom plate | Axle 40.6 − 5 = 35.6, plate top 35.8: the gearboxes are 0.2 mm into the plate | Motor sits on the plate. Clearance 33.7 (= drawing), tyre OD 81.4 (STL 81.2), so axle 40.7 |
+| Motors on the bottom plate | Axle 40.6 − 5 = 35.6, plate top 35.8: the gearboxes are 0.2 mm into the plate | Motor sits on the plate. Tyre OD 80.0 (measured; STL 81.2), so axle 40.0, clearance 33.0 and deck 87.74 (⚠️ derived, drawing 33.70 / 88.50) |
+| Wheels | Tyre 81.2 × 42.5, rim 53.7, centres ±64.95, 7 mm hex nut on the hub face, rim press-fit on the shaft | Measured on this unit: tyre 80.0 × 43.3, rim 51.17, centres ±63.34, 12 mm hex coupler on the shaft, M3 hub screw |
 | Wall top corners | Reach x = ±69.2 at z 84.5 to 86.3, 2 mm² into each end-cap bend | Wall edge follows the end-cap inside face |
 | Bottom-plate flange | Lies 0.01 mm inside the nose leg | Flange top on the leg's outer face: the nose is placed from the plate (flat length 128.0), body 183.08 |
 | Top window | Fused into the deck: the acrylic and the aluminium are one body, with the window edge as internal faces | Separate acrylic part in the deck opening, 0.1 mm clearance per side (⚠️ design choice) |

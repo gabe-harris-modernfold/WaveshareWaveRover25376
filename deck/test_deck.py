@@ -14,7 +14,7 @@ class FakePad:
     name = "fake"
 
     def __init__(self):
-        self.ax = {"ly": 0.0, "rx": 0.0, "rt": 1.0}
+        self.ax = {"ly": 0.0, "rx": 0.0, "rt": 0.0}
         self.btn = {"rb": False}
 
     def axis(self, k):
@@ -36,7 +36,19 @@ def make(pad=True):
     p = FakePad() if pad else None
     cfg = dict(rd.DEFAULTS, ack_warning=True)
     app = rd.App(pygame, pygame.display.get_surface(), cfg, link, p, demo=True)
+    app.clock = FakeClock()
     return app, link, p, tr
+
+
+class FakeClock:
+    """Each read moves time on by one 60 Hz frame, so the smoother's ramps are the same on any machine."""
+
+    def __init__(self, dt=1 / 60):
+        self.t, self.dt = 100.0, dt
+
+    def __call__(self):
+        self.t += self.dt
+        return self.t
 
 
 def wait(cond, secs=3.0):
@@ -53,8 +65,18 @@ def last_drive(tr):
     return (moves[-1]["L"], moves[-1]["R"]) if moves else None
 
 
-def step(app):
-    app.update()
+def step(app, frames=60):
+    """One second of frames with the inputs held, so ramps and glides have finished. frames=1 for a single frame."""
+    for _ in range(frames):
+        app.update()
+
+
+def squeeze(app, pad, ly=-1.0, trig="rt"):
+    """Let go once (a trigger already held never starts the rover), then point up and squeeze fully."""
+    pad.ax[trig] = 0.0
+    step(app)
+    pad.ax.update({"ly": ly, trig: 1.0})
+    step(app)
 
 
 def test_heartbeat_first_and_drive():
@@ -62,11 +84,10 @@ def test_heartbeat_first_and_drive():
     try:
         assert wait(lambda: link.ok)
         assert tr.log[0] == {"T": 136, "cmd": 1000}
-        pad.btn["rb"], pad.ax["ly"] = True, -1.0
-        step(app)
+        squeeze(app, pad)
         assert app.status == "DRIVING"
         assert wait(lambda: last_drive(tr) not in (None, (0.0, 0.0)))
-        pad.btn["rb"] = False
+        pad.ax["rt"] = 0.0                                      # letting go stops
         step(app)
         assert wait(lambda: last_drive(tr) == (0.0, 0.0))
     finally:
@@ -77,8 +98,7 @@ def test_no_link_blocks_driving_and_stops():
     app, link, pad, tr = make()
     try:
         assert wait(lambda: link.ok)
-        pad.btn["rb"], pad.ax["ly"] = True, -1.0
-        step(app)
+        squeeze(app, pad)
         assert wait(lambda: last_drive(tr) not in (None, (0.0, 0.0)))
         tr.fail = True
         assert wait(lambda: not link.ok, 5.0)
@@ -104,24 +124,23 @@ def test_heartbeat_resent_after_link_returns():
         link.close()
 
 
-def test_stop_button_needs_rb_release():
+def test_stop_button_needs_trigger_release():
     app, link, pad, tr = make()
     try:
         assert wait(lambda: link.ok)
-        pad.btn["rb"], pad.ax["ly"] = True, -1.0
-        step(app)
+        squeeze(app, pad)
         assert app.status == "DRIVING"
         app.on_button("b")
         step(app)
         assert app.status.startswith("STOPPED") and app.drive == (0.0, 0.0)
         step(app)
-        assert app.status.startswith("STOPPED")                 # RB still held: stays stopped
-        pad.btn["rb"] = False
+        assert app.status.startswith("STOPPED")                 # trigger still held: stays stopped
+        pad.ax["rt"] = 0.0
         step(app)
-        assert app.status == "HOLD RB TO DRIVE"
-        pad.btn["rb"] = True
+        assert app.status == "SQUEEZE TO GO"
+        pad.ax["rt"] = 1.0
         step(app)
-        assert app.status == "DRIVING"                          # pressed again: drives
+        assert app.status == "DRIVING"                          # squeezed again: drives
     finally:
         link.close()
 
@@ -130,8 +149,7 @@ def test_focus_loss_pad_loss_and_settings_stop():
     app, link, pad, tr = make()
     try:
         assert wait(lambda: link.ok)
-        pad.btn["rb"], pad.ax["ly"] = True, -1.0
-        step(app)
+        squeeze(app, pad)
         assert app.status == "DRIVING"
         app.handle(pygame.event.Event(pygame.WINDOWFOCUSLOST))
         step(app)
@@ -177,7 +195,7 @@ def test_settings_edit_ip_and_speed():
         app.on_hat(0, 1)                    # speed +0.05
         app.on_button("rb")                 # LB/RB act on the selected field: speed again
         assert app.edit["ip"][:2] == [193, 167]
-        assert app.edit["linear"] > 0.3
+        assert app.edit["linear"] > rd.DEFAULTS["linear"]
         app.cfg["host"] = "192.168.4.1"
     finally:
         link.close()
@@ -190,11 +208,416 @@ def test_first_run_warning_blocks_until_a():
     try:
         app = rd.App(pygame, pygame.display.get_surface(), dict(rd.DEFAULTS, ack_warning=False), link, FakePad(), True)
         assert app.mode == "warning"
-        app.pad.btn["rb"] = True
+        app.pad.ax.update(rt=1.0, ly=-1.0)
         step(app)
         assert app.drive == (0.0, 0.0)
         rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"   # don't touch the real config
         app.on_button("a")
+        assert app.mode == "main"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+class FakeSerial(rd.SerialTransport):
+    """A SerialTransport that opens no port: writes always succeed, replies only while answer is True."""
+
+    def __init__(self):
+        self.log, self.answer, self._h = [], True, None
+
+    def send(self, cmd):
+        self.log.append(cmd)
+        if self.answer and cmd.get("T") == 130 and self._h:
+            self._h({"T": 1001, "r": 0.0, "p": 0.0, "v": 11.1})
+
+    def start_reader(self, h):
+        self._h = h
+
+    def close(self):
+        pass
+
+
+def test_serial_link_counts_replies_not_writes():
+    tr = FakeSerial()
+    tr.answer = False
+    link = rd.Link(lambda: tr)
+    try:
+        time.sleep(0.5)
+        assert not link.ok and not link.ever_ok                  # writes went out, but nobody answered
+        assert wait(lambda: link.err == "no reply from rover", 5.0)
+        tr.answer = True
+        assert wait(lambda: link.ok and link.err == "", 3.0)
+        n = sum(1 for m in tr.log if m.get("T") == 136)
+        assert n >= 2                                            # heartbeat set again once replies returned
+        tr.answer = False
+        assert wait(lambda: not link.ok, 5.0)
+    finally:
+        link.close()
+
+
+def test_deck_dpad_buttons_edit_settings():
+    app, link, pad, tr = make()
+    try:
+        pad.m = rd.layout_from_sdl({"a": "b0", "b": "b1", "x": "b2", "y": "b3", "back": "b4", "start": "b6",
+                                    "leftshoulder": "b9", "rightshoulder": "b10", "dpup": "b11", "dpdown": "b12",
+                                    "dpleft": "b13", "dpright": "b14", "leftx": "a0", "lefty": "a1",
+                                    "rightx": "a2", "righty": "a3", "lefttrigger": "a4", "righttrigger": "a5"})
+        press = lambda b: app.handle(pygame.event.Event(pygame.JOYBUTTONDOWN, button=b))  # noqa: E731
+        press(4)                                                 # View (Back) opens settings
+        assert app.mode == "settings"
+        first = app.edit["ip"][0]
+        press(11)                                                # D-pad up: first octet +1
+        press(14)                                                # D-pad right: next field
+        assert app.edit["ip"][0] == (first + 1) % 256 and app.field == 1
+        press(1)                                                 # B cancels
+        assert app.mode == "main"
+        press(5)                                                 # the Steam button does nothing here
+        assert not app.estop and app.mode == "main"
+    finally:
+        link.close()
+
+
+def test_settings_connection_cycles_to_usb():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        app.open_settings()
+        app.edit["ports"] = ["", "/dev/ttyUSB0"]
+        app.field = 6
+        app.on_hat(0, 1)
+        assert app.edit["port"] == "/dev/ttyUSB0"
+        app.on_button("a")
+        assert app.cfg["serial_port"] == "/dev/ttyUSB0" and app.mode == "main"
+        app.open_settings()
+        app.edit["ports"], app.field = ["", "/dev/ttyUSB0"], 6
+        app.on_hat(0, -1)
+        assert app.edit["port"] == ""                            # back to Wi-Fi
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_battery_panel_says_no_battery_on_usb_power():
+    app, link, pad, tr = make()
+    try:
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt)
+        for v, expect, absent in ((0.6, "NO BATTERY", "LOW BATTERY"), (9.8, "LOW BATTERY", "NO BATTERY"),
+                                  (12.1, "12.1 V", "LOW BATTERY")):
+            shown.clear()
+            link.feedback = {"v": v}
+            app.draw_battery()
+            joined = " | ".join(shown)
+            assert expect in joined and absent not in joined, (v, joined)
+    finally:
+        link.close()
+
+
+def test_power_setting_says_no_cells_on_the_charger():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        shown = []
+        app.text = lambda txt, *a, **k: shown.append(txt)
+        link.feedback = {"v": 12.38}
+        app.draw_battery()
+        assert "3S pack" in " | ".join(shown)                   # default: cells
+        app.open_settings()
+        app.field = 7
+        app.on_hat(0, 1)
+        assert app.edit["power"] == "adapter"
+        app.on_button("a")
+        assert app.cfg["power"] == "adapter" and app.mode == "main"
+        shown.clear()
+        app.draw_battery()
+        joined = " | ".join(shown)
+        assert "NO CELLS" in joined and "12.4 V" in joined and "3S pack" not in joined, joined
+        shown.clear()
+        link.feedback = {"v": 0.6}                               # USB only still wins
+        app.draw_battery()
+        assert "NO BATTERY" in " | ".join(shown)
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_one_scheme_trigger_goes_stick_points():
+    app, link, pad, tr = make()
+    try:
+        lin, ang = round(app.cfg["linear"], 2), round(app.cfg["angular"], 2)
+        pad.ax.update(ly=-1.0, lt=1.0)
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "LET GO FIRST"         # already held at start: no start
+        pad.ax["lt"] = 0.0
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "SQUEEZE TO GO"
+        pad.ax["lt"] = 1.0                                                     # LT works ...
+        step(app)
+        assert app.status == "DRIVING" and app.drive == (lin, 0.0), app.drive
+        pad.ax.update(lt=0.0, rt=1.0)                                          # ... and so does RT
+        step(app)
+        assert app.drive == (lin, 0.0)
+        pad.ax.update(lx=-0.25, ly=-0.6)                                       # 23 deg crooked, short push: straight, full
+        step(app)
+        assert app.drive == (lin, 0.0), app.drive
+        pad.ax["rt"] = 0.3                                                     # lighter squeeze: slower
+        step(app)
+        assert 0 < app.drive[0] < app.cfg["linear"]
+        pad.ax.update(rt=1.0, lx=0.0, ly=0.0, rx=-1.0)                         # right stick alone: spin left
+        step(app)
+        assert app.drive == (0.0, ang), app.drive
+        pad.ax.update(ly=-1.0, rx=-0.7)                                        # left up plus right stick: a curve left
+        step(app)
+        assert app.drive[0] > 0 and app.drive[1] > 0, app.drive
+        pad.ax.update(rx=0.1)                                                  # right stick barely touched: left stick rules
+        step(app)
+        assert app.drive == (lin, 0.0), app.drive
+        pad.ax.update(ly=0.0, rx=0.0)                                          # sticks centred: nothing moves
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "POINT A STICK"
+        pad.ax["ly"] = -1.0
+        app.on_button("b")                                                     # B stops
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "STOPPED: LET GO"
+        pad.ax["rt"] = 0.0                                                     # letting go clears it
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "SQUEEZE TO GO" and not app.estop
+        pad.btn["lb"] = pad.btn["rb"] = True                                   # bumpers are not the throttle
+        step(app)
+        assert app.drive == (0.0, 0.0)
+    finally:
+        link.close()
+
+
+def test_changes_glide_but_hard_stops_are_instant():
+    app, link, pad, tr = make()
+    try:
+        app.gyro_spin = False                                                  # the open-loop smoother on its own
+        lin, ang = app.cfg["linear"], app.cfg["angular"]
+        squeeze(app, pad, ly=0.0)                                              # trigger held, stick centred
+        pad.ax["ly"] = -1.0
+        step(app, 1)
+        assert app.target == (lin, 0.0) and 0 < app.drive[0] < lin             # asks for full speed, eases into it
+        frames = 1 + count_until(app, lambda: app.drive == (lin, 0.0))
+        assert 9 <= frames <= 15, frames                                       # 0.30 m/s at 1.5 m/s^2: 0.2 s
+        pad.ax.update(lx=-1.0, ly=0.0)                                         # straight into a spin: glides across
+        step(app, 1)
+        assert app.target == (0.0, ang) and app.drive[0] > 0 and 0 < app.drive[1] < ang, app.drive
+        step(app)
+        assert app.drive == (0.0, ang)
+        pad.ax["rt"] = 0.0                                                     # let go: a glide, about 0.3 s
+        step(app, 1)
+        assert app.status == "SQUEEZE TO GO" and app.target == (0.0, 0.0) and 0 < app.drive[1] < ang
+        frames = 1 + count_until(app, lambda: app.drive == (0.0, 0.0))
+        assert 16 <= frames <= 20, frames
+        pad.ax["lx"] = 0.0
+        squeeze(app, pad)
+        assert app.drive == (lin, 0.0)
+        app.on_button("b")                                                     # B: no glide
+        assert app.drive == (0.0, 0.0)
+        step(app, 1)
+        assert app.drive == (0.0, 0.0) and app.status == "STOPPED: LET GO"
+        squeeze(app, pad)
+        app.focused = False                                                    # focus lost: no glide either
+        step(app, 1)
+        assert app.drive == (0.0, 0.0) and app.status == "PAUSED"
+    finally:
+        link.close()
+
+
+def test_spins_are_held_on_the_gyro():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        squeeze(app, pad, ly=0.0)
+        pad.ax["lx"] = 1.0                                                     # spin right, full squeeze
+        step(app, 1)
+        want = -app.cfg["angular"] * rd.SPIN_DPS_PER_RADS
+        assert app.spin_dps == round(want, 1)
+        assert wait(lambda: link.gz is not None and abs(link.gz - want) < 8.0), link.gz    # the sim carpet tracks it
+        spins = [m for m in tr.log if m.get("T") == 1 and m["L"]]
+        assert spins and all(m["L"] == -m["R"] and m["R"] < 0 for m in spins[-5:])
+        assert any(m.get("T") == 126 for m in tr.log)
+        pad.ax["rt"] = 0.0                                                     # let go: eased down, then stopped
+        step(app, 1)
+        t = time.monotonic()
+        assert wait(lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0))
+        assert time.monotonic() - t < 1.0
+        squeeze(app, pad, ly=0.0)
+        pad.ax["lx"] = -1.0
+        step(app, 1)
+        assert wait(lambda: link.spin.active and link.spin.u > 0.2)
+        app.on_button("b")                                                     # B: the spin ends at once
+        assert wait(lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0), 0.3)
+        step(app, 1)
+        assert app.status == "STOPPED: LET GO"
+    finally:
+        link.close()
+
+
+def test_floor_setting_picks_the_spin_gains():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        assert app.cfg["floor"] == "auto" and app.floor() == "carpet" and link.spin.g == rd.SPIN_FLOORS["carpet"]
+        link.spin.holds += [0.14, 0.27, 0.15]                                  # auto: 2 of the last 3 spins say laminate
+        app.watch_floor()
+        link.spin.holds += [0.14]
+        app.watch_floor()
+        assert app.floor() == "laminate" and link.spin.g == rd.SPIN_FLOORS["laminate"]
+        link.spin.holds += [0.28]                                              # one carpet-like spin is not enough
+        app.watch_floor()
+        assert app.floor() == "laminate"
+        app.open_settings()
+        app.field = 8
+        app.on_hat(0, 1)                                                       # up: next choice
+        assert app.edit["floor"] == "carpet"
+        app.on_button("a")
+        assert app.cfg["floor"] == "carpet" and link.spin.g == rd.SPIN_FLOORS["carpet"]
+        link.spin.holds += [0.14, 0.14]                                        # a fixed floor ignores the spins
+        app.watch_floor()
+        assert link.spin.g == rd.SPIN_FLOORS["carpet"]
+        app.open_settings()
+        x, y, w, h = rd.FIELD_RECTS[8]
+        app.tap(x + w / 2, y + h / 2)                                          # a tap in the middle cycles on
+        assert app.edit["floor"] == "laminate"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_curves_trimmed_on_the_gyro_once_measured():
+    app, link, pad, tr = make()
+    old = dict(rd.CURVE_K)
+    try:
+        assert wait(lambda: link.ok)
+        assert wait(lambda: link.gz is not None)                              # the dash's gyro reads run when idle
+        squeeze(app, pad, ly=-1.0)
+        pad.ax["lx"] = -0.7                                                    # up-left: a curve, still open loop
+        step(app)
+        assert app.curve_dps == 0.0
+        rd.CURVE_K["carpet"] = 10.0                                            # now as if measured: trimmed on gz
+        step(app)
+        assert app.curve_dps > 0
+        open_l, open_r = rd.twist_to_wheels(*app.drive)
+        assert wait(lambda: last_drive(tr) is not None and last_drive(tr)[1] - last_drive(tr)[0] > open_r - open_l + 0.02)
+        pad.ax["rt"] = 0.0                                                     # let go: no trim left behind
+        step(app)
+        assert wait(lambda: last_drive(tr) == (0.0, 0.0)) and link.curve.c == 0.0
+    finally:
+        rd.CURVE_K.clear()
+        rd.CURVE_K.update(old)
+        link.close()
+
+
+def count_until(app, cond, limit=120):
+    for n in range(limit):
+        if cond():
+            return n
+        app.update()
+    raise AssertionError("never happened")
+
+
+def test_saving_settings_needs_a_fresh_squeeze():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        squeeze(app, pad)
+        assert app.status == "DRIVING"
+        app.open_settings()
+        app.on_button("a")                                                     # saved with the trigger still held
+        step(app)
+        assert app.drive == (0.0, 0.0) and app.status == "LET GO FIRST"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def centre(rect, frac=0.5):
+    x, y, w, h = rect
+    return x + w * frac, y + h / 2
+
+
+def test_taps_never_drive_and_reach_the_right_buttons():
+    app, link, pad, tr = make()
+    try:
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        assert wait(lambda: link.ok)
+        # the first-run warning: a tap beside the button does nothing, a tap on it clears the warning
+        app.mode = "warning"
+        assert not app.tap(260, 230) and app.mode == "warning"
+        assert app.tap(*centre(rd.WARN_OK_RECT)) and app.mode == "main"
+        # tapping anywhere on the main screen never makes the rover move (RB not held)
+        for x in range(0, rd.W, 20):
+            for y in range(0, rd.H, 20):
+                app.mode, app.estop = "main", False
+                app.tap(x, y)
+                step(app)
+                assert app.drive == (0.0, 0.0), (x, y)
+        app.mode, app.lights = "main", False
+        assert wait(lambda: not link._oneshots)                              # let the grid's light/OLED sends go out
+        tr.log.clear()
+        rows = {r[3]: i for i, r in enumerate(app.control_rows())}
+        row = lambda b: (1000, rd.ROW_Y0 + rows[b] * rd.ROW_DY + 20)
+        assert app.tap(*row("x")) and app.lights
+        assert wait(lambda: rd.c.io_pwm(255, 255) in tr.log)
+        pad.ax.update(rt=1.0, ly=-1.0)                                       # driving, then tap STOP
+        step(app)
+        assert app.drive != (0.0, 0.0)
+        assert app.tap(*row("b")) and app.estop
+        step(app)
+        assert app.drive == (0.0, 0.0)
+        pad.ax["rt"] = 0.0
+        step(app)
+        # settings: tap ends of a field to step it, the middle of a choice to cycle, then Save
+        assert app.tap(*row("back")) and app.mode == "settings"
+        lin = app.edit["linear"]
+        app.tap(*centre(rd.FIELD_RECTS[4], 0.9))
+        assert app.field == 4 and abs(app.edit["linear"] - (lin + 0.05)) < 1e-9
+        app.tap(*centre(rd.FIELD_RECTS[4], 0.1))
+        assert abs(app.edit["linear"] - lin) < 1e-9
+        app.tap(*centre(rd.FIELD_RECTS[1], 0.5))                             # middle of a number: select only
+        assert app.field == 1 and app.edit["ip"] == app._edit_from_cfg()["ip"]
+        app.tap(*centre(rd.FIELD_RECTS[7], 0.5))                             # middle of Power: next choice
+        assert app.edit["power"] == "adapter"
+        app.tap(*centre(rd.CANCEL_RECT))
+        assert app.mode == "main" and app.cfg["power"] == "cells"            # cancel keeps the old value
+        app.open_settings()
+        app.tap(*centre(rd.FIELD_RECTS[7], 0.5))
+        app.tap(*centre(rd.SAVE_RECT))
+        assert app.mode == "main" and app.cfg["power"] == "adapter"
+    finally:
+        link.close()
+        try:
+            os.remove(rd.CONFIG_PATH)
+        except OSError:
+            pass
+
+
+def test_finger_events_tap_and_touch_mouse_copies_are_ignored():
+    app, link, pad, tr = make()
+    try:
+        app.mode = "warning"
+        x, y = centre(rd.WARN_OK_RECT)
+        app.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(int(x), int(y)), touch=True))
+        assert app.mode == "warning"                                         # SDL's copy of a touch
+        rd.CONFIG_PATH = rd.Path(os.devnull).parent / "deck-test-never-written.json"
+        app.handle(pygame.event.Event(pygame.FINGERDOWN, x=x / rd.W, y=y / rd.H, touch_id=0, finger_id=0))
         assert app.mode == "main"
     finally:
         link.close()

@@ -27,5 +27,6 @@ void imuDataGet(EulerAngles *pstAngles,
                 IMU_ST_SENSOR_DATA *pstMagnRawData); 
 void imuAHRSupdate(float gx, float gy, float gz, float ax, float ay, float az, float mx, float my, float mz);
 float invSqrt(float x);
+float imuTempGet();  // project: QMI8658 chip temperature, deg C
 
 #endif

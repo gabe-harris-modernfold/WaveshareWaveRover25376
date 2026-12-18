@@ -22,6 +22,7 @@ Consolidated from the [community field review](references/community-field-review
 | Yaw drift | Mahony yaw with uncalibrated gyro / mag | `T:127` calibration; fuse raw IMU externally; LiDAR odometry |
 | Wheels driven backwards in linorobot2 | Pin order | Motor 1 = 17/21, motor 2 = 23/22, IN-A forward |
 | Cells don't fit | Protected cells are too long | Flat-top unprotected ~65 mm cells |
-| Wheels loose / motor DOA | QC | Thread-locker; RMA |
+| Wheels loose / motor DOA | QC | Blue thread-locker on the hex coupler's grub screw and the hub screw; RMA |
+| Wheel hard to remove | The hub cap screw and the coupler grub screw are very tight from the factory (thread-locker likely ⚠️) | Hold the wheel or coupler with pliers, use a well-fitting hex key, and turn slowly so the small sockets don't strip. Re-lock with blue thread-locker, not red |
 | Gimbal not responding | Wrong module code | `{"T":4,"cmd":2}` (not 3 as on the WR wiki) |
 | Wiki errors | Vendor | Serial demo usage line repeats the HTTP command; motor table contradicts itself; FAQ runtime blank |

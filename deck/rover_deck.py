@@ -1,6 +1,7 @@
 """Rover Deck: full-screen Steam Deck controller for the WAVE ROVER.
 
-Spec: docs/project/deck-app-spec.md. Hold RB to drive, B to stop, View (Back) for settings, hold Start to quit.
+Spec: docs/project/deck-app-spec.md. Squeeze LT or RT to go (harder is faster), point the way with the left stick (or steer
+with the right), let go or press B to stop, View (Back) for settings, hold Start to quit.
 
   python deck/rover_deck.py                 # fullscreen, uses ~/.config/wave-rover/deck.json
   python deck/rover_deck.py --windowed      # window on a PC
@@ -22,18 +23,67 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "local"))
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import LAYOUTS, speed_scale, sticks_to_twist, trigger01  # noqa: E402
+from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, SPIN_DPS_PER_RADS, SPIN_FLOORS, TRIGGER_ON,  # noqa: E402
+                         CurveLoop, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
+                         spin_target_dps, squeeze_frac, trigger01)
+from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
 W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
-DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.3, "angular": 1.5,
-            "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False}
+DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular": 9.0,
+            "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
+            "power": "cells", "floor": "auto"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
+IMU_POLL_S = 0.2             # the gyro is read this often when nothing is held on it, for the dash's turn rate
+SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
+NO_BATT_V = 6.0               # a 3S pack never reads this low; USB power alone reads ~0.6 V (bench 2026-12-18)
+# The charger jack and the cells feed the same rail, so `v` cannot tell them apart (12.38 V steady from the
+# 12.6 V charger with no cells, bench 2026-12-18). The user says which in Settings: "cells" or "adapter".
+POWER_CHOICES = ("cells", "adapter")
+# One way to drive (unified 2026-12-18; there used to be a two-stick RB mode and a one-hand mode): either trigger is the
+# deadman and the throttle, the left stick points the way, and the right stick, pushed sideways, steers instead.
+STEER_DZ = 0.3               # the right stick takes over the turn once pushed this far sideways
+DPAD = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
+BUTTONS = ("a", "b", "x", "y", "lb", "rb", "back", "start") + tuple(DPAD)
+N_FIELDS = 9                 # settings: 4 address octets, max speed, max turn rate, connection, power, floor
+VALVE_VID = 0x28DE           # Valve: the Deck's built-in controller is a USB serial device too
+
+# Look: an "under construction" job site in yellow and black, after the bumblebee-striped muscle cars of the
+# late 60s. Status colours stay green (go) and red (stop) so they never read as part of the paint.
+YEL = (250, 200, 20)          # body yellow
+YEL_DIM = (120, 98, 22)       # yellow in shadow: idle rings, unselected outlines
+BLK = (14, 13, 11)            # stripe black
+BG = (22, 21, 18)             # asphalt
+PANEL = (32, 30, 25)          # panel body
+CHIP = (52, 49, 41)           # unselected field / switched-off key
+INK = (246, 240, 222)         # text on dark
+MUTED = (172, 162, 136)       # labels on dark
+FAINT = (112, 106, 90)        # small print on dark
+GOOD = (70, 210, 110)
+AMBER = (255, 140, 0)        # the link lamp while connecting (yellow would vanish on the header)
+BAD = (235, 60, 50)
+CHROME, CHROME_DK = (214, 212, 204), (128, 126, 118)   # dial bezels and bolt heads
+EARTH = (58, 46, 16)          # ground half of the attitude indicator
+# Condensed bold, if the system has it: DejaVu Sans Condensed on SteamOS, Bahnschrift on Windows. Otherwise pygame's own.
+FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+              "C:/Windows/Fonts/bahnschrift.ttf")
+
+# Touch: these screen rectangles answer a tap as well as being drawn. A tap can stop the rover, toggle the lights,
+# send the OLED message, open or change settings and clear the warning. It can never make the rover move.
+FIELD_RECTS = ([(240 + i * 150, 220, 120, 70) for i in range(4)] +          # address octets
+               [(240 + j * 280, 350, 260, 70) for j in range(2)] +          # max speed, max turn rate
+               [(240, 480, 440, 70), (700, 480, 340, 70)] +                 # connection, power
+               [(800, 350, 240, 70)])                                       # floor (picks the tuned spin set)
+CYCLE_FIELDS = (6, 7, 8)       # choice fields: a tap in the middle steps to the next choice
+SAVE_RECT, CANCEL_RECT = (240, 618, 300, 60), (560, 618, 240, 60)
+WARN_OK_RECT = (420, 512, 440, 60)
+ROW_Y0, ROW_DY = 170, 56       # controls panel rows
 
 
 # ---------------------------------------------------------------- config
@@ -54,6 +104,24 @@ def save_config(cfg: dict) -> None:
         pass
 
 
+def make_factory(cfg: dict) -> Callable[[], object]:
+    """USB serial when a port is set, otherwise HTTP to the rover's address."""
+    port, host = cfg.get("serial_port", ""), cfg["host"]
+    if port:
+        return lambda: SerialTransport(port)
+    return lambda: HttpTransport(host)
+
+
+def serial_ports() -> list:
+    try:
+        from serial.tools import list_ports
+        # USB adapters only (the rover's CP2102N), skipping the Deck's built-in controller, which
+        # shows up as /dev/ttyACM0, and the motherboard's /dev/ttyS* ports, which have no USB id.
+        return sorted(p.device for p in list_ports.comports() if p.vid is not None and p.vid != VALVE_VID)
+    except Exception:  # noqa: BLE001  pyserial missing: Wi-Fi only
+        return []
+
+
 # ---------------------------------------------------------------- link
 class Link:
     """Owns the Rover and every network call on one worker thread, so a dead link never freezes the UI."""
@@ -61,8 +129,21 @@ class Link:
     def __init__(self, factory: Callable[[], object]):
         self._factory = factory
         self._reset = True
+        self._reply_based = False   # serial: writes succeed even with the rover off, so only replies count
+        self._opened_at = 0.0
+        self._stale = False
+        self.rx_at = 0.0
         self._lock = threading.Lock()
         self._drive = (0.0, 0.0)
+        self._spin_dps = 0.0          # a gyro-held spin's asked-for rate, deg/s (0: drive open loop from _drive)
+        self._curve_dps = 0.0         # a gyro-trimmed curve's turn rate, deg/s (0: the curve stays open loop)
+        self.curve = CurveLoop()
+        self._hard = False            # a hard stop: end a spin at once, no easing
+        self.spin = SpinLoop()
+        self.gz: Optional[float] = None
+        self.gz_at = 0.0
+        self._spin_at = 0.0
+        self._imu_at = 0.0
         self._sent: Optional[tuple] = None
         self._oneshots: list = []
         self._rover: Optional[Rover] = None
@@ -79,15 +160,19 @@ class Link:
     # ---- UI side (never blocks)
     @property
     def ok(self) -> bool:
-        return time.monotonic() - self.ok_at < LINK_TIMEOUT_S
+        t = self.rx_at if self._reply_based else self.ok_at
+        return time.monotonic() - t < LINK_TIMEOUT_S
 
     @property
     def ever_ok(self) -> bool:
-        return self.ok_at > 0
+        return (self.rx_at if self._reply_based else self.ok_at) > 0
 
-    def set_drive(self, v: float, w: float) -> None:
+    def set_drive(self, v: float, w: float, spin_dps: float = 0.0, hard: bool = False, curve_dps: float = 0.0) -> None:
+        """Open-loop (v, w); with spin_dps a spin held on the gyro; with curve_dps a curve trimmed on the gyro.
+        hard=True stops a spin at once."""
         with self._lock:
-            self._drive = (v, w)
+            self._drive, self._spin_dps, self._curve_dps = (v, w), spin_dps, curve_dps
+            self._hard = self._hard or hard
 
     def send_once(self, cmd: dict) -> None:
         with self._lock:
@@ -97,7 +182,7 @@ class Link:
         with self._lock:
             self._factory = factory
             self._reset = True
-            self.ok_at = 0.0
+            self.ok_at = self.rx_at = 0.0
             self.feedback = {}
 
     def close(self) -> None:
@@ -107,8 +192,12 @@ class Link:
 
     # ---- worker side
     def _on_feedback(self, msg: dict) -> None:
+        if "T" in msg:
+            self.rx_at = time.monotonic()
         if msg.get("T") == 1001:
             self.feedback = msg
+        elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
+            self.gz, self.gz_at = float(msg["gz"]), time.monotonic()
 
     def _close_rover(self) -> None:
         r, self._rover = self._rover, None
@@ -126,24 +215,58 @@ class Link:
                     self._reset = False
                 if reset:
                     self._close_rover()
-                    self._hb_done, self._sent, self._last_poll = False, None, 0.0
+                    self._hb_done, self._sent, self._last_poll, self._stale = False, None, 0.0, False
                 if self._rover is None:
-                    self._rover = Rover(factory())
+                    t = factory()
+                    self._reply_based = isinstance(t, SerialTransport)
+                    self._opened_at = time.monotonic()
+                    self._rover = Rover(t)
                     self._rover.add_listener(self._on_feedback)
                 rover = self._rover
+                if self._reply_based:
+                    self._check_replies()
                 if not self._hb_done:
                     rover.send(c.heartbeat(FAILSAFE_MS))
                     self._hb_done = True
                     self._mark_ok()
                 with self._lock:
                     drive, once, self._oneshots = self._drive, self._oneshots, []
+                    spin, hard, self._hard = self._spin_dps, self._hard, False
+                    curve = self._curve_dps if drive != (0.0, 0.0) and not spin else 0.0
                 for cmd in once:
                     rover.send(cmd)
                     self._mark_ok()
-                if drive != self._sent:
+                if hard or (not spin and drive != (0.0, 0.0)):
+                    self.spin.reset()              # a hard stop, or the driver left the spin for a curve
+                if not curve:
+                    self.curve.reset()
+                if (spin or self.spin.active or curve) and time.monotonic() - self._spin_at < SPIN_PERIOD_S:
+                    pass                           # gyro passes: at most 25 a second (serial is 115200)
+                elif curve:                        # a curve trimmed on the gyro
+                    self._spin_at = time.monotonic()
+                    rover.send(c.imu_request())
+                    now = time.monotonic()
+                    k = self.curve.step(curve, self.gz, now - self.gz_at, now)
+                    l, r = twist_to_wheels(*drive)
+                    rover.set_wheels(l - k, r + k)
+                    self._sent = None
+                    self._mark_ok()
+                elif spin or self.spin.active:     # gyro-held spin: read gz, set the power
+                    self._spin_at = time.monotonic()
+                    rover.send(c.imu_request())
+                    now = time.monotonic()
+                    u = self.spin.step(spin, self.gz, now - self.gz_at, now)
+                    rover.set_wheels(-u, u)
+                    self._sent = None              # whatever comes next is sent fresh
+                    self._mark_ok()
+                elif drive != self._sent:
                     rover.drive(*drive)
                     self._sent = drive
                     self._mark_ok()
+                if not (spin or self.spin.active or curve) and time.monotonic() - self.gz_at >= IMU_POLL_S \
+                        and time.monotonic() - self._imu_at >= IMU_POLL_S:
+                    self._imu_at = time.monotonic()
+                    rover.send(c.imu_request())    # for the dash's measured turn rate
                 if time.monotonic() - self._last_poll >= POLL_S:
                     self._last_poll = time.monotonic()
                     rover.send(c.feedback_request())
@@ -152,12 +275,28 @@ class Link:
                 self.err = _short(e)
                 self._hb_done = False     # set the heartbeat again when the link returns (the board may have rebooted)
                 self._sent = None          # and resend the current drive command
+                self.spin.reset()          # a spin never resumes on its own after a dropout
+                self.curve.reset()
                 time.sleep(0.3)
-            time.sleep(0.02)
+            time.sleep(0.005 if (self.spin.active or self._curve_dps) else 0.02)
 
     def _mark_ok(self) -> None:
         self.ok_at = time.monotonic()
-        self.err = ""
+        if not self._reply_based:
+            self.err = ""
+
+    def _check_replies(self) -> None:
+        """Serial only: the rover answers the 1 s T:130 poll. No answer for LINK_TIMEOUT_S means no link."""
+        now = time.monotonic()
+        stale = now - max(self.rx_at, self._opened_at) >= LINK_TIMEOUT_S
+        if stale:
+            self.err = "no reply from rover"
+            self._stale = True
+        elif self._stale and now - self.rx_at < LINK_TIMEOUT_S:
+            self._stale = False
+            self.err = ""
+            self._hb_done = False     # replies are back: the board may have rebooted, so set the heartbeat again
+            self._sent = None
 
 
 def _short(e: Exception) -> str:
@@ -169,15 +308,21 @@ def _short(e: Exception) -> str:
 class DemoTransport:
     """Pretends to be a rover: answers T:130 with a feedback frame. fail=True simulates a dead link."""
 
-    def __init__(self, fail: bool = False):
-        self.fail, self._h, self.log = fail, None, []
+    def __init__(self, fail: bool = False, v: float = 11.6):
+        self.fail, self.v, self._h, self.log = fail, v, None, []
+        self.right = 0.0              # last T:1 R, for a crude carpet spin in T:126 replies
 
     def send(self, cmd) -> None:
         if self.fail:
             raise TimeoutError("timed out")
         self.log.append(cmd)
+        if cmd.get("T") == 1:
+            self.right = float(cmd.get("R", 0.0)) if cmd.get("L", 0.0) == -cmd.get("R", 0.0) else 0.0
         if cmd.get("T") == 130 and self._h:
-            self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": 11.6})
+            self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v})
+        if cmd.get("T") == 126 and self._h:          # still below 0.21, then about 580 deg/s per unit (spin sweeps)
+            a = abs(self.right)
+            self._h({"T": 1002, "gz": math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0})
 
     def start_reader(self, h) -> None:
         self._h = h
@@ -194,15 +339,30 @@ class DemoPad:
 
     def axis(self, k: str) -> float:
         t = time.monotonic() - self.t0
-        return {"ly": -0.7, "rx": 0.5 * math.sin(t), "rt": 0.5}.get(k, 0.0) if self.active else 0.0
+        return {"ly": -0.7, "lx": 0.6 * math.sin(t), "rt": 0.5}.get(k, 0.0) if self.active else 0.0
 
     def button(self, k: str) -> bool:
-        return k == "rb" and self.active
+        return False
+
+
+def sdl_layout(index: int) -> Optional[dict]:
+    """The pad's layout from SDL's game-controller database, or None if SDL doesn't know the pad."""
+    try:
+        from pygame._sdl2 import controller
+        controller.init()
+        if controller.is_controller(index):
+            return layout_from_sdl(controller.Controller(index).get_mapping())
+    except Exception:  # noqa: BLE001  old pygame or no mapping: fall back to the fixed tables
+        pass
+    return None
 
 
 class RealPad:
-    def __init__(self, js, layout: str):
-        self.js, self.m, self.name = js, LAYOUTS[layout], js.get_name()
+    def __init__(self, js, layout: str, index: int = 0):
+        m = sdl_layout(index)
+        self.js, self.name = js, js.get_name()
+        self.m = m or LAYOUTS[layout]
+        self.source = "SDL mapping" if m else f"{layout} table"
 
     def axis(self, k: str) -> float:
         try:
@@ -228,21 +388,64 @@ class App:
         self.lights = False
         self.running = True
         self.start_down: Optional[float] = None
-        self.drive = (0.0, 0.0)
+        self.drive = (0.0, 0.0)       # what is sent: eased toward target by the smoother
+        self.target = (0.0, 0.0)      # what the trigger and stick ask for this frame
+        self.smooth = Smoother()
+        self.gyro_spin = True         # spins on the spot are held on the gyro's gz (2026-12-18)
+        self.auto_floor = "carpet"    # Auto floor: carpet until spins show otherwise
+        self.holds_seen = 0
+        self.curve_dps = 0.0
+        link.spin.g = dict(SPIN_FLOORS[self.floor()])
+        self.spun = False             # the last frame was a gyro-held spin
+        self.spin_dps = 0.0
+        self.clock = time.monotonic   # tests swap in a fake clock
         self.status = "NO CONTROLLER"
         self.fonts: dict = {}
-        self.btn_names = {i: n for n, i in LAYOUTS[cfg["layout"]].items() if n in ("a", "b", "x", "y", "lb", "rb", "back", "start")}
         self.edit = self._edit_from_cfg()
         self.field = 0
+        self.need_release = True     # the trigger must be seen released once before it can drive
+        self.tape: dict = {}         # caution-tape surfaces by size
+        self.face = next((f for f in FACE_FILES if os.path.exists(f)), None)
+        self.face_k: Optional[float] = None
 
     # ---- helpers
+    @property
+    def btn_names(self) -> dict:
+        m = getattr(self.pad, "m", None) or LAYOUTS[self.cfg["layout"]]
+        return {i: n for n, i in m.items() if n in BUTTONS}
+
+    def floor(self) -> str:
+        """The floor whose tuned gains are in use: the setting, or with Auto the floor the spins have shown."""
+        f = self.cfg.get("floor", "auto")
+        if f == "auto":
+            return self.auto_floor
+        return f if f in SPIN_FLOORS else "carpet"
+
+    def watch_floor(self) -> None:
+        """Auto floor: each finished spin leaves a hold-power estimate; 2 of the last 3 agreeing switch the gains."""
+        holds = self.link.spin.holds
+        if len(holds) == self.holds_seen:
+            return
+        self.holds_seen = len(holds)
+        votes = [floor_from_hold(h) for h in holds[-3:]]
+        for f in ("carpet", "laminate"):
+            if votes.count(f) >= 2 and f != self.auto_floor:
+                self.auto_floor = f
+                if self.cfg.get("floor", "auto") == "auto":
+                    self.link.spin.g = dict(SPIN_FLOORS[f])
+
     def _edit_from_cfg(self) -> dict:
         try:
             octets = [max(0, min(255, int(p))) for p in self.cfg["host"].split(".")]
             octets = (octets + [0, 0, 0, 0])[:4]
         except ValueError:
             octets = [192, 168, 4, 1]
-        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"]}
+        port = self.cfg.get("serial_port", "")
+        ports = [""] + serial_ports()
+        if port and port not in ports:
+            ports.append(port)
+        return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports,
+                "power": self.cfg.get("power", "cells"), "floor": self.cfg.get("floor", "auto")}
 
     def open_settings(self) -> None:
         self.edit, self.field, self.mode = self._edit_from_cfg(), 0, "settings"
@@ -251,10 +454,14 @@ class App:
     def apply_settings(self) -> None:
         self.cfg["host"] = ".".join(str(o) for o in self.edit["ip"])
         self.cfg["linear"], self.cfg["angular"] = round(self.edit["linear"], 2), round(self.edit["angular"], 1)
+        self.cfg["serial_port"] = self.edit["port"]
+        self.cfg["power"] = self.edit["power"]
+        self.cfg["floor"] = self.edit["floor"]
+        self.link.spin.g = dict(SPIN_FLOORS[self.floor()])
+        self.need_release = True
         save_config(self.cfg)
         if not self.demo:
-            host = self.cfg["host"]
-            self.link.reconfigure(lambda: HttpTransport(host))
+            self.link.reconfigure(make_factory(self.cfg))
         self.mode = "main"
 
     # ---- input
@@ -268,12 +475,20 @@ class App:
         elif e.type == getattr(pg, "WINDOWFOCUSGAINED", -1):
             self.focused = True
         elif e.type == pg.JOYBUTTONDOWN:
-            self.on_button(self.btn_names.get(e.button, ""))
+            name = self.btn_names.get(e.button, "")
+            if name in DPAD:
+                self.on_hat(*DPAD[name])     # the Deck's D-pad is four buttons, not a hat
+            else:
+                self.on_button(name)
         elif e.type == pg.JOYBUTTONUP:
             if self.btn_names.get(e.button) == "start":
                 self.start_down = None
         elif e.type == pg.JOYHATMOTION:
             self.on_hat(*e.value)
+        elif e.type == getattr(pg, "FINGERDOWN", -1):
+            self.tap(e.x * W, e.y * H)        # SDL gives finger positions as 0..1 of the window
+        elif e.type == pg.MOUSEBUTTONDOWN and e.button == 1 and not getattr(e, "touch", False):
+            self.tap(*e.pos)                   # a real mouse on a PC; the Deck's touch copies are skipped
         elif e.type == pg.KEYDOWN:   # development fallbacks for a PC without a pad
             keys = {pg.K_RETURN: "a", pg.K_ESCAPE: "b", pg.K_x: "x", pg.K_y: "y", pg.K_TAB: "back"}
             hats = {pg.K_LEFT: (-1, 0), pg.K_RIGHT: (1, 0), pg.K_UP: (0, 1), pg.K_DOWN: (0, -1)}
@@ -297,7 +512,9 @@ class App:
                 self.change(10 if name == "rb" else -10)
         elif name == "b":
             self.estop = True
-            self.link.set_drive(0.0, 0.0)
+            self.smooth.reset()
+            self.drive = (0.0, 0.0)
+            self.link.set_drive(0.0, 0.0, hard=True)
         elif name == "x":
             self.lights = not self.lights
             v = 255 if self.lights else 0
@@ -313,7 +530,7 @@ class App:
         if self.mode != "settings":
             return
         if x:
-            self.field = (self.field + x) % 6
+            self.field = (self.field + x) % N_FIELDS
         if y:
             self.change(y)
 
@@ -323,17 +540,85 @@ class App:
             self.edit["ip"][f] = (self.edit["ip"][f] + step) % 256
         elif f == 4:
             self.edit["linear"] = max(0.05, min(0.6, self.edit["linear"] + 0.05 * (1 if step > 0 else -1)))
-        else:
-            self.edit["angular"] = max(0.3, min(3.0, self.edit["angular"] + 0.1 * (1 if step > 0 else -1)))
+        elif f == 5:
+            # spins on the floor scrub all four tyres sideways and need far more power than driving straight: 2.5 rad/s
+            # (18 % PWM) spun the wheels in the air but not the rover on the floor, and 6.0 (44 %) was weak on thin carpet
+            # (2026-12-18); 12.0 (88 %) was too much, 9.0 (66 %) is the default. 13.5 rad/s is 0.84 m/s per wheel, full PWM.
+            self.edit["angular"] = max(0.5, min(13.5, self.edit["angular"] + 0.5 * (1 if step > 0 else -1)))
+        elif f == 8:   # floor: picks the spin gains tuned for it
+            i = FLOOR_CHOICES.index(self.edit["floor"]) if self.edit["floor"] in FLOOR_CHOICES else 0
+            self.edit["floor"] = FLOOR_CHOICES[(i + 1) % len(FLOOR_CHOICES)]
+        elif f == 7:   # power: cells or charger only
+            i = POWER_CHOICES.index(self.edit["power"]) if self.edit["power"] in POWER_CHOICES else 0
+            self.edit["power"] = POWER_CHOICES[(i + 1) % len(POWER_CHOICES)]
+        else:   # 6, connection: Wi-Fi, then each USB serial port found
+            ports = self.edit["ports"]
+            i = ports.index(self.edit["port"]) if self.edit["port"] in ports else 0
+            self.edit["port"] = ports[(i + (1 if step > 0 else -1)) % len(ports)]
+
+    # ---- touch
+    def control_rows(self) -> list:
+        """Rows of the controls panel: (key, what it does, enabled, button a tap presses or "")."""
+        return [("LT or RT", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
+                ("Right stick", "Steer (optional)", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
+                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "OLED message", True, "y"),
+                ("D-pad", "Emotes (later)", False, ""), ("View", "Settings", True, "back"),
+                ("Start (hold)", "Quit", True, "")]
+
+    def targets(self) -> list:
+        """What a tap can reach on the current screen: ((x, y, w, h), action(dx, w))."""
+        if self.mode == "warning":
+            return [(WARN_OK_RECT, lambda dx, w: self.on_button("a"))]
+        if self.mode == "settings":
+            out = [(r, (lambda i: lambda dx, w: self.tap_field(i, dx, w))(i)) for i, r in enumerate(FIELD_RECTS)]
+            return out + [(SAVE_RECT, lambda dx, w: self.on_button("a")), (CANCEL_RECT, lambda dx, w: self.on_button("b"))]
+        return [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
+                for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
+
+    def tap(self, x: float, y: float) -> bool:
+        for (rx, ry, rw, rh), act in self.targets():
+            if rx <= x < rx + rw and ry <= y < ry + rh:
+                act(x - rx, rw)
+                return True
+        return False
+
+    def tap_field(self, i: int, dx: float, w: int) -> None:
+        """Left third of a field: down. Right third: up. Middle: select it (and step a choice field)."""
+        self.field = i
+        if dx < w / 3:
+            self.change(-1)
+        elif dx > 2 * w / 3 or i in CYCLE_FIELDS:
+            self.change(1)
 
     # ---- one frame of logic
+    def throttle(self) -> float:
+        """Either trigger, 0..1: whichever is squeezed harder."""
+        if not self.pad:
+            return 0.0
+        return max(self.pad.axis("lt"), self.pad.axis("rt"))
+
+    def held(self) -> bool:
+        """The deadman: a trigger squeezed past TRIGGER_ON. Letting go stops."""
+        return bool(self.pad) and self.throttle() >= TRIGGER_ON
+
+    def pointing(self) -> tuple:
+        """Where the driver points (x, y), stick conventions. The left stick, unless the right stick is pushed sideways:
+        then the right stick's x is the turn and the left stick's y is forward and back (classic two-stick)."""
+        if not self.pad:
+            return 0.0, 0.0
+        lx, ly, rx = self.pad.axis("lx"), self.pad.axis("ly"), self.pad.axis("rx")
+        return (rx if abs(rx) >= STEER_DZ else lx), ly
+
     def update(self) -> None:
         if self.start_down and time.monotonic() - self.start_down >= 1.0:
             self.running = False
-        rb = self.pad.button("rb") if self.pad else False
-        if self.estop and not rb:
-            self.estop = False        # S3: the stop clears only after RB is released
+        held = self.held()
+        if self.estop and not held:
+            self.estop = False        # S3: the stop clears only after the trigger is released
+        if not held:
+            self.need_release = False
         v = w = 0.0
+        glide = False                 # True: ease to what is asked; False: a hard stop, sent at once
         if not self.pad:
             self.status = "NO CONTROLLER"
         elif self.mode != "main" or not self.focused:
@@ -341,20 +626,49 @@ class App:
         elif not self.link.ok:
             self.status = "NO LINK"
         elif self.estop:
-            self.status = "STOPPED: RELEASE RB"
-        elif not rb:
-            self.status = "HOLD RB TO DRIVE"
+            self.status = "STOPPED: LET GO"
+        elif not held:
+            self.status = "SQUEEZE TO GO"
+            glide = True                       # letting go glides to a stop over GLIDE_S (user choice, 2026-12-18)
+        elif self.need_release:
+            self.status = "LET GO FIRST"       # never start from a trigger that was already held
         else:
-            self.status = "DRIVING"
-            v, w = sticks_to_twist(self.pad.axis("ly"), self.pad.axis("rx"), self.pad.axis("rt"),
-                                   self.cfg["linear"], self.cfg["angular"])
-        self.drive = (round(v, 2), round(w, 2))
-        self.link.set_drive(*self.drive)
+            v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.cfg["linear"], self.cfg["angular"])
+            self.status = "DRIVING" if (v or w) else "POINT A STICK"
+            glide = True
+        self.target = (round(v, 2), round(w, 2))
+        spin = 0.0
+        if glide and v == 0.0 and w != 0.0 and self.gyro_spin:
+            spin = spin_target_dps(w, self.throttle(), self.cfg["angular"])   # a spin on the spot: held on the gyro
+            self.smooth.reset()                # the link eases the spin; on release nothing is left to glide
+            self.spun = True
+        elif glide:
+            if self.spun and (v or w):         # out of a spin into a curve: carry on from the spin's power
+                u = self.link.spin.u / 0.5 * 0.85
+                self.smooth.seed(-u, u)
+            self.spun = False                  # (let go of a spin: the link eases it down, nothing to glide here)
+            v, w = self.smooth.step(v, w, self.clock())
+        else:
+            self.smooth.reset()                # B, no link, paused, no controller: stop now, no glide
+            self.spun = False
+        self.drive = (round(v, 2) + 0.0, round(w, 2) + 0.0)
+        self.spin_dps = round(spin, 1)
+        k = CURVE_K.get(self.floor())
+        curve = self.drive[1] * k if (k and self.gyro_spin and not spin and self.drive[0] and self.drive[1]
+                                      and held) else 0.0
+        self.curve_dps = round(curve, 1)
+        self.link.set_drive(*self.drive, spin_dps=spin, hard=not glide, curve_dps=curve)
+        self.watch_floor()
 
     # ---- drawing
     def font(self, size: int):
+        """Condensed bold where the system has one, scaled so its capitals match pygame's own font at `size`."""
         if size not in self.fonts:
-            self.fonts[size] = self.pg.font.Font(None, size)
+            Font = self.pg.font.Font
+            if self.face and self.face_k is None:
+                cap = lambda f: f.metrics("H")[0][3]
+                self.face_k = cap(Font(None, 100)) / max(1, cap(Font(self.face, 100)))
+            self.fonts[size] = Font(self.face, max(8, round(size * self.face_k))) if self.face else Font(None, size)
         return self.fonts[size]
 
     def text(self, s: str, size: int, color, x: int, y: int, anchor: str = "topleft"):
@@ -363,131 +677,357 @@ class App:
         self.screen.blit(img, r)
         return r
 
+    def hazard(self, x: int, y: int, w: int, h: int, stripe: int = 22) -> None:
+        """Yellow and black caution tape, stripes at 45 degrees. Each size is drawn once and kept."""
+        key = (w, h, stripe)
+        tape = self.tape.get(key)
+        if tape is None:
+            pg = self.pg
+            tape = pg.Surface((w, h))
+            tape.fill(YEL)
+            for i in range(-h, w + h, stripe * 2):
+                pg.draw.polygon(tape, BLK, [(i, h), (i + stripe, h), (i + stripe + h, 0), (i + h, 0)])
+            self.tape[key] = tape
+        self.screen.blit(tape, (x, y))
+
+    def bolt(self, bx: int, by: int) -> None:
+        pg, s = self.pg, self.screen
+        pg.draw.circle(s, (60, 57, 50), (bx + 1, by + 2), 8)          # shadow
+        pg.draw.circle(s, CHROME_DK, (bx, by), 8)
+        pg.draw.circle(s, CHROME, (bx - 1, by - 1), 6)
+        pg.draw.line(s, (70, 68, 62), (bx - 4, by + 3), (bx + 3, by - 4), 2)
+
+    def key(self, rect, fill) -> None:
+        """A chunky key: a darker base under a face with a lit top edge."""
+        pg, s = self.pg, self.screen
+        x, y, w, h = rect
+        pg.draw.rect(s, tuple(int(c * 0.5) for c in fill), (x, y + 5, w, h), border_radius=8)
+        pg.draw.rect(s, fill, (x, y, w, h), border_radius=8)
+        pg.draw.line(s, tuple(min(255, c + 45) for c in fill), (x + 8, y + 3), (x + w - 9, y + 3), 2)
+
     def panel(self, x, y, w, h, title: str = "") -> None:
-        self.pg.draw.rect(self.screen, (28, 33, 43), (x, y, w, h), border_radius=18)
-        if title:
-            self.text(title, 30, (140, 150, 170), x + 22, y + 16)
+        pg, s = self.pg, self.screen
+        pg.draw.rect(s, (0, 0, 0), (x + 4, y + 6, w, h), border_radius=16)           # drop shadow
+        pg.draw.rect(s, YEL, (x, y, w, h), border_radius=16)
+        body = (x + 8, y + 48, w - 16, h - 56)
+        pg.draw.rect(s, PANEL, body, border_radius=10)
+        pg.draw.rect(s, YEL_DIM, body, 2, border_radius=10)
+        r = self.text(title, 30, BLK, x + 36, y + 25, "midleft") if title else None
+        cx0 = max(x + w - 130, r.right + 14 if r else 0)                             # caution cap, after the title
+        if x + w - 34 - cx0 >= 24:
+            cap = (cx0, y + 11, x + w - 34 - cx0, 26)
+            self.hazard(cap[0], cap[1], cap[2], cap[3], 10)
+            pg.draw.rect(s, BLK, cap, 2)
+        for bx, by in ((x + 18, y + 24), (x + w - 18, y + 24), (x + 26, y + h - 24), (x + w - 26, y + h - 24)):
+            self.bolt(bx, by)
+
+    def bee(self, cx: int, cy: int) -> None:
+        """A small cartoon bee for the header: our own drawing, not any maker's badge."""
+        pg, s = self.pg, self.screen
+        wings = pg.Surface((56, 40), pg.SRCALPHA)
+        for r in ((2, 2, 26, 34), (24, 8, 26, 28)):
+            pg.draw.ellipse(wings, (255, 255, 255, 190), r)
+            pg.draw.ellipse(wings, BLK, r, 2)
+        s.blit(wings, (cx - 28, cy - 42))
+        body = pg.Rect(0, 0, 66, 40)
+        body.center = (cx, cy)
+        pg.draw.polygon(s, BLK, [(cx - 30, cy - 6), (cx - 46, cy), (cx - 30, cy + 6)])   # sting
+        pg.draw.ellipse(s, YEL, body)
+        s.set_clip(body)
+        for dx in (-12, 6):
+            pg.draw.rect(s, BLK, (cx + dx, cy - 20, 11, 40))
+        s.set_clip(None)
+        pg.draw.ellipse(s, BLK, body, 3)
+        pg.draw.circle(s, BLK, (cx + 36, cy - 4), 14)                                     # head
+        pg.draw.circle(s, INK, (cx + 41, cy - 8), 4)
+        for tip in ((cx + 50, cy - 34), (cx + 60, cy - 28)):                              # feelers
+            pg.draw.line(s, BLK, (cx + 38, cy - 16), tip, 3)
+            pg.draw.circle(s, BLK, tip, 4)
+
+    def draw_header(self) -> None:
+        pg, s = self.pg, self.screen
+        pg.draw.rect(s, YEL, (0, 0, W, 92))
+        # the bumblebee band: one wide and one narrow black stripe, as round the tail of a 1969 muscle car
+        pg.draw.rect(s, BLK, (600, 0, 66, 92))
+        pg.draw.rect(s, BLK, (682, 0, 22, 92))
+        self.hazard(0, 92, W, 12, 12)
+        r = self.text("SUPER BEE", 72, BLK, 34, 8)          # the rover's nickname; the app is still Rover Deck
+        self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
+        self.bee((r.right if r else 330) + 70, 50)
+        link = self.link
+        if link.ok:
+            label, col, lit = "LINK OK", GOOD, True
+        elif not link.ever_ok and not link.err:
+            label, col, lit = "CONNECTING", AMBER, int(time.monotonic() * 2) % 2 == 0     # blinks while it tries
+        else:
+            label, col, lit = "NO LINK", BAD, True
+        # lamp on the right, lined up with the panels' right edge; label and address to its left; centred in the band
+        self.lamp(W - 62, 46, col, lit)
+        self.text(label, 30, BLK, W - 98, 35, "midright")
+        host = "demo" if self.demo else (f"USB {self.cfg['serial_port']}" if self.cfg.get("serial_port") else self.cfg["host"])
+        self.text(host, 22, BLK, W - 98, 62, "midright")
+
+    def lamp(self, cx: int, cy: int, col, lit: bool = True, r: int = 15) -> None:
+        """A dash indicator light in a chrome bezel; it glows when lit."""
+        pg, s = self.pg, self.screen
+        if lit:
+            glow = pg.Surface((4 * r, 4 * r), pg.SRCALPHA)
+            for i in range(6):
+                pg.draw.circle(glow, col + (22,), (2 * r, 2 * r), 2 * r - i * r // 6)
+            s.blit(glow, (cx - 2 * r, cy - 2 * r))
+        pg.draw.circle(s, BLK, (cx + 1, cy + 3), r + 7)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 6)
+        pg.draw.circle(s, CHROME, (cx, cy), r + 4)
+        pg.draw.circle(s, BLK, (cx, cy), r + 1)
+        pg.draw.circle(s, col if lit else tuple(c // 4 for c in col), (cx, cy), r)
+        if lit:
+            pg.draw.circle(s, tuple(min(255, c + 90) for c in col), (cx, cy), r // 2)
+        pg.draw.circle(s, (255, 255, 255), (cx - r // 3, cy - r // 3), max(2, r // 4))   # glass glint
 
     def draw(self) -> None:
         pg, s = self.pg, self.screen
-        s.fill((15, 18, 24))
-        self.text("ROVER DECK", 54, (235, 240, 250), 40, 22)
-        link = self.link
-        if link.ok:
-            label, col = "LINK OK", (60, 200, 110)
-        elif not link.ever_ok and not link.err:
-            label, col = "CONNECTING", (230, 180, 50)
-        else:
-            label, col = "NO LINK", (230, 70, 70)
-        pg.draw.rect(s, col, (W - 330, 22, 290, 48), border_radius=24)
-        self.text(label, 34, (10, 12, 16), W - 185, 46, "center")
-        host = self.cfg["host"] if not self.demo else "demo"
-        self.text(f"{host}", 26, (140, 150, 170), W - 40, 82, "topright")
-
+        s.fill(BG)
+        self.draw_header()
         self.draw_battery()
         self.draw_drive()
         self.draw_controls()
+        self.hazard(0, H - 12, W, 12, 12)
+        link = self.link
         if not link.ok and link.err:
-            self.text(f"Error: {link.err}", 26, (230, 120, 120), 440, 735)
+            self.text(f"Error: {link.err}", 26, (240, 110, 100), 640, 716, "center")
         if self.start_down:
             frac = min(1.0, (time.monotonic() - self.start_down) / 1.0)
-            pg.draw.rect(s, (60, 66, 80), (440, 770, 400, 14), border_radius=7)
-            pg.draw.rect(s, (230, 180, 50), (440, 770, int(400 * frac), 14), border_radius=7)
-            self.text("Quitting...", 24, (230, 180, 50), 860, 766)
+            pg.draw.rect(s, CHIP, (440, 768, 400, 14))
+            pg.draw.rect(s, YEL, (440, 768, int(400 * frac), 14))
+            self.text("Quitting...", 24, YEL, 860, 764)
         if self.mode == "settings":
             self.draw_settings()
         elif self.mode == "warning":
             self.draw_warning()
 
+    def segments(self, x: int, y: int, w: int, h: int, n: int, frac: float, col, vertical: bool = False) -> None:
+        """A segmented meter: n cells, the first frac of them lit (from the bottom when vertical)."""
+        gap = 4
+        lit = round(max(0.0, min(1.0, frac)) * n)
+        for i in range(n):
+            if vertical:
+                sh = (h - gap * (n - 1)) / n
+                r = (x, round(y + h - (i + 1) * sh - i * gap), w, round(sh))
+            else:
+                sw = (w - gap * (n - 1)) / n
+                r = (round(x + i * (sw + gap)), y, round(sw), h)
+            self.pg.draw.rect(self.screen, col if i < lit else CHIP, r, border_radius=3)
+
     def draw_battery(self) -> None:
-        pg, s = self.pg, self.screen
         self.panel(40, 110, 370, 650, "BATTERY AND ATTITUDE")
         fb = self.link.feedback
         v = fb.get("v")
-        if isinstance(v, (int, float)):
-            col = (230, 70, 70) if v < LOW_V else (230, 180, 50) if v < WARN_V else (60, 200, 110)
-            self.text(f"{v:.1f} V", 100, col, 62, 178)
-            frac = max(0.0, min(1.0, (v - 9.0) / (12.6 - 9.0)))
-            pg.draw.rect(s, (50, 56, 70), (62, 290, 326, 34), border_radius=10)
-            pg.draw.rect(s, col, (62, 290, int(326 * frac), 34), border_radius=10)
-            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 24, col if v < LOW_V else (140, 150, 170), 62, 332)
+        if isinstance(v, (int, float)) and v < NO_BATT_V:
+            self.text("NO BATTERY", 64, YEL, 62, 180)
+            self.text(f"{v:.1f} V. Board on USB power", 26, INK, 62, 262)
+            self.text("Likely dev mode: motors off", 26, MUTED, 62, 296)
+        elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
+            self.text("NO CELLS", 64, YEL, 62, 180)
+            self.text(f"{v:.1f} V from the charger jack", 26, INK, 62, 262)
+            self.text("Drives on the cord alone", 26, YEL, 62, 296)
+        elif isinstance(v, (int, float)):
+            col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
+            self.text(f"{v:.1f} V", 96, col, 62, 168)
+            self.segments(62, 266, 326, 30, 13, (v - 9.0) / (12.6 - 9.0), col)
+            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 24, col if v < LOW_V else MUTED, 62, 304)
         else:
-            self.text("-- V", 100, (110, 118, 135), 62, 178)
-            self.text("no battery data yet", 26, (140, 150, 170), 62, 296)
-        for i, (k, label, unit) in enumerate((("r", "Roll", "deg"), ("p", "Pitch", "deg"), ("temp", "Board temp", "C"))):
+            self.text("-- V", 96, FAINT, 62, 168)
+            self.text("no battery data yet", 26, MUTED, 62, 280)
+        r, p = fb.get("r"), fb.get("p")
+        ok = isinstance(r, (int, float)) and isinstance(p, (int, float))
+        self.draw_horizon(62, 344, 326, 230, r if ok else None, p if ok else None)
+        for i, (k, label, unit) in enumerate((("r", "ROLL", "deg"), ("p", "PITCH", "deg"), ("temp", "BOARD", "C"))):
             val = fb.get(k)
-            self.text(label, 28, (140, 150, 170), 62, 380 + i * 90)
-            self.text(f"{val:.1f} {unit}" if isinstance(val, (int, float)) else "--", 46, (235, 240, 250), 62, 408 + i * 90)
+            x = 62 + i * 112
+            self.text(f"{label} ({unit})", 22, MUTED, x, 598)
+            self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 44, INK, x, 624)
+
+    def draw_horizon(self, x: int, y: int, w: int, h: int, roll, pitch) -> None:
+        """Attitude indicator. Firmware r is positive with the left side down and p positive nose up (the opposite of
+        REP-103, six-face check 2026-12-18), so the horizon turns clockwise for +r and drops for +p."""
+        pg, s = self.pg, self.screen
+        box = pg.Rect(x, y, w, h)
+        pg.draw.rect(s, BLK, box, border_radius=8)
+        cx, cy = box.center
+        k = (h / 2 - 26) / 30.0                       # px per degree: +-30 deg reach the scale ends
+        if roll is None:
+            self.horizon_scales(x, y, w, cy, k)
+            self.text("no attitude data yet", 24, FAINT, cx, cy, "center")
+            return
+        a = math.radians(max(-80.0, min(80.0, roll)))
+        ca, sa = math.cos(a), math.sin(a)
+        hx, hy = cx, cy + max(-35.0, min(35.0, pitch)) * k
+        s.set_clip(box.inflate(-6, -6))
+        far = 2 * w
+        p1, p2 = (hx - far * ca, hy - far * sa), (hx + far * ca, hy + far * sa)
+        pg.draw.polygon(s, EARTH, [p1, p2, (p2[0] - far * sa, p2[1] + far * ca), (p1[0] - far * sa, p1[1] + far * ca)])
+        for deg in (-20, -10, 10, 20):                # pitch ladder: +deg lies above the horizon
+            mx, my = hx + sa * deg * k, hy - ca * deg * k
+            ln = 34 if deg % 20 == 0 else 20
+            pg.draw.line(s, MUTED, (mx - ln * ca, my - ln * sa), (mx + ln * ca, my + ln * sa), 2)
+        pg.draw.line(s, YEL, p1, p2, 3)
+        s.set_clip(None)
+        self.horizon_scales(x, y, w, cy, k)
+        R = h / 2 - 8                                  # roll scale and pointer
+        for deg in (-30, -20, -10, 0, 10, 20, 30):
+            t = math.radians(-90 + deg)
+            r0 = R - (10 if deg % 30 == 0 else 6)
+            pg.draw.line(s, INK, (cx + r0 * math.cos(t), cy + r0 * math.sin(t)), (cx + R * math.cos(t), cy + R * math.sin(t)), 2)
+        t = math.radians(-90 + max(-45.0, min(45.0, roll)))
+        tip = (cx + (R - 12) * math.cos(t), cy + (R - 12) * math.sin(t))
+        nx, ny = math.cos(t), math.sin(t)
+        pg.draw.polygon(s, YEL, [tip, (tip[0] - 12 * nx - 7 * ny, tip[1] - 12 * ny + 7 * nx),
+                                 (tip[0] - 12 * nx + 7 * ny, tip[1] - 12 * ny - 7 * nx)])
+        for side in (-1, 1):                          # the fixed rover mark
+            pg.draw.line(s, YEL, (cx + side * 60, cy), (cx + side * 22, cy), 5)
+            pg.draw.line(s, YEL, (cx + side * 22, cy), (cx, cy + 12), 5)
+        pg.draw.circle(s, YEL, (cx, cy), 4)
+
+    def horizon_scales(self, x: int, y: int, w: int, cy: int, k: float) -> None:
+        for deg in range(-30, 31, 10):                # pitch scales down both sides
+            ty = cy - deg * k
+            ln = 14 if deg % 30 == 0 else 8
+            for sx, d in ((x + 6, 1), (x + w - 6, -1)):
+                self.pg.draw.line(self.screen, INK, (sx, ty), (sx + d * ln, ty), 2)
+            if deg % 30 == 0:
+                lab = f"{deg:+d}" if deg else "0"
+                self.text(lab, 18, INK, x + 24, ty, "midleft")
+                self.text(lab, 18, INK, x + w - 24, ty, "midright")
+
+    def dial(self, cx: int, cy: int, r: int, dx: float, dy: float) -> None:
+        """Stick gauge in a chrome bezel, like an old dash dial."""
+        pg, s = self.pg, self.screen
+        pg.draw.circle(s, (0, 0, 0), (cx + 3, cy + 5), r + 11)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 11)
+        pg.draw.circle(s, CHROME, (cx, cy), r + 8)
+        pg.draw.arc(s, (250, 250, 245), (cx - r - 8, cy - r - 8, 2 * r + 16, 2 * r + 16), math.radians(95), math.radians(175), 4)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 2)
+        pg.draw.circle(s, BLK, (cx, cy), r)
+        for i in range(24):
+            t = math.radians(i * 15)
+            r0 = r - (12 if i % 6 == 0 else 6)
+            pg.draw.line(s, MUTED if i % 6 == 0 else FAINT, (cx + r0 * math.cos(t), cy + r0 * math.sin(t)),
+                         (cx + (r - 2) * math.cos(t), cy + (r - 2) * math.sin(t)), 2)
+        pg.draw.line(s, CHIP, (cx - r + 14, cy), (cx + r - 14, cy), 2)
+        pg.draw.line(s, CHIP, (cx, cy - r + 14), (cx, cy + r - 14), 2)
+        dot = (int(cx + dx * (r - 22)), int(cy + dy * (r - 22)))
+        pg.draw.circle(s, YEL, dot, 18)
+        pg.draw.circle(s, BLK, dot, 18, 3)
 
     def draw_drive(self) -> None:
-        pg, s = self.pg, self.screen
         self.panel(430, 110, 420, 650, "DRIVE")
-        col = {"DRIVING": (60, 200, 110), "NO LINK": (230, 70, 70), "NO CONTROLLER": (230, 70, 70)}.get(self.status, (230, 180, 50))
-        self.text(self.status, 44 if len(self.status) < 18 else 34, col, 640, 190, "center")
-        ly = self.pad.axis("ly") if self.pad else 0.0
+        col = {"DRIVING": GOOD, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
+        self.text(self.status, 46 if len(self.status) < 18 else 38, col, 640, 186, "center")
+        px, py = self.pointing()
         rx = self.pad.axis("rx") if self.pad else 0.0
-        rt = self.pad.axis("rt") if self.pad else 0.0
-        for cx, label, dx, dy in ((540, "Drive", 0, ly), (750, "Turn", rx, 0)):
-            pg.draw.circle(s, (45, 52, 66), (cx, 340), 80)
-            pg.draw.circle(s, (80, 90, 110), (cx, 340), 80, 3)
-            pg.draw.circle(s, (120, 190, 255), (int(cx + dx * 60), int(340 + dy * 60)), 20)
-            self.text(label, 28, (140, 150, 170), cx, 440, "midtop")
+        rt = self.throttle()
+        for cx, label, dx, dy in ((540, "POINT", px, py), (740, "STEER", rx, 0)):
+            self.dial(cx, 304, 74, dx, dy)
+            self.text(label, 24, MUTED, cx, 396, "midtop")
         v, w = self.drive
-        self.text(f"{v:+.2f} m/s  (approx.)", 36, (235, 240, 250), 640, 520, "center")
-        self.text(f"{w:+.2f} rad/s", 36, (235, 240, 250), 640, 565, "center")
-        self.text(f"Speed {int(speed_scale(rt) * 100)} %  (RT)", 30, (140, 150, 170), 640, 625, "center")
-        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 26, (110, 118, 135), 640, 670, "center")
+        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.cfg["linear"]), YEL, vertical=True)
+        self.segments(790, 440, 20, 130, 8, abs(w) / max(0.01, self.cfg["angular"]), YEL, vertical=True)
+        self.text("SPD", 18, FAINT, 480, 578, "midtop")
+        self.text("TURN", 18, FAINT, 800, 578, "midtop")
+        self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
+        self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
+        gz = self.link.gz if time.monotonic() - self.link.gz_at < 1.0 else None
+        asked = self.spin_dps or self.curve_dps
+        turn = f"Turning {gz:+.0f} °/s" if gz is not None else f"{w:+.2f} rad/s"
+        self.text(turn + (f"  (asked {asked:+.0f})" if asked else ""), 34 if not asked else 30, INK, 640, 560, "center")
+        label = f"Throttle {int(squeeze_frac(rt) * 100)} %" if rt >= TRIGGER_ON else "Throttle off"
+        self.text(label, 30, MUTED, 640, 608, "center")
+        auto = " (auto)" if self.cfg.get("floor", "auto") == "auto" else ""
+        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
+                  24, FAINT, 640, 644, "center")
         if self.pad:
-            self.text(self.pad.name[:34], 22, (110, 118, 135), 640, 715, "center")
+            src = getattr(self.pad, "source", "")
+            self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, FAINT, 640, 676, "center")
 
     def draw_controls(self) -> None:
         self.panel(880, 110, 360, 650, "CONTROLS")
-        rows = [("RB (hold)", "Drive", True), ("Left stick", "Forward / back", True), ("Right stick", "Turn", True),
-                ("RT", "Speed", True), ("B", "STOP", True), ("X", "Lights " + ("ON" if self.lights else "off"), True),
-                ("Y", "OLED message", True), ("D-pad", "Emotes (later)", False), ("View", "Settings", True),
-                ("Start (hold)", "Quit", True)]
-        for i, (k, d, on) in enumerate(rows):
-            y = 165 + i * 58
-            self.pg.draw.rect(self.screen, (50, 56, 70) if on else (36, 40, 50), (900, y, 130, 40), border_radius=10)
-            self.text(k, 24, (235, 240, 250) if on else (100, 108, 122), 965, y + 20, "center")
-            self.text(d, 28, (200, 208, 222) if on else (100, 108, 122), 1045, y + 20, "midleft")
+        for i, (k, d, on, b) in enumerate(self.control_rows()):
+            y = ROW_Y0 + i * ROW_DY
+            fill = (BAD if d == "STOP" else YEL) if on else CHIP
+            if on:
+                self.key((900, y, 130, 38), fill)
+            else:
+                self.pg.draw.rect(self.screen, fill, (900, y, 130, 38), border_radius=8)
+            self.text(k, 24, BLK if on else FAINT, 965, y + 19, "center")
+            self.text(d, 28, INK if on else FAINT, 1045, y + 19, "midleft")
+            if on and b:                                             # tappable: a small hand-off mark
+                self.pg.draw.polygon(self.screen, YEL_DIM, [(1206, y + 11), (1216, y + 19), (1206, y + 27)])
 
     def dim(self) -> None:
         shade = self.pg.Surface((W, H), self.pg.SRCALPHA)
         shade.fill((0, 0, 0, 180))
         self.screen.blit(shade, (0, 0))
 
+    def field_box(self, i: int) -> None:
+        x, y, w, h = FIELD_RECTS[i]
+        sel = self.field == i
+        self.key((x, y, w, h), YEL if sel else CHIP)
+        lo, hi = ("<", ">") if i in CYCLE_FIELDS else ("-", "+")   # tap the ends to step
+        col = BLK if sel else FAINT
+        self.text(lo, 28, col, x + 9, y + h // 2, "midleft")
+        self.text(hi, 28, col, x + w - 9, y + h // 2, "midright")
+
+    def button(self, rect, label: str, primary: bool) -> None:
+        self.key(rect, YEL if primary else CHIP)
+        x, y, w, h = rect
+        self.text(label, 32, BLK if primary else INK, x + w // 2, y + h // 2, "center")
+
     def draw_settings(self) -> None:
         pg, s = self.pg, self.screen
         self.dim()
-        pg.draw.rect(s, (34, 40, 52), (200, 150, 880, 500), border_radius=22)
-        self.text("SETTINGS", 48, (235, 240, 250), 240, 175)
-        self.text("Rover address", 30, (140, 150, 170), 240, 260)
+        self.hazard(200, 90, 880, 620, 26)
+        pg.draw.rect(s, BG, (214, 104, 852, 592))
+        self.text("SETTINGS", 48, YEL, 240, 120)
+        usb = bool(self.edit["port"])
+        self.text("Rover address (Wi-Fi)" + ("  - not used while USB is chosen" if usb else ""), 30, MUTED, 240, 180)
         for i, o in enumerate(self.edit["ip"]):
             x = 240 + i * 150
             sel = self.field == i
-            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 300, 120, 70), border_radius=12)
-            self.text(str(o), 48, (255, 255, 255), x + 60, 335, "center")
+            self.field_box(i)
+            self.text(str(o), 48, (BLK if sel else FAINT) if usb else (BLK if sel else INK), x + 60, 255, "center")
         for j, (label, val) in enumerate((("Max speed", f"{self.edit['linear']:.2f} m/s"),
                                           ("Max turn rate", f"{self.edit['angular']:.1f} rad/s"))):
             sel = self.field == 4 + j
-            x = 240 + j * 400
-            self.text(label, 30, (140, 150, 170), x, 400)
-            pg.draw.rect(s, (70, 110, 190) if sel else (50, 56, 70), (x, 440, 340, 70), border_radius=12)
-            self.text(val, 44, (255, 255, 255), x + 170, 475, "center")
-        self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)", 26, (170, 178, 195), 240, 550)
-        self.text("A: save and reconnect      B: cancel", 28, (235, 240, 250), 240, 590)
+            x, _, w, _ = FIELD_RECTS[4 + j]
+            self.text(label, 30, MUTED, x, 310)
+            self.field_box(4 + j)
+            self.text(val, 40, BLK if sel else INK, x + w // 2, 385, "center")
+        self.text("Connection", 30, MUTED, 240, 440)
+        self.field_box(6)
+        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi (address above)", 34, BLK if self.field == 6 else INK, 460, 515, "center")
+        self.text("Power", 30, MUTED, 700, 440)
+        self.field_box(7)
+        self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, BLK if self.field == 7 else INK, 870, 515, "center")
+        self.text("Floor", 30, MUTED, 800, 310)
+        self.field_box(8)
+        self.text(self.edit["floor"].capitalize(), 40, BLK if self.field == 8 else INK, 920, 385, "center")
+        self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)   or tap", 26, MUTED, 240, 572)
+        self.button(SAVE_RECT, "A   SAVE", True)
+        self.button(CANCEL_RECT, "B   CANCEL", False)
+        self.text("Save reconnects", 24, FAINT, 820, 648, "midleft")
 
     def draw_warning(self) -> None:
         pg, s = self.pg, self.screen
         self.dim()
-        pg.draw.rect(s, (60, 46, 20), (240, 200, 800, 400), border_radius=22)
-        pg.draw.rect(s, (230, 180, 50), (240, 200, 800, 400), 4, border_radius=22)
-        self.text("BEFORE YOU DRIVE", 50, (255, 220, 120), 640, 240, "midtop")
+        self.hazard(240, 200, 800, 400, 26)
+        pg.draw.rect(s, YEL, (256, 216, 768, 368))
+        pg.draw.rect(s, BLK, (256, 216, 768, 368), 4)
+        self.text("BEFORE YOU DRIVE", 52, BLK, 640, 238, "midtop")
         for i, line in enumerate(("For the first test, put the rover on a stand", "with the wheels OFF the ground.",
-                                  "Hold RB to move. Press B to stop.", "Keep the rover in sight and within Wi-Fi range.")):
-            self.text(line, 36, (240, 235, 220), 640, 330 + i * 52, "midtop")
-        self.text("Press A to continue", 36, (255, 255, 255), 640, 540, "midtop")
+                                  "Squeeze LT or RT to move. Let go or press B to stop.", "Keep the rover in sight and within Wi-Fi range.")):
+            self.text(line, 36, BLK, 640, 312 + i * 50, "midtop")
+        pg.draw.rect(s, BLK, WARN_OK_RECT)
+        self.text("Press A or tap here", 36, YEL, 640, WARN_OK_RECT[1] + 30, "center")
 
 
 # ---------------------------------------------------------------- main
@@ -496,7 +1036,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -516,19 +1056,22 @@ def main() -> None:
 
     if demo:
         fail = args.scenario == "nolink"
-        link = Link(lambda: DemoTransport(fail=fail))
-    elif cfg.get("serial_port"):
-        link = Link(lambda: SerialTransport(cfg["serial_port"]))
+        volts = {"usbpower": 0.6, "adapter": 12.4}.get(args.scenario, 11.6)
+        if args.scenario == "adapter":
+            cfg["power"] = "adapter"
+        link = Link(lambda: DemoTransport(fail=fail, v=volts))
     else:
-        link = Link(lambda: HttpTransport(cfg["host"]))
+        link = Link(make_factory(cfg))
 
     def open_pad():
         if pygame.joystick.get_count():
-            return RealPad(pygame.joystick.Joystick(0), cfg["layout"])
+            return RealPad(pygame.joystick.Joystick(0), cfg["layout"], 0)
         return None
 
     pad = open_pad() or (DemoPad(active=args.scenario in ("main", "stopped")) if demo else None)
     app = App(pygame, screen, cfg, link, pad, demo)
+    if demo:
+        app.need_release = False     # the demo pad holds its trigger from the start
     clock = pygame.time.Clock()
     frames = 0
     try:

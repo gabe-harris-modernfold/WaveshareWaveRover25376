@@ -41,7 +41,7 @@ def wheel_centre(p: Params, sx: int, sy: int) -> tuple[float, float, float]:
 
 def wheel_parts(p: Params) -> dict[str, cq.Shape]:
     """Wheel parts at the origin (axle along y, outboard +y)."""
-    return {"tyre": wheel.tyre(p), "rim": wheel.rim(p), "nut": wheel.hub_nut(p)}
+    return {"tyre": wheel.tyre(p), "rim": wheel.rim(p), "screw": wheel.hub_screw(p), "coupler": wheel.coupler(p)}
 
 
 def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
@@ -61,9 +61,12 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
     mot, clamp = drivetrain.motor_parts(p), drivetrain.motor_clamp(p)
     if p.shroud.enabled:  # printed shroud + belly clip replace the stock clamp
         hood, clip = shroud.hood(p), shroud.belly_clip(p)
+    if p.shroud.enabled or p.shroud.plug:  # tab-slot plug under each gearbox
+        plug = shroud.slot_plug(p)
     for (sx, sy), name in WHEEL_NAMES.items():
         c = wheel_centre(p, sx, sy)
-        for key, color, dens in (("tyre", RUBBER, 0.45), ("rim", RIM, 1.2), ("nut", STEEL, 7.8)):
+        for key, color, dens in (("tyre", RUBBER, 0.45), ("rim", RIM, 1.2), ("screw", STEEL, 7.8),
+                                  ("coupler", BRASS, 8.5)):
             s = w[key] if sy > 0 else mirror_y(w[key])
             parts.append(Part(f"{name}_{key}", s.translate(c), color, "wheel", dens))
         for sub, shape in mot.items():
@@ -77,6 +80,10 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
         else:
             k = clamp if sy > 0 else mirror_y(clamp)
             parts.append(Part(f"{name}_clamp", k.translate((c[0], 0, 0)), PLASTIC, "drivetrain", 1.2))
+        if p.shroud.enabled or p.shroud.plug:
+            k = plug if sy > 0 else mirror_y(plug)
+            parts.append(Part(f"{name}_slot_plug", k.translate((c[0], 0, 0)), shroud.SHROUD_COLOR, "drivetrain",
+                              shroud.PETG_DENSITY))
 
     board, info["driver_board_vendor_step"] = electronics.driver_board_parts(p)
     for name, (shape, color) in board.items():

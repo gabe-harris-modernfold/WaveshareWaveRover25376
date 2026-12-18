@@ -41,7 +41,7 @@ from wave_rover_cad.params import REPO_ROOT  # noqa: E402
 
 VENDOR = REPO_ROOT / "geometry/chassis/WAVE_ROVER_model.stl"
 STL_TO_FOOTPRINT = np.array([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 35.8], [0, 0, 0, 1]], float)
-VENDOR_DECK, VENDOR_AXLE = 88.54, 40.6
+VENDOR_DECK, VENDOR_AXLE, VENDOR_HALF_TRACK = 88.54, 40.6, 64.95
 
 
 def vendor_bodies() -> list[trimesh.Trimesh]:
@@ -233,12 +233,17 @@ def main(argv: list[str] | None = None) -> int:
     for b in vendor_bodies():
         k = classify(b)
         if k:
-            b.apply_translation((0, 0, dz_body if k in ("chassis", "bottom_plate") else dz_axle))
+            if k in ("chassis", "bottom_plate"):
+                b.apply_translation((0, 0, dz_body))
+            else:  # wheels: to the measured axle height and track, so only the shape is compared
+                sy = 1.0 if b.centroid[1] > 0 else -1.0
+                b.apply_translation((0, sy * (p.wheels.track / 2 - VENDOR_HALF_TRACK), dz_axle))
             by_group.setdefault(k, []).append(b)
     vend = {g: trimesh.util.concatenate(by_group.get(g, [])) for g in GROUPS}
     model = {g: trimesh.util.concatenate([meshes[n] for n in names]) for g, names in GROUPS.items()}
 
-    print(f"== surface distance (mm); vendor shifted dz {dz_body:+.2f} (body), {dz_axle:+.2f} (wheels)")
+    print(f"== surface distance (mm); vendor shifted dz {dz_body:+.2f} (body), {dz_axle:+.2f} (wheels), "
+          f"wheels dy {p.wheels.track / 2 - VENDOR_HALF_TRACK:+.2f} outboard")
     rng = np.random.default_rng(0)
     for group in GROUPS:
         res = []
@@ -262,16 +267,19 @@ def main(argv: list[str] | None = None) -> int:
     checks = [
         ("overall length incl. antenna", hi[0] - lo[0], 194.0, 1.5),       # DWG
         ("body length", body.extents[0], 183.0, 1.0),                        # DWG
-        ("overall width (wheels)", hi[1] - lo[1], 172.4, 1.0),               # STL / RaspRover DWG
+        # measured on the unit (calipers 2026-12-18): wall 76 + 2 × (tyre gap 3.69 + tyre 43.3). STL / RaspRover DWG 172.4
+        ("overall width (wheels)", hi[1] - lo[1], 169.98, 0.5),
         ("overall height", hi[2] - lo[2], 100.0, 1.5),                       # DWG
-        ("deck height", p.chassis.deck_height, 88.5, 0.2),                   # DWG
-        ("ground clearance", body.bounds[0][2], 33.7, 0.2),                  # DWG
+        # heights above the axle: the drawing's body on the vendor STL's axle (40.6). The model's axle is lower (measured
+        # 80.0 tyre), so the absolute heights are lower than the drawing's 88.5 and 33.7 by the same amount
+        ("deck above axle", p.chassis.deck_height - p.wheels.axle_height, 88.5 - VENDOR_AXLE, 0.2),        # DWG, STL
+        ("tub underside below axle", p.wheels.axle_height - body.bounds[0][2], VENDOR_AXLE - 33.7, 0.2),  # DWG, STL
         ("bottom plate width at the motors", meshes["bottom_plate"].extents[1], 81.6, 0.2),  # DWG
     ]
     for name, got, want, tol in checks:
         good = abs(got - want) <= tol
         ok &= good
-        print(f"  {name:32s} {got:7.2f}  drawing {want:6.1f} ±{tol}  {'OK' if good else 'FAIL'}")
+        print(f"  {name:32s} {got:7.2f}  want {want:7.2f} ±{tol}  {'OK' if good else 'FAIL'}")
 
     if not args.no_pairs:
         print("== interference: every pair of parts with overlapping bounding boxes (shared volume, mm³)")
@@ -283,7 +291,11 @@ def main(argv: list[str] | None = None) -> int:
             if A.xmin > B.xmax or B.xmin > A.xmax or A.ymin > B.ymax or B.ymin > A.ymax or A.zmin > B.zmax or B.zmin > A.zmax:
                 continue
             n_pairs += 1
-            vol = shapes[a].intersect(shapes[b]).Volume()
+            try:
+                vol = shapes[a].intersect(shapes[b]).Volume()
+            except ValueError:  # OCC boolean gave no shape (the vendor driver-board STEP has self-intersecting bodies)
+                print(f"  SKIP  {a:28s} x {b:28s} boolean failed")
+                continue
             if vol > 0.01:
                 clashes.append((vol, a, b))
         for vol, a, b in sorted(clashes, reverse=True):

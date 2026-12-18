@@ -63,6 +63,7 @@ before inserting the card.
 
 | Symptom | Fix |
 |---|---|
-| No COM port / "unidentified device CP2102" | Install the CP210x VCP driver |
+| No COM port / "unidentified device CP2102" / Code 28 | Install the CP210x VCP driver: the `CP210x_WIN10…/silabser.inf` in Waveshare's zip, via right-click → Install or `pnputil /add-driver silabser.inf /install` (admin). See [controller gotchas](../subsystems/controller/README.md#10-gotchas) |
+| Port opens but the board is silent | You're on the LiDAR USB-C. Use the one nearest the TF slot |
 | `ledcSetup was not declared` | You are on core 3.x. Install 2.0.11 |
 | Web UI gone after uploading a demo | Re-flash the factory image ([firmware](../subsystems/firmware/README.md)) |

@@ -22,12 +22,12 @@ drawing in this folder (verified 1:1 against the 49 × 58 mm driver-board hole p
 
 | Dimension | Value | Source |
 |---|---|---|
-| Tyre diameter / width | 80.0 / 42.5 | PP |
+| Tyre diameter / width | 80.0 / 43.3 | Calipers on this unit, 2026-12-18 (PP 80 / 42.5) |
 | Wheel radius | 40.0 | PP |
 | Hub (drawing) diameter | 51.1 | DXF |
 | Hub bolt circle | 10 × Ø3.3 holes on ~45 mm PCD, Ø4.0 centre | DXF |
 | **Wheelbase** (front–rear axle) | **97.0** | DXF (hub centres at x = −611.52 / −514.52) |
-| **Track width** (left–right wheel centres) | **125** | FW (`TRACK_WIDTH = 0.125`, mainType 1); the vendor STL has **129.9** (wheel centres ±64.95; 172.4 over the tyres, = RaspRover drawing 172.4) |
+| **Track width** (left–right wheel centres) | **125** | FW (`TRACK_WIDTH = 0.125`, mainType 1); **measured 126.7** on this unit (tyre middle 25.34 out from the side wall, calipers 2026-12-18); the vendor STL has **129.9** (wheel centres ±64.95; 172.4 over the tyres, = RaspRover drawing 172.4) |
 | Effective skid-steer track | TBD (typically 1.2–1.6 × geometric) | calibrate |
 | Ground clearance | 33.7 | DWG, STL |
 | Motor body / shaft | 34 × 12 / 4 × 10 D-shaft | WK |

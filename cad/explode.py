@@ -105,7 +105,9 @@ def offset(part: Part, holder_lift: float = 70.0) -> tuple[float, float, float]:
     if n == "stack_gasket":                  # on the roof, lifted with the shell
         return (0, 0, LIFT_SHELL + 6)
     if part.group == "wheel":
-        return (0, side * (62 if n.endswith("_nut") else 48 if n.endswith("_rim") else 40), 0)
+        return (0, side * {"screw": 62, "rim": 48, "coupler": 30}.get(n.rsplit("_", 1)[-1], 40), 0)
+    if n.endswith("_slot_plug"):            # pushed in from under the bottom plate
+        return (0, 0, -14)
     if n.endswith("_clamp") or n.endswith("_shroud") or n.endswith("_shroud_clip"):
         return (0, side * 26, 16 if n.endswith("_clamp") or n.endswith("_shroud") else -10)
     if part.group == "drivetrain":           # motor sub-parts: out with the wheel, spread a little along the axle

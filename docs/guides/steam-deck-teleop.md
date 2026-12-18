@@ -44,8 +44,10 @@ python -m venv .venv
 
 If it reports **0 controllers**, Steam is presenting the Deck's controls as a keyboard and mouse. Add Konsole (or a shortcut that
 runs the script) as a **non-Steam game**, give it a **Gamepad** controller layout, and launch it from there. This is how Steam
-Input normally works, but I have not confirmed it on your Deck ⚠️. If the axes or buttons do not match the table above,
-note the numbers `--probe` prints and edit `LAYOUTS` in the script.
+Input normally works, but I have not confirmed it on your Deck ⚠️. The script reads button and axis numbers from SDL's
+controller database when SDL knows the pad (it prints "SDL mapping"), so the numbers in `LAYOUTS` are only a fallback. The
+Deck's own controls are not numbered like an Xbox pad (R1 is button 10, verified 2026-12-18; see
+[rover-deck.md](rover-deck.md)).
 
 5. Drive:
 
@@ -59,7 +61,7 @@ note the numbers `--probe` prints and edit `LAYOUTS` in the script.
 |---|---|---|
 | **WiFi to the rover's own AP** | Join the rover's access point, use `--http 192.168.4.1` | Simplest, but the Deck then has no home WiFi or internet while connected (one radio) |
 | **Rover on your home WiFi** | Set the rover's STA credentials once (`T:404`, builder `wifi_apsta` in `core`), then use the rover's IP on your network | Best for daily use. Find the IP from your router. The stock OLED may also show it ⚠️ unverified |
-| **USB-C cable** | Plug the Deck into the driver board's middle USB-C (CP2102), use `--serial /dev/ttyUSB0` | Good for first tests on the bench. Wheels off the ground |
+| **USB-C cable** | Plug the Deck into the driver board's ESP32 USB-C, the one nearest the TF slot (CP2102), use `--serial /dev/ttyUSB0` | Good for first tests on the bench. Wheels off the ground |
 | **Through the Pi bridge** | Planned: the Zero's bridge and server ([architecture](../project/architecture.md)) | Not built yet. Needed for video and server-side autonomy |
 
 Wi-Fi range from inside the house is **unknown** ([open question 24](../ai-context/open-questions.md)). The first drive test should
