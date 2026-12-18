@@ -114,9 +114,18 @@ moves. On the Deck, SDL sends each touch both as a finger event and as a copy ma
 the finger event and ignores the copy, so one tap is one press. Tried by hand on the Deck's screen (2026-12-18): one tap on X toggled the lights once.
 
 **Look (2026-12-18):** an "under construction" job site in yellow and black, a nod to the bumblebee-striped muscle cars
-of the late 60s: a yellow header with a twin black band, caution-tape trim and panel title bars, square bolted panels,
-and a small cartoon bee. Green still means go or OK and red still means stop or fault. The colours are named at the top
-of `rover_deck.py` (`YEL`, `BLK`, …).
+of the late 60s: a yellow header titled **SUPER BEE** (the rover's nickname; the app is still Rover Deck) with a twin black band, caution-tape trim, yellow-framed panels with chrome bolts and a
+caution cap on each title bar, and a small cartoon bee. Second pass, borrowed from an image-generator mock-up: condensed
+bold type (DejaVu Sans Condensed Bold on SteamOS, Bahnschrift on Windows, pygame's own font if neither is there), the
+stick gauges in chrome bezels like old dash dials, a segmented battery gauge, a big speed readout with speed and turn
+meters either side, chunky keys, and an **attitude indicator** for roll and pitch (±30° scales). The mock-up's GO and
+arrow buttons were left out on purpose (a tap must never drive), and so was its % capacity, which the rover cannot
+measure. Green still means go or OK and red still means stop or fault. The colours are named at the top of
+`rover_deck.py` (`YEL`, `BLK`, …).
+
+The attitude indicator assumes the firmware's `r` is positive with the left side down and `p` positive nose up, the
+opposite of REP-103 (six-face check, 2026-12-18), so it tilts like an aircraft's: drop the rover's left side and the
+horizon's right end goes down. Not yet checked by tipping the rover by hand ⚠️.
 
 Screens: the main screen shows link state, battery, roll, pitch, board temperature, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.

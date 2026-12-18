@@ -59,7 +59,12 @@ MUTED = (172, 162, 136)       # labels on dark
 FAINT = (112, 106, 90)        # small print on dark
 GOOD = (70, 210, 110)
 BAD = (235, 60, 50)
-BOLT = (88, 84, 74)
+CHROME, CHROME_DK = (214, 212, 204), (128, 126, 118)   # dial bezels and bolt heads
+EARTH = (58, 46, 16)          # ground half of the attitude indicator
+# Condensed bold, if the system has it: DejaVu Sans Condensed on SteamOS, Bahnschrift on Windows. Otherwise pygame's own.
+FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf",
+              "C:/Windows/Fonts/bahnschrift.ttf")
 
 # Touch: these screen rectangles answer a tap as well as being drawn. A tap can stop the rover, toggle the lights,
 # send the OLED message, open or change settings and clear the warning. It can never make the rover move.
@@ -330,6 +335,8 @@ class App:
         self.field = 0
         self.need_release = True     # one hand: the trigger must be seen released once before it can drive
         self.tape: dict = {}         # caution-tape surfaces by size
+        self.face = next((f for f in FACE_FILES if os.path.exists(f)), None)
+        self.face_k: Optional[float] = None
 
     # ---- helpers
     @property
@@ -457,7 +464,7 @@ class App:
     def control_rows(self) -> list:
         """Rows of the controls panel: (key, what it does, enabled, button a tap presses or "")."""
         if self.one_hand:
-            top = [("LT (squeeze)", "Go: harder = faster", True, ""), ("Left stick", "Point the way", True, ""),
+            top = [("LT (squeeze)", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
                    ("Let go of LT", "STOP", True, ""), ("B", "STOP", True, "b")]
         else:
             top = [("RB (hold)", "Drive", True, ""), ("Left stick", "Forward / back", True, ""),
@@ -548,8 +555,13 @@ class App:
 
     # ---- drawing
     def font(self, size: int):
+        """Condensed bold where the system has one, scaled so its capitals match pygame's own font at `size`."""
         if size not in self.fonts:
-            self.fonts[size] = self.pg.font.Font(None, size)
+            Font = self.pg.font.Font
+            if self.face and self.face_k is None:
+                cap = lambda f: f.metrics("H")[0][3]
+                self.face_k = cap(Font(None, 100)) / max(1, cap(Font(self.face, 100)))
+            self.fonts[size] = Font(self.face, max(8, round(size * self.face_k))) if self.face else Font(None, size)
         return self.fonts[size]
 
     def text(self, s: str, size: int, color, x: int, y: int, anchor: str = "topleft"):
@@ -571,21 +583,36 @@ class App:
             self.tape[key] = tape
         self.screen.blit(tape, (x, y))
 
-    def bolts(self, x: int, y: int, w: int, h: int) -> None:
-        for bx in (x + 16, x + w - 16):
-            by = y + h - 16
-            self.pg.draw.circle(self.screen, BOLT, (bx, by), 7)
-            self.pg.draw.line(self.screen, BLK, (bx - 4, by - 4), (bx + 4, by + 4), 2)
+    def bolt(self, bx: int, by: int) -> None:
+        pg, s = self.pg, self.screen
+        pg.draw.circle(s, (60, 57, 50), (bx + 1, by + 2), 8)          # shadow
+        pg.draw.circle(s, CHROME_DK, (bx, by), 8)
+        pg.draw.circle(s, CHROME, (bx - 1, by - 1), 6)
+        pg.draw.line(s, (70, 68, 62), (bx - 4, by + 3), (bx + 3, by - 4), 2)
+
+    def key(self, rect, fill) -> None:
+        """A chunky key: a darker base under a face with a lit top edge."""
+        pg, s = self.pg, self.screen
+        x, y, w, h = rect
+        pg.draw.rect(s, tuple(int(c * 0.5) for c in fill), (x, y + 5, w, h), border_radius=8)
+        pg.draw.rect(s, fill, (x, y, w, h), border_radius=8)
+        pg.draw.line(s, tuple(min(255, c + 45) for c in fill), (x + 8, y + 3), (x + w - 9, y + 3), 2)
 
     def panel(self, x, y, w, h, title: str = "") -> None:
         pg, s = self.pg, self.screen
-        pg.draw.rect(s, PANEL, (x, y, w, h))
-        pg.draw.rect(s, YEL, (x, y, w, h), 3)
-        if title:
-            pg.draw.rect(s, YEL, (x, y, w, 46))
-            self.hazard(x + w - 64, y, 64, 46, 14)
-            self.text(title, 28, BLK, x + 16, y + 14)
-        self.bolts(x, y, w, h)
+        pg.draw.rect(s, (0, 0, 0), (x + 4, y + 6, w, h), border_radius=16)           # drop shadow
+        pg.draw.rect(s, YEL, (x, y, w, h), border_radius=16)
+        body = (x + 8, y + 48, w - 16, h - 56)
+        pg.draw.rect(s, PANEL, body, border_radius=10)
+        pg.draw.rect(s, YEL_DIM, body, 2, border_radius=10)
+        r = self.text(title, 30, BLK, x + 36, y + 25, "midleft") if title else None
+        cx0 = max(x + w - 130, r.right + 14 if r else 0)                             # caution cap, after the title
+        if x + w - 34 - cx0 >= 24:
+            cap = (cx0, y + 11, x + w - 34 - cx0, 26)
+            self.hazard(cap[0], cap[1], cap[2], cap[3], 10)
+            pg.draw.rect(s, BLK, cap, 2)
+        for bx, by in ((x + 18, y + 24), (x + w - 18, y + 24), (x + 26, y + h - 24), (x + w - 26, y + h - 24)):
+            self.bolt(bx, by)
 
     def bee(self, cx: int, cy: int) -> None:
         """A small cartoon bee for the header: our own drawing, not any maker's badge."""
@@ -617,9 +644,9 @@ class App:
         pg.draw.rect(s, BLK, (600, 0, 66, 92))
         pg.draw.rect(s, BLK, (682, 0, 22, 92))
         self.hazard(0, 92, W, 12, 12)
-        self.text("ROVER DECK", 66, BLK, 36, 10)
-        self.text("UNDER CONSTRUCTION", 24, BLK, 40, 64)
-        self.bee(450, 52)
+        r = self.text("SUPER BEE", 72, BLK, 34, 8)          # the rover's nickname; the app is still Rover Deck
+        self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
+        self.bee((r.right if r else 330) + 70, 50)
         link = self.link
         if link.ok:
             label, fill, ink = "LINK OK", GOOD, BLK
@@ -628,11 +655,12 @@ class App:
         else:
             label, fill, ink = "NO LINK", BAD, BLK
         pill = (W - 330, 14, 290, 48)
+        pg.draw.rect(s, BLK, (pill[0], pill[1] + 4, pill[2], pill[3]), border_radius=24)
         pg.draw.rect(s, fill, pill, border_radius=24)
         pg.draw.rect(s, BLK, pill, 3, border_radius=24)
-        self.text(label, 34, ink, W - 185, 38, "center")
+        self.text(label, 36, ink, W - 185, 38, "center")
         host = "demo" if self.demo else (f"USB {self.cfg['serial_port']}" if self.cfg.get("serial_port") else self.cfg["host"])
-        self.text(host, 24, BLK, W - 46, 66, "topright")
+        self.text(host, 24, BLK, W - 46, 68, "topright")
 
     def draw(self) -> None:
         pg, s = self.pg, self.screen
@@ -644,7 +672,7 @@ class App:
         self.hazard(0, H - 12, W, 12, 12)
         link = self.link
         if not link.ok and link.err:
-            self.text(f"Error: {link.err}", 26, (240, 110, 100), 462, 726)
+            self.text(f"Error: {link.err}", 26, (240, 110, 100), 640, 716, "center")
         if self.start_down:
             frac = min(1.0, (time.monotonic() - self.start_down) / 1.0)
             pg.draw.rect(s, CHIP, (440, 768, 400, 14))
@@ -655,76 +683,161 @@ class App:
         elif self.mode == "warning":
             self.draw_warning()
 
+    def segments(self, x: int, y: int, w: int, h: int, n: int, frac: float, col, vertical: bool = False) -> None:
+        """A segmented meter: n cells, the first frac of them lit (from the bottom when vertical)."""
+        gap = 4
+        lit = round(max(0.0, min(1.0, frac)) * n)
+        for i in range(n):
+            if vertical:
+                sh = (h - gap * (n - 1)) / n
+                r = (x, round(y + h - (i + 1) * sh - i * gap), w, round(sh))
+            else:
+                sw = (w - gap * (n - 1)) / n
+                r = (round(x + i * (sw + gap)), y, round(sw), h)
+            self.pg.draw.rect(self.screen, col if i < lit else CHIP, r, border_radius=3)
+
     def draw_battery(self) -> None:
-        pg, s = self.pg, self.screen
         self.panel(40, 110, 370, 650, "BATTERY AND ATTITUDE")
         fb = self.link.feedback
         v = fb.get("v")
         if isinstance(v, (int, float)) and v < NO_BATT_V:
-            self.text("NO BATTERY", 64, YEL, 62, 190)
-            self.text(f"{v:.1f} V. Board on USB power", 26, INK, 62, 284)
-            self.text("Likely dev mode: motors off", 26, MUTED, 62, 318)
+            self.text("NO BATTERY", 64, YEL, 62, 180)
+            self.text(f"{v:.1f} V. Board on USB power", 26, INK, 62, 262)
+            self.text("Likely dev mode: motors off", 26, MUTED, 62, 296)
         elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
-            self.text("NO CELLS", 64, YEL, 62, 190)
-            self.text(f"{v:.1f} V from the charger jack", 26, INK, 62, 284)
-            self.text("Motors powered: wheels up", 26, YEL, 62, 318)
+            self.text("NO CELLS", 64, YEL, 62, 180)
+            self.text(f"{v:.1f} V from the charger jack", 26, INK, 62, 262)
+            self.text("Motors powered: wheels up", 26, YEL, 62, 296)
         elif isinstance(v, (int, float)):
             col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
-            self.text(f"{v:.1f} V", 100, col, 62, 178)
-            frac = max(0.0, min(1.0, (v - 9.0) / (12.6 - 9.0)))
-            pg.draw.rect(s, CHIP, (62, 290, 326, 34))
-            pg.draw.rect(s, col, (62, 290, int(326 * frac), 34))
-            for i in range(1, 10):                                   # gauge ticks
-                pg.draw.line(s, BG, (62 + i * 326 // 10, 290), (62 + i * 326 // 10, 323), 2)
-            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 24, col if v < LOW_V else MUTED, 62, 332)
+            self.text(f"{v:.1f} V", 96, col, 62, 168)
+            self.segments(62, 266, 326, 30, 13, (v - 9.0) / (12.6 - 9.0), col)
+            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 24, col if v < LOW_V else MUTED, 62, 304)
         else:
-            self.text("-- V", 100, FAINT, 62, 178)
-            self.text("no battery data yet", 26, MUTED, 62, 296)
-        for i, (k, label, unit) in enumerate((("r", "Roll", "deg"), ("p", "Pitch", "deg"), ("temp", "Board temp", "C"))):
+            self.text("-- V", 96, FAINT, 62, 168)
+            self.text("no battery data yet", 26, MUTED, 62, 280)
+        r, p = fb.get("r"), fb.get("p")
+        ok = isinstance(r, (int, float)) and isinstance(p, (int, float))
+        self.draw_horizon(62, 344, 326, 230, r if ok else None, p if ok else None)
+        for i, (k, label, unit) in enumerate((("r", "ROLL", "deg"), ("p", "PITCH", "deg"), ("temp", "BOARD", "C"))):
             val = fb.get(k)
-            self.text(label, 28, MUTED, 62, 380 + i * 90)
-            self.text(f"{val:.1f} {unit}" if isinstance(val, (int, float)) else "--", 46, INK, 62, 408 + i * 90)
+            x = 62 + i * 112
+            self.text(f"{label} ({unit})", 22, MUTED, x, 598)
+            self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 44, INK, x, 624)
+
+    def draw_horizon(self, x: int, y: int, w: int, h: int, roll, pitch) -> None:
+        """Attitude indicator. Firmware r is positive with the left side down and p positive nose up (the opposite of
+        REP-103, six-face check 2026-12-18), so the horizon turns clockwise for +r and drops for +p."""
+        pg, s = self.pg, self.screen
+        box = pg.Rect(x, y, w, h)
+        pg.draw.rect(s, BLK, box, border_radius=8)
+        cx, cy = box.center
+        k = (h / 2 - 26) / 30.0                       # px per degree: +-30 deg reach the scale ends
+        if roll is None:
+            self.horizon_scales(x, y, w, cy, k)
+            self.text("no attitude data yet", 24, FAINT, cx, cy, "center")
+            return
+        a = math.radians(max(-80.0, min(80.0, roll)))
+        ca, sa = math.cos(a), math.sin(a)
+        hx, hy = cx, cy + max(-35.0, min(35.0, pitch)) * k
+        s.set_clip(box.inflate(-6, -6))
+        far = 2 * w
+        p1, p2 = (hx - far * ca, hy - far * sa), (hx + far * ca, hy + far * sa)
+        pg.draw.polygon(s, EARTH, [p1, p2, (p2[0] - far * sa, p2[1] + far * ca), (p1[0] - far * sa, p1[1] + far * ca)])
+        for deg in (-20, -10, 10, 20):                # pitch ladder: +deg lies above the horizon
+            mx, my = hx + sa * deg * k, hy - ca * deg * k
+            ln = 34 if deg % 20 == 0 else 20
+            pg.draw.line(s, MUTED, (mx - ln * ca, my - ln * sa), (mx + ln * ca, my + ln * sa), 2)
+        pg.draw.line(s, YEL, p1, p2, 3)
+        s.set_clip(None)
+        self.horizon_scales(x, y, w, cy, k)
+        R = h / 2 - 8                                  # roll scale and pointer
+        for deg in (-30, -20, -10, 0, 10, 20, 30):
+            t = math.radians(-90 + deg)
+            r0 = R - (10 if deg % 30 == 0 else 6)
+            pg.draw.line(s, INK, (cx + r0 * math.cos(t), cy + r0 * math.sin(t)), (cx + R * math.cos(t), cy + R * math.sin(t)), 2)
+        t = math.radians(-90 + max(-45.0, min(45.0, roll)))
+        tip = (cx + (R - 12) * math.cos(t), cy + (R - 12) * math.sin(t))
+        nx, ny = math.cos(t), math.sin(t)
+        pg.draw.polygon(s, YEL, [tip, (tip[0] - 12 * nx - 7 * ny, tip[1] - 12 * ny + 7 * nx),
+                                 (tip[0] - 12 * nx + 7 * ny, tip[1] - 12 * ny - 7 * nx)])
+        for side in (-1, 1):                          # the fixed rover mark
+            pg.draw.line(s, YEL, (cx + side * 60, cy), (cx + side * 22, cy), 5)
+            pg.draw.line(s, YEL, (cx + side * 22, cy), (cx, cy + 12), 5)
+        pg.draw.circle(s, YEL, (cx, cy), 4)
+
+    def horizon_scales(self, x: int, y: int, w: int, cy: int, k: float) -> None:
+        for deg in range(-30, 31, 10):                # pitch scales down both sides
+            ty = cy - deg * k
+            ln = 14 if deg % 30 == 0 else 8
+            for sx, d in ((x + 6, 1), (x + w - 6, -1)):
+                self.pg.draw.line(self.screen, INK, (sx, ty), (sx + d * ln, ty), 2)
+            if deg % 30 == 0:
+                lab = f"{deg:+d}" if deg else "0"
+                self.text(lab, 18, INK, x + 24, ty, "midleft")
+                self.text(lab, 18, INK, x + w - 24, ty, "midright")
+
+    def dial(self, cx: int, cy: int, r: int, dx: float, dy: float) -> None:
+        """Stick gauge in a chrome bezel, like an old dash dial."""
+        pg, s = self.pg, self.screen
+        pg.draw.circle(s, (0, 0, 0), (cx + 3, cy + 5), r + 11)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 11)
+        pg.draw.circle(s, CHROME, (cx, cy), r + 8)
+        pg.draw.arc(s, (250, 250, 245), (cx - r - 8, cy - r - 8, 2 * r + 16, 2 * r + 16), math.radians(95), math.radians(175), 4)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 2)
+        pg.draw.circle(s, BLK, (cx, cy), r)
+        for i in range(24):
+            t = math.radians(i * 15)
+            r0 = r - (12 if i % 6 == 0 else 6)
+            pg.draw.line(s, MUTED if i % 6 == 0 else FAINT, (cx + r0 * math.cos(t), cy + r0 * math.sin(t)),
+                         (cx + (r - 2) * math.cos(t), cy + (r - 2) * math.sin(t)), 2)
+        pg.draw.line(s, CHIP, (cx - r + 14, cy), (cx + r - 14, cy), 2)
+        pg.draw.line(s, CHIP, (cx, cy - r + 14), (cx, cy + r - 14), 2)
+        dot = (int(cx + dx * (r - 22)), int(cy + dy * (r - 22)))
+        pg.draw.circle(s, YEL, dot, 18)
+        pg.draw.circle(s, BLK, dot, 18, 3)
 
     def draw_drive(self) -> None:
-        pg, s = self.pg, self.screen
         self.panel(430, 110, 420, 650, "DRIVE")
         col = {"DRIVING": GOOD, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
-        self.text(self.status, 44 if len(self.status) < 18 else 34, col, 640, 190, "center")
+        self.text(self.status, 46 if len(self.status) < 18 else 38, col, 640, 186, "center")
         ly = self.pad.axis("ly") if self.pad else 0.0
         rx = self.pad.axis("lx" if self.one_hand else "rx") if self.pad else 0.0
         rt = self.speed_trigger()
-        for cx, label, dx, dy in ((540, "Drive", 0, ly), (750, "Turn", rx, 0)):
-            pg.draw.circle(s, BLK, (cx, 340), 80)
-            pg.draw.line(s, CHIP, (cx - 70, 340), (cx + 70, 340), 2)
-            pg.draw.line(s, CHIP, (cx, 270), (cx, 410), 2)
-            pg.draw.circle(s, YEL_DIM, (cx, 340), 80, 4)
-            dot = (int(cx + dx * 60), int(340 + dy * 60))
-            pg.draw.circle(s, YEL, dot, 20)
-            pg.draw.circle(s, BLK, dot, 20, 3)
-            self.text(label, 28, MUTED, cx, 440, "midtop")
+        for cx, label, dx, dy in ((540, "DRIVE", 0, ly), (740, "TURN", rx, 0)):
+            self.dial(cx, 304, 74, dx, dy)
+            self.text(label, 24, MUTED, cx, 396, "midtop")
         v, w = self.drive
-        self.text(f"{v:+.2f} m/s  (approx.)", 36, INK, 640, 520, "center")
-        self.text(f"{w:+.2f} rad/s", 36, INK, 640, 565, "center")
+        self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.cfg["linear"]), YEL, vertical=True)
+        self.segments(790, 440, 20, 130, 8, abs(w) / max(0.01, self.cfg["angular"]), YEL, vertical=True)
+        self.text("SPD", 18, FAINT, 480, 578, "midtop")
+        self.text("TURN", 18, FAINT, 800, 578, "midtop")
+        self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
+        self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
+        self.text(f"{w:+.2f} rad/s", 34, INK, 640, 560, "center")
         if self.one_hand:
             label = f"Throttle {int(squeeze_frac(rt) * 100)} %  (LT)" if rt >= TRIGGER_ON else "Throttle off  (LT)"
         else:
             label = f"Speed {int(speed_scale(rt) * 100)} %  (RT)"
-        self.text(label, 30, MUTED, 640, 625, "center")
-        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 26, FAINT, 640, 668, "center")
+        self.text(label, 30, MUTED, 640, 608, "center")
+        self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 24, FAINT, 640, 644, "center")
         if self.pad:
             src = getattr(self.pad, "source", "")
-            self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, FAINT, 640, 706, "center")
+            self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, FAINT, 640, 676, "center")
 
     def draw_controls(self) -> None:
         self.panel(880, 110, 360, 650, "CONTROLS")
         for i, (k, d, on, b) in enumerate(self.control_rows()):
             y = ROW_Y0 + i * ROW_DY
             fill = (BAD if d == "STOP" else YEL) if on else CHIP
-            self.pg.draw.rect(self.screen, fill, (900, y, 130, 40), border_radius=4)
-            self.text(k, 24, BLK if on else FAINT, 965, y + 20, "center")
-            self.text(d, 28, INK if on else FAINT, 1045, y + 20, "midleft")
+            if on:
+                self.key((900, y, 130, 38), fill)
+            else:
+                self.pg.draw.rect(self.screen, fill, (900, y, 130, 38), border_radius=8)
+            self.text(k, 24, BLK if on else FAINT, 965, y + 19, "center")
+            self.text(d, 28, INK if on else FAINT, 1045, y + 19, "midleft")
             if on and b:                                             # tappable: a small hand-off mark
-                self.pg.draw.polygon(self.screen, YEL_DIM, [(1212, y + 12), (1222, y + 20), (1212, y + 28)])
+                self.pg.draw.polygon(self.screen, YEL_DIM, [(1206, y + 11), (1216, y + 19), (1206, y + 27)])
 
     def dim(self) -> None:
         shade = self.pg.Surface((W, H), self.pg.SRCALPHA)
@@ -734,14 +847,14 @@ class App:
     def field_box(self, i: int) -> None:
         x, y, w, h = FIELD_RECTS[i]
         sel = self.field == i
-        self.pg.draw.rect(self.screen, YEL if sel else CHIP, (x, y, w, h), border_radius=4)
+        self.key((x, y, w, h), YEL if sel else CHIP)
         lo, hi = ("<", ">") if i in CYCLE_FIELDS else ("-", "+")   # tap the ends to step
         col = BLK if sel else FAINT
         self.text(lo, 28, col, x + 9, y + h // 2, "midleft")
         self.text(hi, 28, col, x + w - 9, y + h // 2, "midright")
 
     def button(self, rect, label: str, primary: bool) -> None:
-        self.pg.draw.rect(self.screen, YEL if primary else CHIP, rect, border_radius=4)
+        self.key(rect, YEL if primary else CHIP)
         x, y, w, h = rect
         self.text(label, 32, BLK if primary else INK, x + w // 2, y + h // 2, "center")
 
