@@ -5,7 +5,9 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
 own controls. All 27 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
-home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. Not yet driven on the floor ⚠️.
+home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. **Driven on the floor on the charger alone (2026-12-18,
+user report):** hard floor and thin carpet, including hard spins, with only the power cord connected. `v` was not
+logged during those runs, so short dips are not ruled out ⚠️.
 
 ## Put the rover on your home Wi-Fi
 
@@ -47,8 +49,8 @@ Found and fixed on 2026-12-18:
 - **The 12.6 V charger with no cells** reads a steady 12.38 V, which looks like a healthy pack (bench, 2026-12-18). The
   charger jack and the cells feed the same rail ahead of the board's INA219 (0x42), and the UPS board's own monitor
   (0x41), which could see pack current, is not wired to the ESP32. So the app cannot tell them apart: set
-  **Settings → Power → Charger, no cells**, and the panel shows **NO CELLS**, "from the charger jack", "Motors powered:
-  wheels up". The setting is saved as `"power": "adapter"` in `deck.json`; set it back to Cells when cells go in.
+  **Settings → Power → Charger, no cells**, and the panel shows **NO CELLS**, "from the charger jack", "Drives on the cord
+  alone". The setting is saved as `"power": "adapter"` in `deck.json`; set it back to Cells when cells go in.
   Preview: `--scenario adapter`.
 
 ## Install (on the Deck, Desktop Mode)
@@ -91,8 +93,8 @@ only points the way:
 (0.156 m/s per wheel, about 18 % PWM, the same as driving straight at 0.15 m/s) the wheels turned in the air but the
 rover would not spin on the floor, and 6.0 rad/s (about 44 %) was still weak on thin carpet (2026-12-18). The defaults
 were doubled to 0.30 m/s (about 35 %) and 12.0 rad/s (about 88 %); 12.0 spun too hard, so the spin default is 9.0 rad/s (about 66 %). Settings → Max turn rate goes up to 13.5 rad/s (full
-power) in 0.5 steps, so tune it on your floor. On the 12.6 V charger with no cells, hard spins
-on the floor may pull more than its 2 A and drop the rail ⚠️.
+power) in 0.5 steps, so tune it on your floor. On the 12.6 V charger with no cells it drove and spun on the floor
+with only the cord connected (user report, 2026-12-18); the rail was not logged during the spins ⚠️.
 
 Sticks centred also stops, and the screen says POINT A STICK. If a trigger is already squeezed when the app starts or
 settings are saved, the screen says LET GO FIRST and nothing moves until it has been released once. LB and RB do nothing

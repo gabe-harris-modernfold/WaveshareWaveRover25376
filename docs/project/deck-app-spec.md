@@ -1,6 +1,6 @@
 # Spec: Rover Deck (Steam Deck controller app)
 
-**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); driven wheels up on the charger with no cells; not yet driven on the floor. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
+**Status: v1 approved and built (2026-12-16). Runs on a real Steam Deck and links to the real rover over home Wi-Fi (2026-12-18); driven wheels up, then on the floor, on the charger with no cells and only the power cord connected. See [rover-deck.md](../guides/rover-deck.md).** The earlier script [`local/teleop_gamepad.py`](../../local/teleop_gamepad.py)
 is the starting point; this spec says what the app adds and what it must not do.
 
 ## 1. Purpose

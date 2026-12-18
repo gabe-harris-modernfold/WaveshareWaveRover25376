@@ -126,8 +126,10 @@ input feeds `EB+` through its ideal diode and on to `VBAT` without passing the p
   battery, and `v` stayed within **12.35–12.40 V**. A 90 s Deck drive stayed within 12.36–12.41 V.
 - `v` changed in steps about 10 s apart during the log, so short dips could be missed ⚠️ (update rate not checked in
   the firmware).
-- **Not tested:** driving on the floor, where the motors work harder. Four stalled motors draw about 1.8 A
-  (4 × 0.45 A), close to the charger's 2 A limit, plus the board's own draw.
+- **On the floor (user report, 2026-12-18):** driven from the Steam Deck on hard floor and thin carpet, including
+  hard spins, with only the power cord connected, and it kept running. `v` was not logged
+  during those runs, so short dips are not ruled out ⚠️. Four stalled motors draw about 1.8 A (4 × 0.45 A), close to
+  the charger's 2 A limit, plus the board's own draw, so a pull at stall may still drop the rail ⚠️.
 
 ## Battery facts
 

@@ -712,7 +712,7 @@ class App:
         elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
             self.text("NO CELLS", 64, YEL, 62, 180)
             self.text(f"{v:.1f} V from the charger jack", 26, INK, 62, 262)
-            self.text("Motors powered: wheels up", 26, YEL, 62, 296)
+            self.text("Drives on the cord alone", 26, YEL, 62, 296)
         elif isinstance(v, (int, float)):
             col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
             self.text(f"{v:.1f} V", 96, col, 62, 168)
