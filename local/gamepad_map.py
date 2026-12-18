@@ -55,7 +55,7 @@ def sticks_to_twist(ly: float, rx: float, rt: float, linear_max: float, angular_
     return v, w
 
 
-TRIGGER_ON = 0.1   # one-hand mode: the trigger must be past this to drive; letting go stops
+TRIGGER_ON = 0.1   # the trigger must be past this to drive; letting go stops
 # The slowest the wheels can be asked to go and still start: wheels up, all four start at T:1 0.045 (23/255 duty, bench
 # 2026-12-17), which is 0.077 m/s at the kinematics' 0.85 m/s per T:1 0.5. On the floor it will take more ⚠️.
 START_V = 0.08     # m/s

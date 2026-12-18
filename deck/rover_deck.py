@@ -1,6 +1,7 @@
 """Rover Deck: full-screen Steam Deck controller for the WAVE ROVER.
 
-Spec: docs/project/deck-app-spec.md. Hold RB to drive, B to stop, View (Back) for settings, hold Start to quit.
+Spec: docs/project/deck-app-spec.md. Squeeze LT or RT to go (harder is faster), point the way with the left stick (or steer
+with the right), let go or press B to stop, View (Back) for settings, hold Start to quit.
 
   python deck/rover_deck.py                 # fullscreen, uses ~/.config/wave-rover/deck.json
   python deck/rover_deck.py --windowed      # window on a PC
@@ -22,16 +23,16 @@ sys.path.insert(0, str(ROOT / "core"))
 sys.path.insert(0, str(ROOT / "local"))
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
-from gamepad_map import (LAYOUTS, TRIGGER_ON, layout_from_sdl, point_and_squeeze, speed_scale,  # noqa: E402
-                         squeeze_frac, sticks_to_twist, trigger01)
+from gamepad_map import (LAYOUTS, TRIGGER_ON, layout_from_sdl, point_and_squeeze, squeeze_frac,  # noqa: E402
+                         trigger01)
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
 
 W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
-DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.15, "angular": 2.5,
+DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular": 9.0,
             "layout": "linux" if sys.platform.startswith("linux") else "windows", "ack_warning": False,
-            "power": "cells", "sticks": "two"}
+            "power": "cells"}
 LINK_TIMEOUT_S = 3.0
 POLL_S = 1.0
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
@@ -40,10 +41,12 @@ NO_BATT_V = 6.0               # a 3S pack never reads this low; USB power alone 
 # The charger jack and the cells feed the same rail, so `v` cannot tell them apart (12.38 V steady from the
 # 12.6 V charger with no cells, bench 2026-12-18). The user says which in Settings: "cells" or "adapter".
 POWER_CHOICES = ("cells", "adapter")
-STICK_CHOICES = ("two", "one")   # "one": squeeze LT (or RT) to go, harder is faster; the left stick points the way
+# One way to drive (unified 2026-12-18; there used to be a two-stick RB mode and a one-hand mode): either trigger is the
+# deadman and the throttle, the left stick points the way, and the right stick, pushed sideways, steers instead.
+STEER_DZ = 0.3               # the right stick takes over the turn once pushed this far sideways
 DPAD = {"up": (0, 1), "down": (0, -1), "left": (-1, 0), "right": (1, 0)}
 BUTTONS = ("a", "b", "x", "y", "lb", "rb", "back", "start") + tuple(DPAD)
-N_FIELDS = 9                 # settings: 4 address octets, max speed, max turn rate, sticks, connection, power
+N_FIELDS = 8                 # settings: 4 address octets, max speed, max turn rate, connection, power
 VALVE_VID = 0x28DE           # Valve: the Deck's built-in controller is a USB serial device too
 
 # Look: an "under construction" job site in yellow and black, after the bumblebee-striped muscle cars of the
@@ -58,6 +61,7 @@ INK = (246, 240, 222)         # text on dark
 MUTED = (172, 162, 136)       # labels on dark
 FAINT = (112, 106, 90)        # small print on dark
 GOOD = (70, 210, 110)
+AMBER = (255, 140, 0)        # the link lamp while connecting (yellow would vanish on the header)
 BAD = (235, 60, 50)
 CHROME, CHROME_DK = (214, 212, 204), (128, 126, 118)   # dial bezels and bolt heads
 EARTH = (58, 46, 16)          # ground half of the attitude indicator
@@ -69,9 +73,9 @@ FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
 # Touch: these screen rectangles answer a tap as well as being drawn. A tap can stop the rover, toggle the lights,
 # send the OLED message, open or change settings and clear the warning. It can never make the rover move.
 FIELD_RECTS = ([(240 + i * 150, 220, 120, 70) for i in range(4)] +          # address octets
-               [(240 + j * 270, 350, 260, 70) for j in range(3)] +          # max speed, max turn rate, sticks
+               [(240 + j * 410, 350, 390, 70) for j in range(2)] +          # max speed, max turn rate
                [(240, 480, 440, 70), (700, 480, 340, 70)])                  # connection, power
-CYCLE_FIELDS = (6, 7, 8)       # choice fields: a tap in the middle steps to the next choice
+CYCLE_FIELDS = (6, 7)          # choice fields: a tap in the middle steps to the next choice
 SAVE_RECT, CANCEL_RECT = (240, 618, 300, 60), (560, 618, 240, 60)
 WARN_OK_RECT = (420, 512, 440, 60)
 ROW_Y0, ROW_DY = 170, 56       # controls panel rows
@@ -279,10 +283,10 @@ class DemoPad:
 
     def axis(self, k: str) -> float:
         t = time.monotonic() - self.t0
-        return {"ly": -0.7, "rx": 0.5 * math.sin(t), "lx": 0.5 * math.sin(t), "rt": 0.5}.get(k, 0.0) if self.active else 0.0
+        return {"ly": -0.7, "lx": 0.6 * math.sin(t), "rt": 0.5}.get(k, 0.0) if self.active else 0.0
 
     def button(self, k: str) -> bool:
-        return k == "rb" and self.active
+        return False
 
 
 def sdl_layout(index: int) -> Optional[dict]:
@@ -333,7 +337,7 @@ class App:
         self.fonts: dict = {}
         self.edit = self._edit_from_cfg()
         self.field = 0
-        self.need_release = True     # one hand: the trigger must be seen released once before it can drive
+        self.need_release = True     # the trigger must be seen released once before it can drive
         self.tape: dict = {}         # caution-tape surfaces by size
         self.face = next((f for f in FACE_FILES if os.path.exists(f)), None)
         self.face_k: Optional[float] = None
@@ -355,7 +359,7 @@ class App:
         if port and port not in ports:
             ports.append(port)
         return {"ip": octets, "linear": self.cfg["linear"], "angular": self.cfg["angular"], "port": port, "ports": ports,
-                "power": self.cfg.get("power", "cells"), "sticks": self.cfg.get("sticks", "two")}
+                "power": self.cfg.get("power", "cells")}
 
     def open_settings(self) -> None:
         self.edit, self.field, self.mode = self._edit_from_cfg(), 0, "settings"
@@ -366,7 +370,6 @@ class App:
         self.cfg["linear"], self.cfg["angular"] = round(self.edit["linear"], 2), round(self.edit["angular"], 1)
         self.cfg["serial_port"] = self.edit["port"]
         self.cfg["power"] = self.edit["power"]
-        self.cfg["sticks"] = self.edit["sticks"]
         self.need_release = True
         save_config(self.cfg)
         if not self.demo:
@@ -448,14 +451,14 @@ class App:
         elif f == 4:
             self.edit["linear"] = max(0.05, min(0.6, self.edit["linear"] + 0.05 * (1 if step > 0 else -1)))
         elif f == 5:
-            self.edit["angular"] = max(0.3, min(3.0, self.edit["angular"] + 0.1 * (1 if step > 0 else -1)))
-        elif f == 6:   # sticks: two sticks or one hand
-            i = STICK_CHOICES.index(self.edit["sticks"]) if self.edit["sticks"] in STICK_CHOICES else 0
-            self.edit["sticks"] = STICK_CHOICES[(i + 1) % len(STICK_CHOICES)]
-        elif f == 8:   # power: cells or charger only
+            # spins on the floor scrub all four tyres sideways and need far more power than driving straight: 2.5 rad/s
+            # (18 % PWM) spun the wheels in the air but not the rover on the floor, and 6.0 (44 %) was weak on thin carpet
+            # (2026-12-18); 12.0 (88 %) was too much, 9.0 (66 %) is the default. 13.5 rad/s is 0.84 m/s per wheel, full PWM.
+            self.edit["angular"] = max(0.5, min(13.5, self.edit["angular"] + 0.5 * (1 if step > 0 else -1)))
+        elif f == 7:   # power: cells or charger only
             i = POWER_CHOICES.index(self.edit["power"]) if self.edit["power"] in POWER_CHOICES else 0
             self.edit["power"] = POWER_CHOICES[(i + 1) % len(POWER_CHOICES)]
-        else:   # 7, connection: Wi-Fi, then each USB serial port found
+        else:   # 6, connection: Wi-Fi, then each USB serial port found
             ports = self.edit["ports"]
             i = ports.index(self.edit["port"]) if self.edit["port"] in ports else 0
             self.edit["port"] = ports[(i + (1 if step > 0 else -1)) % len(ports)]
@@ -463,15 +466,11 @@ class App:
     # ---- touch
     def control_rows(self) -> list:
         """Rows of the controls panel: (key, what it does, enabled, button a tap presses or "")."""
-        if self.one_hand:
-            top = [("LT (squeeze)", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
-                   ("Let go of LT", "STOP", True, ""), ("B", "STOP", True, "b")]
-        else:
-            top = [("RB (hold)", "Drive", True, ""), ("Left stick", "Forward / back", True, ""),
-                   ("Right stick", "Turn", True, ""), ("RT", "Speed", True, ""), ("B", "STOP", True, "b")]
-        return top + [("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "OLED message", True, "y"),
-                      ("D-pad", "Emotes (later)", False, ""), ("View", "Settings", True, "back"),
-                      ("Start (hold)", "Quit", True, "")]
+        return [("LT or RT", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
+                ("Right stick", "Steer (optional)", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
+                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "OLED message", True, "y"),
+                ("D-pad", "Emotes (later)", False, ""), ("View", "Settings", True, "back"),
+                ("Start (hold)", "Quit", True, "")]
 
     def targets(self) -> list:
         """What a tap can reach on the current screen: ((x, y, w, h), action(dx, w))."""
@@ -499,29 +498,31 @@ class App:
             self.change(1)
 
     # ---- one frame of logic
-    @property
-    def one_hand(self) -> bool:
-        return self.cfg.get("sticks") == "one"
-
-    @property
-    def hold_name(self) -> str:
-        return "LT" if self.one_hand else "RB"
+    def throttle(self) -> float:
+        """Either trigger, 0..1: whichever is squeezed harder."""
+        if not self.pad:
+            return 0.0
+        return max(self.pad.axis("lt"), self.pad.axis("rt"))
 
     def held(self) -> bool:
-        """The deadman: RB held, or in one-hand mode the trigger squeezed past TRIGGER_ON."""
+        """The deadman: a trigger squeezed past TRIGGER_ON. Letting go stops."""
+        return bool(self.pad) and self.throttle() >= TRIGGER_ON
+
+    def pointing(self) -> tuple:
+        """Where the driver points (x, y), stick conventions. The left stick, unless the right stick is pushed sideways:
+        then the right stick's x is the turn and the left stick's y is forward and back (classic two-stick)."""
         if not self.pad:
-            return False
-        if self.one_hand:
-            return self.speed_trigger() >= TRIGGER_ON
-        return self.pad.button("rb")
+            return 0.0, 0.0
+        lx, ly, rx = self.pad.axis("lx"), self.pad.axis("ly"), self.pad.axis("rx")
+        return (rx if abs(rx) >= STEER_DZ else lx), ly
 
     def update(self) -> None:
         if self.start_down and time.monotonic() - self.start_down >= 1.0:
             self.running = False
-        rb = self.held()
-        if self.estop and not rb:
-            self.estop = False        # S3: the stop clears only after the hold button is released
-        if not rb:
+        held = self.held()
+        if self.estop and not held:
+            self.estop = False        # S3: the stop clears only after the trigger is released
+        if not held:
             self.need_release = False
         v = w = 0.0
         if not self.pad:
@@ -531,27 +532,16 @@ class App:
         elif not self.link.ok:
             self.status = "NO LINK"
         elif self.estop:
-            self.status = f"STOPPED: RELEASE {self.hold_name}"
-        elif not rb:
-            self.status = "SQUEEZE LT TO GO" if self.one_hand else "HOLD RB TO DRIVE"
-        elif self.one_hand and self.need_release:
-            self.status = "LET GO OF LT FIRST"     # never start from a trigger that was already held
-        elif self.one_hand:
-            self.status = "DRIVING"
-            v, w = point_and_squeeze(self.pad.axis("lx"), self.pad.axis("ly"), self.speed_trigger(),
-                                     self.cfg["linear"], self.cfg["angular"])
+            self.status = "STOPPED: LET GO"
+        elif not held:
+            self.status = "SQUEEZE TO GO"
+        elif self.need_release:
+            self.status = "LET GO FIRST"       # never start from a trigger that was already held
         else:
-            self.status = "DRIVING"
-            v, w = sticks_to_twist(self.pad.axis("ly"), self.pad.axis("rx"), self.pad.axis("rt"),
-                                   self.cfg["linear"], self.cfg["angular"])
+            v, w = point_and_squeeze(*self.pointing(), self.throttle(), self.cfg["linear"], self.cfg["angular"])
+            self.status = "DRIVING" if (v or w) else "POINT A STICK"
         self.drive = (round(v, 2), round(w, 2))
         self.link.set_drive(*self.drive)
-
-    def speed_trigger(self) -> float:
-        if not self.pad:
-            return 0.0
-        rt = self.pad.axis("rt")
-        return max(rt, self.pad.axis("lt")) if self.one_hand else rt
 
     # ---- drawing
     def font(self, size: int):
@@ -649,18 +639,33 @@ class App:
         self.bee((r.right if r else 330) + 70, 50)
         link = self.link
         if link.ok:
-            label, fill, ink = "LINK OK", GOOD, BLK
+            label, col, lit = "LINK OK", GOOD, True
         elif not link.ever_ok and not link.err:
-            label, fill, ink = "CONNECTING", BLK, YEL
+            label, col, lit = "CONNECTING", AMBER, int(time.monotonic() * 2) % 2 == 0     # blinks while it tries
         else:
-            label, fill, ink = "NO LINK", BAD, BLK
-        pill = (W - 330, 14, 290, 48)
-        pg.draw.rect(s, BLK, (pill[0], pill[1] + 4, pill[2], pill[3]), border_radius=24)
-        pg.draw.rect(s, fill, pill, border_radius=24)
-        pg.draw.rect(s, BLK, pill, 3, border_radius=24)
-        self.text(label, 36, ink, W - 185, 38, "center")
+            label, col, lit = "NO LINK", BAD, True
+        # lamp on the right, lined up with the panels' right edge; label and address to its left; centred in the band
+        self.lamp(W - 62, 46, col, lit)
+        self.text(label, 30, BLK, W - 98, 35, "midright")
         host = "demo" if self.demo else (f"USB {self.cfg['serial_port']}" if self.cfg.get("serial_port") else self.cfg["host"])
-        self.text(host, 24, BLK, W - 46, 68, "topright")
+        self.text(host, 22, BLK, W - 98, 62, "midright")
+
+    def lamp(self, cx: int, cy: int, col, lit: bool = True, r: int = 15) -> None:
+        """A dash indicator light in a chrome bezel; it glows when lit."""
+        pg, s = self.pg, self.screen
+        if lit:
+            glow = pg.Surface((4 * r, 4 * r), pg.SRCALPHA)
+            for i in range(6):
+                pg.draw.circle(glow, col + (22,), (2 * r, 2 * r), 2 * r - i * r // 6)
+            s.blit(glow, (cx - 2 * r, cy - 2 * r))
+        pg.draw.circle(s, BLK, (cx + 1, cy + 3), r + 7)
+        pg.draw.circle(s, CHROME_DK, (cx, cy), r + 6)
+        pg.draw.circle(s, CHROME, (cx, cy), r + 4)
+        pg.draw.circle(s, BLK, (cx, cy), r + 1)
+        pg.draw.circle(s, col if lit else tuple(c // 4 for c in col), (cx, cy), r)
+        if lit:
+            pg.draw.circle(s, tuple(min(255, c + 90) for c in col), (cx, cy), r // 2)
+        pg.draw.circle(s, (255, 255, 255), (cx - r // 3, cy - r // 3), max(2, r // 4))   # glass glint
 
     def draw(self) -> None:
         pg, s = self.pg, self.screen
@@ -801,10 +806,10 @@ class App:
         self.panel(430, 110, 420, 650, "DRIVE")
         col = {"DRIVING": GOOD, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
         self.text(self.status, 46 if len(self.status) < 18 else 38, col, 640, 186, "center")
-        ly = self.pad.axis("ly") if self.pad else 0.0
-        rx = self.pad.axis("lx" if self.one_hand else "rx") if self.pad else 0.0
-        rt = self.speed_trigger()
-        for cx, label, dx, dy in ((540, "DRIVE", 0, ly), (740, "TURN", rx, 0)):
+        px, py = self.pointing()
+        rx = self.pad.axis("rx") if self.pad else 0.0
+        rt = self.throttle()
+        for cx, label, dx, dy in ((540, "POINT", px, py), (740, "STEER", rx, 0)):
             self.dial(cx, 304, 74, dx, dy)
             self.text(label, 24, MUTED, cx, 396, "midtop")
         v, w = self.drive
@@ -815,10 +820,7 @@ class App:
         self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
         self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
         self.text(f"{w:+.2f} rad/s", 34, INK, 640, 560, "center")
-        if self.one_hand:
-            label = f"Throttle {int(squeeze_frac(rt) * 100)} %  (LT)" if rt >= TRIGGER_ON else "Throttle off  (LT)"
-        else:
-            label = f"Speed {int(speed_scale(rt) * 100)} %  (RT)"
+        label = f"Throttle {int(squeeze_frac(rt) * 100)} %" if rt >= TRIGGER_ON else "Throttle off"
         self.text(label, 30, MUTED, 640, 608, "center")
         self.text(f"Max {self.cfg['linear']:.2f} m/s, {self.cfg['angular']:.1f} rad/s", 24, FAINT, 640, 644, "center")
         if self.pad:
@@ -872,19 +874,18 @@ class App:
             self.field_box(i)
             self.text(str(o), 48, (BLK if sel else FAINT) if usb else (BLK if sel else INK), x + 60, 255, "center")
         for j, (label, val) in enumerate((("Max speed", f"{self.edit['linear']:.2f} m/s"),
-                                          ("Max turn rate", f"{self.edit['angular']:.1f} rad/s"),
-                                          ("Sticks", "One hand" if self.edit["sticks"] == "one" else "Two sticks"))):
+                                          ("Max turn rate", f"{self.edit['angular']:.1f} rad/s"))):
             sel = self.field == 4 + j
-            x = 240 + j * 270
+            x, _, w, _ = FIELD_RECTS[4 + j]
             self.text(label, 30, MUTED, x, 310)
             self.field_box(4 + j)
-            self.text(val, 40, BLK if sel else INK, x + 130, 385, "center")
+            self.text(val, 40, BLK if sel else INK, x + w // 2, 385, "center")
         self.text("Connection", 30, MUTED, 240, 440)
-        self.field_box(7)
-        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi (address above)", 34, BLK if self.field == 7 else INK, 460, 515, "center")
+        self.field_box(6)
+        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi (address above)", 34, BLK if self.field == 6 else INK, 460, 515, "center")
         self.text("Power", 30, MUTED, 700, 440)
-        self.field_box(8)
-        self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, BLK if self.field == 8 else INK, 870, 515, "center")
+        self.field_box(7)
+        self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, BLK if self.field == 7 else INK, 870, 515, "center")
         self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)   or tap", 26, MUTED, 240, 572)
         self.button(SAVE_RECT, "A   SAVE", True)
         self.button(CANCEL_RECT, "B   CANCEL", False)
@@ -898,7 +899,7 @@ class App:
         pg.draw.rect(s, BLK, (256, 216, 768, 368), 4)
         self.text("BEFORE YOU DRIVE", 52, BLK, 640, 238, "midtop")
         for i, line in enumerate(("For the first test, put the rover on a stand", "with the wheels OFF the ground.",
-                                  f"{'Squeeze LT' if self.one_hand else 'Hold RB'} to move. Press B to stop.", "Keep the rover in sight and within Wi-Fi range.")):
+                                  "Squeeze LT or RT to move. Let go or press B to stop.", "Keep the rover in sight and within Wi-Fi range.")):
             self.text(line, 36, BLK, 640, 312 + i * 50, "midtop")
         pg.draw.rect(s, BLK, WARN_OK_RECT)
         self.text("Press A or tap here", 36, YEL, 640, WARN_OK_RECT[1] + 30, "center")
@@ -910,7 +911,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "onehand"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -933,8 +934,6 @@ def main() -> None:
         volts = {"usbpower": 0.6, "adapter": 12.4}.get(args.scenario, 11.6)
         if args.scenario == "adapter":
             cfg["power"] = "adapter"
-        if args.scenario == "onehand":
-            cfg["sticks"] = "one"
         link = Link(lambda: DemoTransport(fail=fail, v=volts))
     else:
         link = Link(make_factory(cfg))
@@ -944,7 +943,7 @@ def main() -> None:
             return RealPad(pygame.joystick.Joystick(0), cfg["layout"], 0)
         return None
 
-    pad = open_pad() or (DemoPad(active=args.scenario in ("main", "stopped", "onehand")) if demo else None)
+    pad = open_pad() or (DemoPad(active=args.scenario in ("main", "stopped")) if demo else None)
     app = App(pygame, screen, cfg, link, pad, demo)
     if demo:
         app.need_release = False     # the demo pad holds its trigger from the start

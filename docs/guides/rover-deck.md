@@ -4,7 +4,7 @@ Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../proje
 [`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
-own controls. All 26 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
+own controls. All 27 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
 home Wi-Fi**: LINK OK, with live battery voltage, roll, pitch and chip temperature (USB power only: NO BATTERY, 0.6 V; 12.6 V charger, no cells: 12.38 V, NO CELLS with the Power setting). `T:130` over HTTP answered in about 20 ms from the Deck. **Driven wheels up on the 12.6 V charger with no cells (2026-12-18):** RB plus the left stick drove forward and back, the right stick turned, and B stopped the wheels until RB was released and pressed again. Not yet driven on the floor ⚠️.
 
 ## Put the rover on your home Wi-Fi
@@ -71,41 +71,43 @@ it to `~/Desktop/` and make it executable (`chmod +x`); the first launch asks wh
 
 ## Use
 
+There is one way to drive (until 2026-12-18 there were two, a two-stick RB mode and a one-hand mode, chosen in
+Settings; they behaved slightly differently, so they were merged). A trigger is the throttle and the deadman, and a stick
+only points the way:
+
 | Input | Action |
 |---|---|
-| Hold **RB** | Drive (deadman) |
-| Left stick | Forward / back |
-| Right stick | Turn |
-| **RT** | Speed, 35 % to 100 % of the maximum |
-| **B** | STOP. Release and press RB again to drive |
+| Squeeze **LT** or **RT** (L2 / R2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed |
+| Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it snaps to exactly straight (or exactly a spin) |
+| Right stick (optional) | Steer. Pushed more than 30 % sideways, it takes over the turn and the left stick only gives forward or back, so you can drive two-handed: left thumb forward, right thumb steers, finger on a trigger |
+| Let go of the trigger | STOP |
+| **B** | STOP. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
 | **Y** | OLED message "Deck connected" |
-| **View** (Back) | Settings: rover address, maximum speed and turn rate, sticks (two sticks or one hand), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
+| **View** (Back) | Settings: rover address, maximum speed and turn rate, connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
-On the Deck, RB is **R1**, RT is **R2**, and Start is the **Menu** button (three lines). The **…** button and the
-Steam button are not used.
+**Spins need far more power than driving straight.** Spinning in place drags all four tyres sideways. At the old 2.5 rad/s
+(0.156 m/s per wheel, about 18 % PWM, the same as driving straight at 0.15 m/s) the wheels turned in the air but the
+rover would not spin on the floor, and 6.0 rad/s (about 44 %) was still weak on thin carpet (2026-12-18). The defaults
+were doubled to 0.30 m/s (about 35 %) and 12.0 rad/s (about 88 %); 12.0 spun too hard, so the spin default is 9.0 rad/s (about 66 %). Settings → Max turn rate goes up to 13.5 rad/s (full
+power) in 0.5 steps, so tune it on your floor. On the 12.6 V charger with no cells, hard spins
+on the floor may pull more than its 2 A and drop the rail ⚠️.
 
-**One hand** (Settings → Sticks → One hand), for driving with the left hand alone. The trigger is the throttle and the
-thumb only points the way:
+Sticks centred also stops, and the screen says POINT A STICK. If a trigger is already squeezed when the app starts or
+settings are saved, the screen says LET GO FIRST and nothing moves until it has been released once. LB and RB do nothing
+while driving (in Settings they step the address by 10). On the Deck, Start is the **Menu** button (three lines). The
+**…** button and the Steam button are not used.
 
-| Input | Action |
-|---|---|
-| Squeeze **LT** (L2) | Go. Harder is faster: the first touch asks for just enough to turn the wheels (0.08 m/s, or a 1.3 rad/s spin), rising to the maximum fully squeezed. RT also works |
-| Left stick | Point the way: up forward, down back, left/right spin on the spot, diagonals curve. How far you push doesn't matter. Within 25° of straight it snaps to exactly straight (or exactly a spin) |
-| Let go of **LT** | STOP |
-| **B** | STOP. Let go of LT, then squeeze again to drive |
+The screen's two dials show the stick that points (POINT, which is the right stick's turn when that has taken over) and
+the right stick (STEER). The readout under them is the commanded speed and turn rate, and the throttle in per cent.
 
-Stick centred also stops. If LT is already squeezed when the mode starts, the screen says LET GO OF LT FIRST and
-nothing moves until it has been released once. LB, RB and the right stick do nothing in this mode. Everything else,
-including the safety behaviour, is the same.
-
-**Touch.** The screen also answers taps, and a tap can never make the rover move (driving stays on RB or LT):
+**Touch.** The screen also answers taps, and a tap can never make the rover move (driving stays on the triggers):
 
 | Tap | Does |
 |---|---|
 | **B / STOP**, **X / Lights**, **Y / OLED message**, **View / Settings** rows (marked ▸) | The same as the button |
-| A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Sticks, Connection or Power steps to the next choice |
+| A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Connection or Power steps to the next choice |
 | **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
 | The black button on the first-run warning | Clears it |
 
@@ -133,7 +135,7 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 ## Safety behaviour
 
 - The firmware heartbeat is set to 1 s on connect, and again whenever the link returns.
-- The rover stops when RB (in one-hand mode, LT) is released, the controller disconnects, the app loses focus (for example the Steam overlay), the
+- The rover stops when the trigger is released, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
 - Speeds are open loop (no encoders), so the numbers are approximate.

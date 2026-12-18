@@ -37,11 +37,11 @@ page and public distribution through Steam.
 
 | ID | Requirement |
 |---|---|
-| D1 | Deadman: the rover moves only while RB is held |
-| D2 | Left stick = forward/back, right stick = turn. Dead zone 15 %, rescaled |
-| D3 | RT sets speed (35 % to 100 % of the configured maximum). Default maximum 0.15 m/s (was 0.3 until 2026-12-18: too fast for a first drive) and 2.5 rad/s (was 1.5, then 2.0: spins felt slow, user reports 2026-12-18), adjustable in settings |
+| D1 | Deadman: the rover moves only while LT or RT is squeezed past 10 %. A trigger already held when the app starts or settings are saved must be released once first. (Until 2026-12-18 there was also a two-stick mode with RB as the deadman; merged into one scheme at the user's request because the two behaved slightly differently) |
+| D2 | The left stick points the way (direction only; dead zone 30 %; within 25° of straight snaps to straight or a spin). The right stick, once more than 30 % sideways, takes over the turn while the left stick gives forward/back |
+| D3 | The trigger sets speed: first touch = the slowest that turns the wheels (0.08 m/s, 1.3 rad/s), fully squeezed = the configured maximum. Default maximum 0.30 m/s and 9.0 rad/s (user reports, 2026-12-18: 0.3 m/s was first cut to 0.15 as too fast wheels up; spins went 1.5 → 2.0 → 2.5 rad/s wheels up; 2.5 rad/s, about 18 % PWM, would not spin the rover on the floor; 6.0, about 44 %, was weak on thin carpet; both maximums then doubled to 0.30 m/s, about 35 % PWM, and 12.0 rad/s, about 88 %; 12.0 was too much on the spin, so 9.0, about 66 %). Adjustable in settings: speed up to 0.6 m/s, turn rate 0.5 to 13.5 rad/s in 0.5 steps (13.5 rad/s is 0.84 m/s per wheel, full PWM). The floor value that spins reliably is not measured ⚠️ |
 | D4 | Speeds are open loop (no encoders), so show "approx." beside m/s values |
-| D5 | Send a stop when RB is released, the controller disconnects, the link fails, the app loses focus, or the app exits |
+| D5 | Send a stop when the trigger is released, the controller disconnects, the link fails, the app loses focus, or the app exits |
 
 ### Safety (v1, non-negotiable)
 
@@ -49,7 +49,7 @@ page and public distribution through Steam.
 |---|---|
 | S1 | On connect the app sets the firmware heartbeat (`T:136`) to 1000 ms, never outside 200–3000 ms ([defect F1](../subsystems/firmware/README.md)) |
 | S2 | A visible **NO LINK** banner when no reply or successful send in 3 s. Driving input is ignored while it shows |
-| S3 | A large **STOP** button (B): sends stop and requires releasing and re-pressing RB before driving again |
+| S3 | A large **STOP** button (B): sends stop and requires releasing and re-squeezing the trigger before driving again |
 | S4 | The app never starts motion by itself. No autonomous or scripted moves in v1 |
 | S5 | A first-run warning: "wheels off the ground for the first test" |
 | S6 | Commands are rate-limited: send only on change, plus the keep-alive already in `core` |
