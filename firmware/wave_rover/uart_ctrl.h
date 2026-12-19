@@ -68,11 +68,17 @@ void jsonCmdReceiveHandler(){
 												jsonCmdReceive["R"]
 												);break;
 	case CMD_I2C_SCAN:
-												i2cScanFeedback();break;
+												i2cScanFeedback((jsonCmdReceive["q"] | 0) != 0);break;
+	case CMD_SENSOR_STREAM:
+												sensorStreamConfig(jsonCmdReceive);break;
+	case CMD_EYES_CUSTOM:
+												eyesCustom(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
 												eyesEmote(jsonCmdReceive["e"] | -1);break;
+	case CMD_AMG8833_READ:
+												amg8833Feedback();break;
 	case CMD_C4001_READ:
 												c4001Feedback(jsonCmdReceive["m"] | -1);break;
 	case CMD_AS7341_READ:

@@ -10,7 +10,7 @@
 | INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | Zero I²C bus 3 (or ESP32 bus), 0x40/0x44/0x45/0x48 | [current-sensing](../drivetrain/current-sensing.md) |
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
-| **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
+| **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15); wired, first frames read on the ESP32 bus (2026-12-19), not yet mounted** | People/heat detection, hot-spot check | **ESP32 I²C (P1 header)**, was planned for Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
@@ -153,6 +153,22 @@ libraries [Adafruit_CircuitPython_AMG88xx](https://github.com/adafruit/Adafruit_
 | Pins (Adafruit ref.) | VIN, 3Vo, GND, SCL, SDA, INT (3 V logic, open-drain). **Owned board differs: VIN, GND, SCL, SDA, INT, AD0** | Adafruit pinouts / listing photo |
 | Data | 64 × 12-bit pixels (128 bytes/frame) + thermistor | spec |
 
+### AMG8833 on the ESP32: firmware and first frames (2026-12-19)
+
+`firmware/wave_rover/amg8833.h`: `{"T":151}` → one `T:1011` with the board thermistor (`th`, °C) and 64 pixel
+temperatures (`t`, °C, row-major, pixel 0 first). Raw registers from the Panasonic Grid-EYE spec: normal mode
+(PCTL 0x00 = 0x00), initial reset (RST 0x01 = 0x3F), interrupts off, 10 fps; thermistor at 0x0E (12-bit
+sign-magnitude, 0.0625 °C), pixels at 0x80–0xFF (12-bit two's complement, 0.25 °C), read as four 32-byte blocks.
+
+- **First frame after start-up:** with Adafruit's 100 ms wait after the reset, the first frame came back partly 0 °C
+  (mean 11 °C). With **300 ms** it is complete. The driver waits 300 ms once, on the first call.
+- **Two runs on the bench** (board on USB power, sensor loose, pointing at the room): pixels 18–28 °C, thermistor
+  24.2–24.4 °C. A warm patch (24–28 °C) showed against a 19–22 °C background; what it was was not recorded.
+- **Noise:** per-pixel standard deviation over five frames about **0.2 °C** (max 0.46 °C).
+- **Speed:** about 50–60 ms per command on the serial link (about 13 ms of I²C, the rest is the 64-value JSON line).
+- Not checked yet: pixel orientation (which corner is pixel 0 when mounted), and absolute accuracy against a known
+  temperature ⚠️.
+
 ## AS7341 11-channel spectral sensor (owned)
 
 Generic breakout bought on Amazon: a compact blue board, **not** the Adafruit layout.
@@ -213,17 +229,17 @@ light source ⚠️):
 - These are raw counts, not calibrated irradiance. Counts rise towards red partly because of each filter's own
   responsivity, so don't read the row as the light's spectrum without the datasheet's correction ⚠️.
 
-### Integration of both (Zero 2 W thin node)
+### Integration of both (both on the ESP32 bus since 2026-12-19)
 
 | Item | Choice |
 |---|---|
-| **AS7341 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, on the Dupont splitter with the OLED, SEN0628 and JD eyes, VCC from P1's 3.3 V. Answers at **0x39** in the `{"T":145}` scan (three identical scans). Only the ESP32 can read it now: the stock firmware doesn't; the project firmware does with `{"T":149}` (below). The rows below still describe the AMG8833 on bus 3 |
+| **AS7341 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, on the Dupont splitter with the OLED, SEN0628 and JD eyes, VCC from P1's 3.3 V. Answers at **0x39** in the `{"T":145}` scan (three identical scans). Only the ESP32 can read it now: the stock firmware doesn't; the project firmware does with `{"T":149}` (above) |
+| **AMG8833 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, same splitter, VIN from P1's 3.3 V. Answers at **0x69** (AD0 tied high, the project choice) in the `{"T":145}` scan, three identical scans. The first scan after wiring found nothing; it answered after the owner rechecked the wiring. Only the ESP32 can read it; the stock firmware doesn't, the project firmware does with `{"T":151}` (above) |
 | **AS7341 LEDs on P1** ⚠️ | The AS7341's LED driver (LDR pin) can sink up to 258 mA, and on this generic board the LEDs may run from the same 3.3 V that P1 takes from the driver board's AMS1117 (shared with the ESP32). Keep the LED current low (≤ 20 mA) until the board's LED wiring and the 3.3 V current are measured | datasheet |
-| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with the UPS INA219 (0x41) (the SEN0628, AS7341 and SEN0610 moved to the ESP32 bus on 2026-12-19). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
-| Power | VIN from Pi **3.3 V** (pin 1/17) so the boards' pull-ups and shifters sit at 3.3 V. Total < 100 mA for all add-ons |
-| Bus load | AMG8833 ≈ 1.3 KB/s (10 fps): fits a 100 kHz bit-banged bus (~10 KB/s); run the AMG8833 at ≤ 10 fps. (The SEN0628 moved to the ESP32 bus on 2026-12-19, so it no longer shares bus 3.) If it gets tight, add a second `i2c-gpio` bus on two other free pins |
-| Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
-| Processing | Zero reads and forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
+| *Earlier plan, superseded 2026-12-19* | Both on the Zero's software I²C bus 3 (GPIO4/5) with Pi 3.3 V. Bus 3 now carries only the UPS INA219 (0x41) and the HUSKYLENS 2 (0x50). **Never `i2c-1`** |
+| Bus load | AMG8833 full frame = 128 bytes, about 13 ms at the ESP32's 100 kHz; at 10 fps that is about 13 % of the bus on its own. Read it at ≤ 10 fps and not in the same `loop()` pass as a ToF frame or an OLED refresh ([controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)) |
+| Pull-ups | Each breakout adds its own pull-ups (the AMG8833 board has a 10 k array on both sides). Total on the ESP32 bus: see the controller doc |
+| Processing | ESP32 reads, the Zero forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
 | AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
 | AS7341 mount | Single centre hole (11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
 
@@ -289,6 +305,22 @@ First readings (board on USB power, radar loose on the bench, someone moving in 
   or trigger delay after a mode change ⚠️ test again with someone standing still in front of it.
 - Not yet checked: range accuracy against a tape, the beam edges, and whether a mode change persists over a power
   cycle ⚠️.
+
+## P1 sensors in T:1001: background reads (project firmware, 2026-12-19)
+
+`firmware/wave_rover/sensor_poll.h`: `{"T":152,"tof":200,"amg":200,"as":1000,"rad":100}` sets a read interval per P1
+sensor (ms, 0 = off, the boot default). The ESP32 then reads them in the background, and each new reading rides once
+in the next `T:1001` under its key (`tof`, `amg`, `as`, `rad`) with the same fields as that sensor's own reply. Each
+sensor is a small state machine stepped once per `loop()` pass, so nothing blocks: the ToF's 5 s mode change, the
+AMG8833's 300 ms start-up and the AS7341's two 50 ms integrations all run while the loop carries on, and the motors are
+never stopped. The poller reads the radar in its current mode and never changes it.
+
+Bench run (board on USB, 15 s, flow on with no extra delay): ToF and AMG8833 every 207 ms, AS7341 every 1.04 s, radar
+every 104 ms, against intervals of 200 / 200 / 1000 / 100 ms. No read failed and every line parsed. `T:1001` dropped from
+124 to 55 frames/s because the link was full (longest frame 457 bytes), so a client streaming sensors should set an extra
+delay with `T:142` (open question 20). The per-sensor commands (`T:146`, `T:149`, `T:150`, `T:151`) still work while
+the poller runs. An 8×8 ToF frame took 86 ms round trip once the mode was set (the first `T:146` after boot took 8.7 s
+including the mode change).
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

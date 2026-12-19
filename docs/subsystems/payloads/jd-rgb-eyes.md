@@ -98,6 +98,20 @@ row-major with row 0 at the top. Not yet confirmed: which eye holds 0–8, and l
 symmetric, so it can't show either). Check with the angry emote (`{"T":147,"e":3}`: brows should slant down toward the
 nose) or light LED 0 alone with `T:148`.
 
+**Custom frames and animations (`{"T":153}`, 2026-12-19).** The client sends its own faces instead of picking a
+built-in emote. A frame is a string of octal digits, three per LED in r g b order (each 0–7):
+
+- 27 digits: the left eye's 9 LEDs, row-major from the top-left, mirrored onto the right eye like the built-in emotes.
+- 54 digits: all 18 LEDs by index (0–8 left eye, 9–17 right eye). Use this when both eyes must move the same way, for
+  example pupils looking left.
+
+`{"T":153,"p":"…"}` draws one frame. The driver remembers what each LED shows and writes only the ones that change
+(`"f":1` rewrites all 18). On the unit a full 18-LED frame took 19 ms round trip, and repeating the same frame wrote
+nothing (`"w":0`). `{"T":153,"a":[…],"ms":400,"n":0}` plays up to 8 frames in the background from `loop()`, so the
+serial link and the motors carry on; `n` = 0 loops until the next eyes command. A four-frame look-left/centre/right
+animation is 258 bytes on the wire. Bad requests get `{"T":1008,"ok":0,"err":"…"}` and change nothing. The custom
+frames inherit the unchecked eye-order assumption above ⚠️.
+
 ## Measure on the unit before relying on it
 
 - **Mechanical fit:** use calipers for the hole diameters and centres from one PCB corner, both eye centres, and the

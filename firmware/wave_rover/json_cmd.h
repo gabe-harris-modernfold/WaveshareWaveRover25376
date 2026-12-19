@@ -32,6 +32,14 @@
 // {"T":1010,"ok":1,"mode":1,"run":1,"n":1,"range":1.23,"speed":0.0,"energy":100}
 #define FEEDBACK_C4001 1010
 
+// AMG8833 thermal frame (project addition, see amg8833.h)
+// {"T":1011,"ok":1,"th":24.31,"t":[64 deg C]}
+#define FEEDBACK_AMG8833 1011
+
+// Background sensor poller settings (project addition, see sensor_poll.h); the readings themselves ride in T:1001
+// {"T":1012,"tof":200,"amg":200,"as":0,"rad":100,"fb":1,"fbms":0,"present":["tof","amg","as","rad"],...}
+#define FEEDBACK_SENSOR_STREAM 1012
+
 
 
 // ---===< EoAT type settings. >===---
@@ -399,6 +407,18 @@
 // C4001 mmWave radar reading; optional "m": 0 presence, 1 speed+range (project addition, see c4001.h)
 // {"T":150}  {"T":150,"m":1}
 #define CMD_C4001_READ 150
+
+// AMG8833 8x8 thermal frame (project addition, see amg8833.h)
+// {"T":151}
+#define CMD_AMG8833_READ 151
+
+// Background sensor poller: read interval in ms per sensor, 0 = off (project addition, see sensor_poll.h)
+// {"T":152,"tof":200,"amg":200,"as":1000,"rad":100}
+#define CMD_SENSOR_STREAM 152
+
+// JD eyes custom frame or animation from the client (project addition, see tof_eyes.h)
+// {"T":153,"p":"<27 or 54 octal digits>"}  {"T":153,"a":["...","..."],"ms":120,"n":0}
+#define CMD_EYES_CUSTOM 153
 
 
 // append a new step at the end of the mission, using the step input.

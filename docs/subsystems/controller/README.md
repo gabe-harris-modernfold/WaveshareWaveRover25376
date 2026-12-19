@@ -88,6 +88,7 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | BMP280 | 0x77 (printed 0xEE 8-bit) | **Not fitted on this unit**: no ACK at 0x77 in the `T:145` bus scan (2026-12-19). Footprint only |
 | DFRobot SEN0628 8×8 ToF | 0x30 | **Added by the owner (2026-12-19)** on the P1 header. Power VIN from P1's 3.3 V: its 10 k pull-ups go to VIN. Stock firmware never reads it |
 | DFRobot SEN0610 C4001 radar | 0x2A | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan (I²C mode). Stock firmware never reads it. Supply current not published ⚠️ |
+| AMG8833 Grid-EYE thermal array | 0x69 | **Added by the owner (2026-12-19)** on the P1 header (AD0 high); answers in the bus scan. Project firmware reads it (`T:151`, or in the background with `T:152`). About 4.5 mA |
 | AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-zero-2-w-thin-node)) |
 | EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
 | Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
@@ -101,21 +102,33 @@ splitter to three devices: the **stock SSD1306 OLED (0x3C)**, the **SEN0628 8×8
 BMP280 is not fitted. The board ran from USB only (`v` read 0.63 V, battery off). Later the same day the owner added an
 **AS7341 spectral sensor** to the splitter; the scan then read `0x0C, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x6B` (three
 identical scans). After that the owner added the **SEN0610 C4001 mmWave radar**; the scan then read
-`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x6B` (three identical scans).
+`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x6B` (three identical scans). Then the **AMG8833** thermal array: the
+first scan after wiring did not find it; after the owner rechecked the wiring the scan read
+`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69, 0x6B` (three identical scans).
 
-- **Addresses:** the bus holds 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50 and 0x6B. No clashes.
+**Scan speed and the presence map (project firmware, 2026-12-19).** A full scan (112 addresses) takes 15.9 ms on the
+bus; `{"T":145,"q":1}` probes only the ten known addresses in 1.6 ms. Round trip over USB is about 40 ms and 25 ms:
+the rest is the serial link and the reply. During a scan the `Wire` timeout drops to 5 ms, so a stuck bus costs at most
+about 0.6 s instead of 5.6 s. The reply names each address, and lists any that appeared or vanished since the last
+scan. A quick scan at the end of `setup()` fills a presence map, and the sensor poller (`T:152`) keeps it current:
+a sensor that stops answering is marked absent, and present again when it answers.
+
+- **Addresses:** the bus holds 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69 and 0x6B. No clashes (0x69 AMG8833 vs 0x6B QMI8658C are distinct).
 - **Only the ESP32 can use them.** The Pi must never open `i2c-1` (project rule), so the earlier plan of reading the
   SEN0628 on the Zero's bus 3 no longer applies. Both new devices need custom firmware: a ToF read for the reflex safety
   layer (and forwarding in a feedback frame), and an eyes driver for the emotes.
 - **Supply:** P1's 3.3 V comes from the board's AMS1117-3.3 that also feeds the ESP32. Added load is about 80 mA (SEN0628)
-  plus 15 mA at most (eyes), plus the AS7341 board (a few mA, more if its white LEDs run from this rail ⚠️), plus the SEN0610 radar (not published ⚠️), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
-- **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the OLED module's and the eyes' own (values
-  unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.85 k in total with the AS7341, about 3.9 mA sink at 3.3 V. That is a
+  plus 15 mA at most (eyes), plus the AS7341 board (a few mA, more if its white LEDs run from this rail ⚠️), plus the SEN0610 radar (not published ⚠️), plus the AMG8833 (about 4.5 mA), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
+- **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the AMG8833 board's 10 k, the OLED module's and the eyes' own (values
+  unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.78 k in total with the AS7341 and AMG8833 (more if the radar has its own), about 4.2 mA sink at 3.3 V. That is a
   little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.
 - **Bus time:** stock firmware runs `Wire` at the default 100 kHz. A full 128 × 32 OLED refresh is about 50 ms of bus time,
   and an 8×8 ToF frame (64 × 2 bytes plus framing) is roughly 15 ms. Reading the ToF at 15 Hz in `loop()` beside the
   IMU and OLED will stretch the loop, and the IMU fusion assumes a fixed dt of 0.048 s. Measure the loop rate before and
-  after (open question 20), and consider 400 kHz (open question 21).
+  after (open question 20), and consider 400 kHz (open question 21). **Measured 2026-12-19:** with the poller reading
+ToF and AMG8833 every 200 ms, AS7341 every 1 s and the radar every 100 ms, `T:1001` still streamed at 55 frames/s
+(124/s with the poller off, with no extra delay) and no read failed in 15 s. The drop is the 115200-baud link
+filling up (the longest frame was 457 bytes); the loop itself kept up.
 - **SEN0628 clock stretching:** its RP2040 answers commands after a short processing delay. Keep the ESP32 `Wire` timeout
   short so a stuck ToF cannot hang the motor loop ⚠️ not yet tested.
 

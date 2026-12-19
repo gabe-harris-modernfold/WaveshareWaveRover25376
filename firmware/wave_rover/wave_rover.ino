@@ -75,6 +75,12 @@ StaticJsonDocument<512> jsonInfoHttp;
 // C4001 mmWave radar, {"T":150} (project addition).
 #include "c4001.h"
 
+// AMG8833 thermal array, {"T":151} (project addition).
+#include "amg8833.h"
+
+// background reads of the P1 sensors into T:1001, {"T":152} (project addition).
+#include "sensor_poll.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
@@ -234,6 +240,9 @@ void setup() {
 
   led_pwm_ctrl(0, 0);
 
+  // project: quick I2C scan for the presence map (i2c_scan.h); late in setup so the P1 modules have booted.
+  i2cScanBoot();
+
   if(InfoPrint == 1){Serial.println("Application initialization settings.");}
   createMission("boot", "these cmds run automatically at boot.");
   missionPlay("boot", 1);
@@ -268,6 +277,10 @@ void loop() {
   oledInfoUpdate();
 
   updateIMUData();
+
+  // project: background P1 sensor reads (sensor_poll.h) and eyes animation (tof_eyes.h), both non-blocking.
+  sensorPoll();
+  eyesAnimTick();
 
   if (baseFeedbackFlow) {
     baseInfoFeedback();

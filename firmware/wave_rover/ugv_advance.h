@@ -371,6 +371,9 @@ void setBaseInfoFeedbackMode(bool inputCmd) {
 }
 
 
+// project: defined in sensor_poll.h (included later); adds new P1 sensor readings to T:1001.
+void sensorStreamAppend(JsonDocument& doc);
+
 // baseInfoFeedback.
 void baseInfoFeedback() {
 	static unsigned long last_feedback_time;
@@ -419,6 +422,8 @@ void baseInfoFeedback() {
 		jsonInfoHttp["tilt"] = tiltAngleCompute(gimbalFeedback[1].pos);
 		break;
 	}
+
+	sensorStreamAppend(jsonInfoHttp);
 
 	String getInfoJsonString;
 	serializeJson(jsonInfoHttp, getInfoJsonString);

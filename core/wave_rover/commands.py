@@ -72,9 +72,12 @@ def feedback_request() -> Cmd:
     return {"T": 130}
 
 
-def i2c_scan() -> Cmd:
-    """Scan the ESP32 I2C bus; reply {"T":1006,"addr":[...],"n":k}. Project firmware only, not stock v0.9."""
-    return {"T": 145}
+def i2c_scan(quick: bool = False) -> Cmd:
+    """Scan the ESP32 I2C bus; reply {"T":1006,"n":k,"addr":[...],"name":[...],"us":t}.
+
+    quick=True probes only the known addresses (about 10x less bus time). Project firmware only, not stock v0.9.
+    """
+    return {"T": 145, "q": 1} if quick else {"T": 145}
 
 
 def tof_frame() -> Cmd:
@@ -103,12 +106,84 @@ def c4001_read(mode: int | None = None) -> Cmd:
     return {"T": 150, "m": mode}
 
 
+def amg8833_read() -> Cmd:
+    """One AMG8833 8x8 thermal frame; reply {"T":1011,"th":C,"t":[64 C]}. Project firmware only."""
+    return {"T": 151}
+
+
 def eyes_led(index: int, r: int, g: int, b: int) -> Cmd:
     """One JD RGB Eyes LED, index 0-17, levels 0-7. Project firmware only."""
     if not 0 <= index <= 17:
         raise ValueError("eyes LED index must be 0-17 (index 30 would rewrite the I2C address)")
     lv = lambda v: max(0, min(7, int(v)))
     return {"T": 148, "i": int(index), "r": lv(r), "g": lv(g), "b": lv(b)}
+
+
+SENSOR_STREAM_MIN_MS = {"tof": 100, "amg": 100, "as": 200, "rad": 50}
+
+
+def sensor_stream(tof: int | None = None, amg: int | None = None, as7341: int | None = None,
+                  rad: int | None = None) -> Cmd:
+    """Background read interval (ms, 0 = off) per P1 sensor; new readings ride in T:1001 under tof/amg/as/rad.
+
+    Arguments left as None keep the board's current value; with none given the board only reports (T:1012).
+    The firmware raises intervals below SENSOR_STREAM_MIN_MS to the minimum. Project firmware only.
+    """
+    cmd: Cmd = {"T": 152}
+    for key, v in (("tof", tof), ("amg", amg), ("as", as7341), ("rad", rad)):
+        if v is not None:
+            if v < 0:
+                raise ValueError(f"{key} interval must be >= 0 ms")
+            cmd[key] = int(v)
+    return cmd
+
+
+def eyes_frame_string(left: list, right: list | None = None) -> str:
+    """Encode an eyes frame for T:153: each eye is 9 (r, g, b) tuples, levels 0-7, row-major from the top-left.
+
+    With right=None the firmware mirrors the left eye onto the right (27 digits); otherwise both eyes are sent
+    as given (54 digits, LED index order 0-17).
+    """
+    eyes = [left] if right is None else [left, right]
+    out = []
+    for eye in eyes:
+        if len(eye) != 9:
+            raise ValueError("each eye needs 9 (r, g, b) LEDs")
+        for r, g, b in eye:
+            for v in (r, g, b):
+                if not 0 <= int(v) <= 7:
+                    raise ValueError("eyes levels must be 0-7")
+                out.append(str(int(v)))
+    return "".join(out)
+
+
+def _check_frame(frame: str) -> str:
+    if len(frame) not in (27, 54) or any(c not in "01234567" for c in frame):
+        raise ValueError("eyes frame must be 27 or 54 digits 0-7 (see eyes_frame_string)")
+    return frame
+
+
+def eyes_frame(frame: str, force: bool = False) -> Cmd:
+    """Draw one custom eyes frame now (T:153 "p"); only changed LEDs are written unless force. Project firmware only."""
+    cmd: Cmd = {"T": 153, "p": _check_frame(frame)}
+    if force:
+        cmd["f"] = 1
+    return cmd
+
+
+def eyes_animation(frames: list, ms: int = 100, loops: int = 0, force: bool = False) -> Cmd:
+    """Play up to 8 custom eyes frames in the background, ms per frame (20-10000), loops (0 = until the next
+    eyes command); the last frame stays on. Project firmware only."""
+    if not 1 <= len(frames) <= 8:
+        raise ValueError("eyes animation needs 1-8 frames")
+    if not 20 <= ms <= 10000:
+        raise ValueError("eyes animation ms must be 20-10000")
+    if not 0 <= loops <= 10000:
+        raise ValueError("eyes animation loops must be 0-10000")
+    cmd: Cmd = {"T": 153, "a": [_check_frame(f) for f in frames], "ms": int(ms), "n": int(loops)}
+    if force:
+        cmd["f"] = 1
+    return cmd
 
 
 def feedback_continuous(on: bool) -> Cmd:
