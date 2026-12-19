@@ -331,7 +331,7 @@ def test_power_setting_says_no_cells_on_the_charger():
         app.text = lambda txt, *a, **k: shown.append(txt)
         link.feedback = {"v": 12.38}
         app.draw_battery()
-        assert "3S pack" in " | ".join(shown)                   # default: cells
+        assert "12.4 V" in " | ".join(shown) and "NO CELLS" not in " | ".join(shown)   # default: cells
         app.open_settings()
         app.field = 7
         app.on_hat(0, 1)
@@ -341,7 +341,7 @@ def test_power_setting_says_no_cells_on_the_charger():
         shown.clear()
         app.draw_battery()
         joined = " | ".join(shown)
-        assert "NO CELLS" in joined and "12.4 V" in joined and "3S pack" not in joined, joined
+        assert "NO CELLS" in joined and "CORD 12.4 V" in joined, joined
         shown.clear()
         link.feedback = {"v": 0.6}                               # USB only still wins
         app.draw_battery()
@@ -716,7 +716,7 @@ def test_dash_shows_heading_and_voltage_history():
         app.draw_battery()
         joined = " | ".join(shown)
         assert "HDG 030" in joined and "11.6" in joined, joined
-        assert "voltage graph: waiting" not in joined, joined
+        assert "NO DATA YET" not in joined, joined
     finally:
         link.close()
 
@@ -819,7 +819,7 @@ def test_data_page_shows_every_sensor():
         for title in ("VOLTS", "ROLL, PITCH", "HEADING", "ESP32 CHIP", "GYRO", "ACCEL", "MAGNETOMETER", "WHEEL POWER"):
             assert title in joined, title
         assert "11.60" in joined and "compass 030" not in joined and "compass 30" in joined, joined
-        assert "no readings yet" not in joined, joined                # every group has readings, both graphs
+        assert "NO DATA YET" not in joined, joined                # every group has readings, both graphs
     finally:
         link.close()
 
@@ -851,13 +851,10 @@ def test_engine_sound_follows_the_trigger_and_boost_is_unmistakable():
     assert 4000 < syn.rpm < 5200 and not syn.limiting
     normal = run_engine(syn, 1.0, on=True, rev=1.0, drive=1 / rd.BOOST_K)  # flat out at normal top speed
     pops = syn.counts["pop"]
-    assert syn.counts["brake"] == 0
     run_engine(syn, 1.5, on=True)                                          # lift off from high revs: it pops
     assert syn.counts["pop"] > pops and abs(syn.rpm - es.IDLE_RPM) < 200
-    assert syn.counts["brake"] == 1                                        # and the brakes squeal, once
-    run_engine(syn, 1.0, on=True, rev=1.0)                                 # revving standing still: no brakes
+    run_engine(syn, 1.0, on=True, rev=1.0)
     run_engine(syn, 1.0, on=True)
-    assert syn.counts["brake"] == 1
     run_engine(syn, 0.1, on=True, boost=True)                              # BOOST: a bang on engage
     assert syn.counts["bang"] == 2
     run_engine(syn, 1.5, on=True, rev=1.0, boost=True)                     # floored standing: on the limiter

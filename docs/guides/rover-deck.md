@@ -119,10 +119,11 @@ picks the set; its default, **Auto**, picks it from the spins themselves: once a
 to keep going (with the part that buys the measured rate taken out) is about 0.27 on carpet and 0.14 on laminate, and
 never overlapped across all tuning spins (carpet 10th percentile 0.226, laminate 90th 0.17; split at 0.20). Two of the
 last three spins agreeing switch the gains; the dash shows the floor in use. The dash's turn line now shows the
-**measured** turn rate from the gyro (read 5 times a second when idle), with the asked-for rate beside it while the
-gyro is holding a spin or curve. Curves can be trimmed on the gyro too (`CURVE_K` in `local/gamepad_map.py`), but stay
+**measured** turn rate from the gyro (read 5 times a second when idle). The dash keeps text short and large
+(about the size of the BOOST label, 2026-12-18), so the asked-for rate is no longer shown beside it; the DATA page has the
+detail. Curves can be trimmed on the gyro too (`CURVE_K` in `local/gamepad_map.py`), but stay
 open loop until each floor's curve turn rate is measured ⚠️. The carpet set's break-loose cut and clockwise extra are not yet tried on real carpet ⚠️. Re-run it on a new floor with `python deck/spin_tune.py --host <rover> --start <best.json>`
-(it runs the motors; lift the rover or pull the cord to stop it). Settings → Max turn rate goes up to 13.5 rad/s (full
+(it runs the motors; lift the rover or pull the cord to stop it). Settings → Max turn goes up to 13.5 rad/s (full
 power) in 0.5 steps, so tune it on your floor. On the 12.6 V charger with no cells it drove and spun on the floor
 with only the cord connected (user report, 2026-12-18); the rail was not logged during the spins ⚠️.
 
@@ -239,13 +240,13 @@ the idle lopes.
 - **Trigger**: revs it, standing or moving (standing still the rover does not move, it just revs). While driving the revs
   follow the speed sent. Off the trigger from high revs it pops and crackles on the overrun. Without BOOST the engine
   plays at 80 % of its BOOST level (toned down a bit at the user's request, 2026-12-18).
-- **Brakes**: letting go of the trigger or pressing B while moving (or ending a spin) gives a short, light brake squeal,
-  stronger the faster it was going (added 2026-12-18).
 - **BOOST**: a backfire **BANG** and a rev flare on engage, a supercharger whine that climbs with the revs, a higher rev
   ceiling (about 4700 rpm without BOOST, 7200 with it), harder pops, and the rev limiter's brap-brap if the trigger is
   floored standing still. BOOST off: a blow-off valve hiss and a crackle. Flat out in BOOST is about twice as loud as
   flat out without it, with twice the share of sound above 1 kHz (drill `test_engine_sound_follows_the_trigger_...`).
-- **Overdrive**: a shift (revs drop by a quarter and climb again) with a tyre chirp.
+- **Overdrive**: a shift (revs drop by a quarter and climb again) with a short tyre chirp (noise only).
+- No brake squeal: it was a 2.7 kHz tone that pinged on every lift-off, and was taken out at the user's request
+  (2026-12-18); the overdrive chirp lost its pure tone for the same reason.
 - **Hard spins**: tyre squeal.
 
 **Tap the bee** in the header to turn the whole muscle-car sound off and on: the V8 and everything with it (bangs,

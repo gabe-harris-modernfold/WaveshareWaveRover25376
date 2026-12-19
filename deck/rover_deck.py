@@ -659,11 +659,11 @@ class App:
     # ---- touch
     def control_rows(self) -> list:
         """Rows of the controls panel: (key, what it does, enabled, button a tap presses or "")."""
-        return [("LT or RT", "Go: more = faster", True, ""), ("Left stick", "Point the way", True, ""),
-                ("Right stick", "Steer (optional)", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
-                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data page", True, "y"),
+        return [("LT/RT", "Go", True, ""), ("L stick", "Point", True, ""),
+                ("R stick", "Steer", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
+                ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data", True, "y"),
                 ("D-pad", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"), ("View", "Settings", True, "back"),
-                ("Start (hold)", "Quit", True, "")]
+                ("Start", "Quit (hold)", True, "")]
 
     def targets(self) -> list:
         """What a tap can reach on the current screen: ((x, y, w, h), action(dx, w))."""
@@ -865,7 +865,7 @@ class App:
         body = (x + 8, y + 48, w - 16, h - 56)
         pg.draw.rect(s, PANEL, body, border_radius=10)
         pg.draw.rect(s, YEL_DIM, body, 2, border_radius=10)
-        r = self.text(title, 30, BLK, x + 36, y + 25, "midleft") if title else None
+        r = self.text(title, 34, BLK, x + 36, y + 25, "midleft") if title else None
         cx0 = max(x + w - 130, r.right + 14 if r else 0)                             # caution cap, after the title
         if x + w - 34 - cx0 >= 24:
             cap = (cx0, y + 11, x + w - 34 - cx0, 26)
@@ -904,12 +904,11 @@ class App:
         pg.draw.rect(s, BLK, (600, 0, 66, 92))
         pg.draw.rect(s, BLK, (682, 0, 22, 92))
         self.hazard(0, 92, W, 12, 12)
-        r = self.text("SUPER BEE", 72, BLK, 34, 8)          # the rover's nickname; the app is still Rover Deck
-        self.text("UNDER CONSTRUCTION", 30, BLK, 37, 60)
+        r = self.text("SUPER BEE", 72, BLK, 34, 48, "midleft")   # the rover's nickname; the app is still Rover Deck
         self.bee_at = ((r.right if r else 296) + 70, 50)
         self.bee(*self.bee_at)
         if not self.cfg.get("engine_fx", True):              # the sound tapped off: say so under the bee
-            self.text("SOUND OFF", 18, BLK, self.bee_at[0] + 8, 72, "midtop")
+            self.text("SOUND OFF", 26, BLK, self.bee_at[0] + 8, 70, "midtop")
         self.key(BOOST_RECT, OD_COL if self.boost else BLK)  # BOOST: lit orange while on
         bx, by, bw, bh = BOOST_RECT
         self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")
@@ -923,11 +922,14 @@ class App:
             label, col, lit = "CONNECTING", AMBER, int(time.monotonic() * 2) % 2 == 0     # blinks while it tries
         else:
             label, col, lit = "NO LINK", BAD, True
-        # lamp on the right, lined up with the panels' right edge; label and address to its left; centred in the band
+        # lamp on the right, lined up with the panels' right edge; label to its left; the address only when it fails
         self.lamp(W - 62, 46, col, lit)
-        self.text(label, 30, BLK, W - 98, 35, "midright")
+        if link.ok:
+            self.text(label, 34, BLK, W - 98, 46, "midright")
+            return
+        self.text(label, 34, BLK, W - 98, 33, "midright")
         host = "demo" if self.demo else (f"USB {self.cfg['serial_port']}" if self.cfg.get("serial_port") else self.cfg["host"])
-        self.text(host, 22, BLK, W - 98, 62, "midright")
+        self.text(host, 26, BLK, W - 98, 66, "midright")
 
     def lamp(self, cx: int, cy: int, col, lit: bool = True, r: int = 15) -> None:
         """A dash indicator light in a chrome bezel; it glows when lit."""
@@ -959,12 +961,12 @@ class App:
         self.hazard(0, H - 12, W, 12, 12)
         link = self.link
         if not link.ok and link.err:
-            self.text(f"Error: {link.err}", 26, (240, 110, 100), 640, 716, "center")
+            self.text(f"Error: {link.err}", 30, (240, 110, 100), 640, 716, "center")
         if self.start_down:
             frac = min(1.0, (time.monotonic() - self.start_down) / 1.0)
             pg.draw.rect(s, CHIP, (440, 768, 400, 14))
             pg.draw.rect(s, YEL, (440, 768, int(400 * frac), 14))
-            self.text("Quitting...", 24, YEL, 860, 764)
+            self.text("QUITTING", 30, YEL, 860, 762)
         if self.mode == "settings":
             self.draw_settings()
         elif self.mode == "warning":
@@ -985,42 +987,40 @@ class App:
 
     def draw_battery(self) -> None:
         """Left panel, top to bottom: volts, the voltage graph, the attitude indicator, roll/pitch/board, the compass."""
-        self.panel(40, 110, 370, 650, "POWER, ATTITUDE, HEADING")
+        self.panel(40, 110, 370, 650, "ROVER")
         fb = self.link.feedback
         v = fb.get("v")
         col = MUTED
-        if isinstance(v, (int, float)) and v < NO_BATT_V:
+        if isinstance(v, (int, float)) and v < NO_BATT_V:       # board on USB power: likely dev mode, motors off
             self.text("NO BATTERY", 52, YEL, 62, 166)
-            self.text(f"{v:.1f} V. Board on USB power", 22, INK, 62, 214)
-            self.text("Likely dev mode: motors off", 22, MUTED, 62, 240)
-        elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":
+            self.text(f"USB {v:.1f} V", 34, INK, 62, 214)
+        elif isinstance(v, (int, float)) and self.cfg.get("power") == "adapter":   # drives on the charger cord alone
             self.text("NO CELLS", 52, YEL, 62, 166)
-            self.text(f"{v:.1f} V from the charger jack", 22, INK, 62, 214)
-            self.text("Drives on the cord alone", 22, YEL, 62, 240)
+            self.text(f"CORD {v:.1f} V", 34, INK, 62, 214)
             col = YEL
-        elif isinstance(v, (int, float)):
+        elif isinstance(v, (int, float)):                       # 3S pack, rough scale
             col = BAD if v < LOW_V else YEL if v < WARN_V else GOOD
             self.text(f"{v:.1f} V", 60, col, 62, 164)
+            if v < LOW_V:
+                self.text("LOW BATTERY", 34, BAD, 388, 190, "midright")
             self.segments(62, 222, 326, 12, 13, (v - 9.0) / (12.6 - 9.0), col)
-            self.text("3S pack, rough scale" + ("  LOW BATTERY" if v < LOW_V else ""), 22, col if v < LOW_V else MUTED, 62, 240)
         else:
             self.text("-- V", 60, FAINT, 62, 164)
-            self.text("no battery data yet", 22, MUTED, 62, 236)
-        self.draw_vgraph(62, 270, 326, 74, col, cells=self.cfg.get("power") != "adapter")
+        self.draw_vgraph(62, 250, 326, 80, col, cells=self.cfg.get("power") != "adapter")
         r, p = fb.get("r"), fb.get("p")
         ok = isinstance(r, (int, float)) and isinstance(p, (int, float))
-        self.draw_horizon(62, 354, 326, 176, r if ok else None, p if ok else None)
-        for i, (k, label, unit) in enumerate((("r", "ROLL", "deg"), ("p", "PITCH", "deg"), ("temp", "BOARD", "C"))):
+        self.draw_horizon(62, 340, 326, 176, r if ok else None, p if ok else None)
+        for i, (k, label, fmt) in enumerate((("r", "ROLL", "{:.1f}°"), ("p", "PITCH", "{:.1f}°"), ("temp", "BOARD", "{:.0f}°C"))):
             val = fb.get(k)
             x = 62 + i * 112
-            self.text(f"{label} ({unit})", 22, MUTED, x, 538)
-            self.text(f"{val:.1f}" if isinstance(val, (int, float)) else "--", 38, INK, x, 560)
+            self.text(label, 26, MUTED, x, 524)
+            self.text(fmt.format(val) if isinstance(val, (int, float)) else "--", 40, INK, x, 548)
         cp = self.link.compass
         fresh = cp.heading is not None and time.monotonic() - cp.at < 2.0
-        self.draw_compass(62, 612, 326, 70, cp.heading if fresh else None)
-        if fresh:
-            note = "magnetic" if cp.fits or self.cfg.get("mag_centre") else "magnetic, spin once to calibrate"
-            self.text(f"HDG {cp.heading:03.0f}°  {note}", 24, INK, 225, 692, "midtop")
+        self.draw_compass(62, 600, 326, 76, cp.heading if fresh else None)
+        if fresh:                                               # magnetic; uncalibrated until it has seen one spin
+            note = "" if cp.fits or self.cfg.get("mag_centre") else "  SPIN TO CAL"
+            self.text(f"HDG {cp.heading:03.0f}°{note}", 34, INK, 225, 686, "midtop")
 
     def draw_vgraph(self, x: int, y: int, w: int, h: int, col, cells: bool = True) -> None:
         """Voltage over time, newest at the right. Zooms itself to the readings (vgraph_view)."""
@@ -1031,11 +1031,11 @@ class App:
         pts = [(t, v) for t, v in list(self.link.v_hist) if now - t <= VHIST_S]
         if len(pts) < 2:
             self.vg_view = None
-            self.text("voltage graph: waiting for readings", 22, FAINT, box.centerx, box.centery, "center")
+            self.text("NO DATA YET", 30, FAINT, box.centerx, box.centery, "center")
             return
         self.vg_view = vgraph_view(pts, now, self.vg_view)
         t_span, lo, hi = self.vg_view
-        px0, px1, py0, py1 = x + 58, x + w - 8, y + 8, y + h - 8
+        px0, px1, py0, py1 = x + 66, x + w - 8, y + 8, y + h - 8
 
         def at(t, v):
             return (px1 - (now - t) / t_span * (px1 - px0), py1 - (v - lo) / (hi - lo) * (py1 - py0))
@@ -1051,10 +1051,10 @@ class App:
         pg.draw.lines(s, col, False, [at(t, v) for t, v in pts], 3)
         s.set_clip(None)
         nd = 2 if hi - lo < 1.0 else 1
-        self.text(f"{hi:.{nd}f}", 20, MUTED, x + 6, py0 - 2)
-        self.text(f"{lo:.{nd}f}", 20, MUTED, x + 6, py1 - 18)
+        self.text(f"{hi:.{nd}f}", 24, MUTED, x + 6, py0 - 2)
+        self.text(f"{lo:.{nd}f}", 24, MUTED, x + 6, py1 - 22)
         span = f"{t_span:.0f} s" if t_span < 120 else f"{t_span / 60:.0f} min"
-        self.text(span, 18, FAINT, px0 + 4, py1 - 16)
+        self.text(span, 22, FAINT, px0 + 4, py1 - 20)
 
     def draw_compass(self, x: int, y: int, w: int, h: int, heading) -> None:
         """Heading tape: the card slides under a fixed pointer, like an aircraft's heading indicator."""
@@ -1063,7 +1063,7 @@ class App:
         pg.draw.rect(s, BLK, box, border_radius=8)
         cx = box.centerx
         if heading is None:
-            self.text("no compass data yet", 22, FAINT, cx, box.centery, "center")
+            self.text("NO DATA YET", 30, FAINT, cx, box.centery, "center")
             return
         k = 2.0                                        # px per degree: the tape shows about +-80 degrees
         s.set_clip(box.inflate(-6, -6))
@@ -1075,7 +1075,7 @@ class App:
             pg.draw.line(s, INK if major else MUTED, (px, y + 6), (px, y + (20 if major else 13)), 2)
             if major:
                 lab = {0: "N", 90: "E", 180: "S", 270: "W"}.get(d, str(d))
-                self.text(lab, 26 if lab.isalpha() else 20, YEL if lab.isalpha() else INK, px, y + 24, "midtop")
+                self.text(lab, 30 if lab.isalpha() else 24, YEL if lab.isalpha() else INK, px, y + 24, "midtop")
         s.set_clip(None)
         pg.draw.polygon(s, YEL, [(cx, y + h - 22), (cx - 9, y + h - 6), (cx + 9, y + h - 6)])   # fixed pointer
         pg.draw.line(s, YEL, (cx, y + 4), (cx, y + 22), 3)
@@ -1090,7 +1090,7 @@ class App:
         k = (h / 2 - 26) / 30.0                       # px per degree: +-30 deg reach the scale ends
         if roll is None:
             self.horizon_scales(x, y, w, cy, k)
-            self.text("no attitude data yet", 24, FAINT, cx, cy, "center")
+            self.text("NO DATA YET", 30, FAINT, cx, cy, "center")
             return
         a = math.radians(max(-80.0, min(80.0, roll)))
         ca, sa = math.cos(a), math.sin(a)
@@ -1129,8 +1129,8 @@ class App:
                 self.pg.draw.line(self.screen, INK, (sx, ty), (sx + d * ln, ty), 2)
             if deg % 30 == 0:
                 lab = f"{deg:+d}" if deg else "0"
-                self.text(lab, 20, INK, x + 24, ty, "midleft")
-                self.text(lab, 20, INK, x + w - 24, ty, "midright")
+                self.text(lab, 24, INK, x + 24, ty, "midleft")
+                self.text(lab, 24, INK, x + w - 24, ty, "midright")
 
     def dial(self, cx: int, cy: int, r: int, dx: float, dy: float) -> None:
         """Stick gauge in a chrome bezel, like an old dash dial."""
@@ -1161,33 +1161,23 @@ class App:
         rt = self.throttle()
         for cx, label, dx, dy in ((540, "POINT", px, py), (740, "STEER", rx, 0)):
             self.dial(cx, 304, 74, dx, dy)
-            self.text(label, 24, MUTED, cx, 396, "midtop")
+            self.text(label, 30, MUTED, cx, 394, "midtop")
         v, w = self.drive
         self.segments(470, 440, 20, 130, 8, abs(v) / max(0.01, self.linear()), OD_COL if self.od.on else YEL, vertical=True)
         self.segments(790, 440, 20, 130, 8, abs(w) / max(0.01, self.cfg["angular"]), YEL, vertical=True)
-        self.text("SPD", 20, FAINT, 480, 578, "midtop")
-        self.text("TURN", 20, FAINT, 800, 578, "midtop")
         self.text(f"{v:+.2f}", 92, INK, 640, 476, "center")
-        self.text("m/s  (approx.)", 24, MUTED, 640, 522, "center")
+        self.text("m/s", 34, MUTED, 640, 526, "center")             # approximate: open-loop
         gz = self.link.gz if time.monotonic() - self.link.gz_at < 1.0 else None
-        asked = self.spin_dps or self.curve_dps
-        turn = f"Turning {gz:+.0f} °/s" if gz is not None else f"{w:+.2f} rad/s"
-        self.text(turn + (f"  (asked {asked:+.0f})" if asked else ""), 34 if not asked else 30, INK, 640, 560, "center")
-        label = f"Throttle {int(squeeze_frac(rt) * 100)} %" if rt >= TRIGGER_ON else "Throttle off"
+        turn = f"TURN {gz:+.0f}°/s" if gz is not None else f"TURN {w:+.2f} rad/s"
+        self.text(turn, 34, INK, 640, 568, "center")
         if self.od.on:
-            self.text(f"Throttle 100 % + overdrive {int(od_frac(rt) * 100)} %", 30, OD_COL, 640, 608, "center")
+            self.text(f"OVERDRIVE {int(od_frac(rt) * 100)}%", 34, OD_COL, 640, 616, "center")
         elif self.od.armed:
-            self.text("Overdrive ready: " + ("ease off, push in again" if rt >= OD_FULL else "squeeze to the end"),
-                      28, OD_COL, 640, 608, "center")
+            self.text("OD: EASE OFF" if rt >= OD_FULL else "OD: FULL SQUEEZE", 34, OD_COL, 640, 616, "center")
         else:
-            self.text(label, 30, MUTED, 640, 608, "center")
-        auto = " (auto)" if self.cfg.get("floor", "auto") == "auto" else ""
-        boost = " BOOST" if self.boost else ""
-        self.text(f"Max {self.linear():.2f} m/s{boost}, {self.cfg['angular']:.1f} rad/s.  {self.floor().capitalize()}{auto}",
-                  24, FAINT, 640, 644, "center")
-        if self.pad:
-            src = getattr(self.pad, "source", "")
-            self.text(self.pad.name[:34] + (f"  ({src})" if src else ""), 22, FAINT, 640, 676, "center")
+            label = f"THROTTLE {int(squeeze_frac(rt) * 100)}%" if rt >= TRIGGER_ON else "THROTTLE OFF"
+            self.text(label, 34, MUTED, 640, 616, "center")
+        self.text(self.floor().upper(), 30, FAINT, 640, 664, "center")
 
     def draw_controls(self) -> None:
         self.panel(880, 110, 360, 650, "CONTROLS")
@@ -1198,8 +1188,8 @@ class App:
                 self.key((900, y, 130, 38), fill)
             else:
                 self.pg.draw.rect(self.screen, fill, (900, y, 130, 38), border_radius=8)
-            self.text(k, 24, BLK if on else FAINT, 965, y + 19, "center")
-            self.text(d, 28, INK if on else FAINT, 1045, y + 19, "midleft")
+            self.text(k, 28, BLK if on else FAINT, 965, y + 19, "center")
+            self.text(d, 34, INK if on else FAINT, 1042, y + 19, "midleft")
             if on and b:                                             # tappable: a small hand-off mark
                 self.pg.draw.polygon(self.screen, YEL_DIM, [(1206, y + 11), (1216, y + 19), (1206, y + 27)])
 
@@ -1207,13 +1197,12 @@ class App:
     def draw_data(self) -> None:
         """A card per sensor group: the last 2 s above, the last 10 min below. Every field the rover reports."""
         self.panel(40, 110, 1200, 650, "DATA")
-        self.text("Upper graph: last 2 s.   Lower graph: last 10 min.", 24, BLK, 150, 135, "midleft")
         col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
         msg = f"{self.status}   {self.drive[0]:+.2f} m/s"
-        tw = self.font(26).size(msg)[0]
-        chip = self.pg.Rect(1096 - tw - 28, 117, tw + 28, 36)
+        tw = self.font(30).size(msg)[0]
+        chip = self.pg.Rect(1096 - tw - 28, 115, tw + 28, 40)
         self.pg.draw.rect(self.screen, BLK, chip, border_radius=8)
-        self.text(msg, 26, col, chip.centerx, chip.centery, "center")
+        self.text(msg, 30, col, chip.centerx, chip.centery, "center")
         now = time.monotonic()
         for i, g in enumerate(GROUPS):
             self.draw_card(g, 56 + (i % 4) * 294, 166 + (i // 4) * 294, 284, 284, now)
@@ -1222,13 +1211,13 @@ class App:
         key, title, unit, nd, min_span, chans = g
         pg, s = self.pg, self.screen
         pg.draw.rect(s, BLK, (x, y, w, h), border_radius=8)
-        self.text(title, 24, YEL, x + 10, y + 6)
-        self.text(unit, 22, MUTED, x + w - 10, y + 8, "topright")
+        self.text(title, 30, YEL, x + 10, y + 4)
+        self.text(unit, 26, MUTED, x + w - 10, y + 6, "topright")
         lx, signed = x + 10, key not in ("v", "temp", "hdg")
         for ch, label, col in chans:                   # the latest reading of each channel, in its line's colour
             last = self.link.log.last(ch)
             val = (f"{last[1]:+.{nd}f}" if signed else f"{last[1]:.{nd}f}") if last and now - last[0] < 3.0 else "--"
-            lx = self.text(f"{label} {val}".strip(), 22, col, lx, y + 34).right + 14
+            lx = self.text(f"{label} {val}".strip(), 26, col, lx, y + 36).right + 14
         self.draw_series(g, x + 6, y + 64, w - 12, 100, now, long=False)
         stamp, surf = self.long_cache.get(key, (None, None))
         if stamp != int(now) or surf is None:          # the 10 min graph moves 1 px per 2 s: redraw it once a second
@@ -1258,7 +1247,7 @@ class App:
         px0, px1, py0, py1 = x + 54, x + w - 4, y + 6, y + h - 6
         label = "10 min" if long else "2 s"
         if not vals:
-            self.text(f"{label}: no readings yet", 22, FAINT, x + w // 2, y + h // 2, "center")
+            self.text("NO DATA YET", 26, FAINT, x + w // 2, y + h // 2, "center")
             return
         if long:
             lo, hi = fit_range(vals, min_span)
@@ -1280,9 +1269,9 @@ class App:
                 else:
                     pg.draw.circle(s, col, pts[0], 2)
         s.set_clip(None)
-        self.text(f"{hi:.{nd}f}", 20, MUTED, x + 4, py0 - 2)
-        self.text(f"{lo:.{nd}f}", 20, MUTED, x + 4, py1 - 18)
-        self.text(label, 20, FAINT, x + 4, (py0 + py1) // 2, "midleft")   # in the gutter, clear of the lines
+        self.text(f"{hi:.{nd}f}", 22, MUTED, x + 4, py0 - 2)
+        self.text(f"{lo:.{nd}f}", 22, MUTED, x + 4, py1 - 20)
+        self.text(label, 22, FAINT, x + 4, (py0 + py1) // 2, "midleft")   # in the gutter, clear of the lines
 
     def dim(self) -> None:
         shade = self.pg.Surface((W, H), self.pg.SRCALPHA)
@@ -1301,7 +1290,7 @@ class App:
     def button(self, rect, label: str, primary: bool) -> None:
         self.key(rect, YEL if primary else CHIP)
         x, y, w, h = rect
-        self.text(label, 32, BLK if primary else INK, x + w // 2, y + h // 2, "center")
+        self.text(label, 34, BLK if primary else INK, x + w // 2, y + h // 2, "center")
 
     def draw_settings(self) -> None:
         pg, s = self.pg, self.screen
@@ -1310,32 +1299,30 @@ class App:
         pg.draw.rect(s, BG, (214, 104, 852, 592))
         self.text("SETTINGS", 48, YEL, 240, 120)
         usb = bool(self.edit["port"])
-        self.text("Rover address (Wi-Fi)" + ("  - not used while USB is chosen" if usb else ""), 30, MUTED, 240, 180)
+        self.text("Wi-Fi address", 34, MUTED, 240, 176)      # greyed while USB is chosen
         for i, o in enumerate(self.edit["ip"]):
             x = 240 + i * 150
             sel = self.field == i
             self.field_box(i)
             self.text(str(o), 48, (BLK if sel else FAINT) if usb else (BLK if sel else INK), x + 60, 255, "center")
         for j, (label, val) in enumerate((("Max speed", f"{self.edit['linear']:.2f} m/s"),
-                                          ("Max turn rate", f"{self.edit['angular']:.1f} rad/s"))):
+                                          ("Max turn", f"{self.edit['angular']:.1f} rad/s"))):
             sel = self.field == 4 + j
             x, _, w, _ = FIELD_RECTS[4 + j]
-            self.text(label, 30, MUTED, x, 310)
+            self.text(label, 34, MUTED, x, 306)
             self.field_box(4 + j)
             self.text(val, 40, BLK if sel else INK, x + w // 2, 385, "center")
-        self.text("Connection", 30, MUTED, 240, 440)
+        self.text("Link", 34, MUTED, 240, 436)
         self.field_box(6)
-        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi (address above)", 34, BLK if self.field == 6 else INK, 460, 515, "center")
-        self.text("Power", 30, MUTED, 700, 440)
+        self.text(f"USB  {self.edit['port']}" if usb else "Wi-Fi", 40, BLK if self.field == 6 else INK, 460, 515, "center")
+        self.text("Power", 34, MUTED, 700, 436)
         self.field_box(7)
-        self.text("Charger, no cells" if self.edit["power"] == "adapter" else "Cells", 34, BLK if self.field == 7 else INK, 870, 515, "center")
-        self.text("Floor", 30, MUTED, 800, 310)
+        self.text("Charger" if self.edit["power"] == "adapter" else "Cells", 40, BLK if self.field == 7 else INK, 870, 515, "center")
+        self.text("Floor", 34, MUTED, 800, 306)
         self.field_box(8)
         self.text(self.edit["floor"].capitalize(), 40, BLK if self.field == 8 else INK, 920, 385, "center")
-        self.text("D-pad left/right: move   up/down: change   LB/RB: +-10 (address)   or tap", 26, MUTED, 240, 572)
         self.button(SAVE_RECT, "A   SAVE", True)
         self.button(CANCEL_RECT, "B   CANCEL", False)
-        self.text("Save reconnects", 24, FAINT, 820, 648, "midleft")
 
     def draw_warning(self) -> None:
         pg, s = self.pg, self.screen
@@ -1344,11 +1331,11 @@ class App:
         pg.draw.rect(s, YEL, (256, 216, 768, 368))
         pg.draw.rect(s, BLK, (256, 216, 768, 368), 4)
         self.text("BEFORE YOU DRIVE", 52, BLK, 640, 238, "midtop")
-        for i, line in enumerate(("For the first test, put the rover on a stand", "with the wheels OFF the ground.",
-                                  "Squeeze LT or RT to move. Let go or press B to stop.", "Keep the rover in sight and within Wi-Fi range.")):
-            self.text(line, 36, BLK, 640, 312 + i * 50, "midtop")
+        for i, line in enumerate(("First test: wheels OFF the ground.", "LT/RT: go.   Let go or B: stop.",
+                                  "Keep it in sight and in Wi-Fi range.")):
+            self.text(line, 40, BLK, 640, 318 + i * 60, "midtop")
         pg.draw.rect(s, BLK, WARN_OK_RECT)
-        self.text("Press A or tap here", 36, YEL, 640, WARN_OK_RECT[1] + 30, "center")
+        self.text("A   OK", 40, YEL, 640, WARN_OK_RECT[1] + 30, "center")
 
 
 # ---------------------------------------------------------------- main

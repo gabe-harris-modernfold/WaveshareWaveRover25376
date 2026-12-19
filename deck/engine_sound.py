@@ -6,7 +6,6 @@ Nothing here is recorded: every sound is made from the inputs, a chunk at a time
 - Trigger: revs the engine, standing or moving. Revs follow the speed sent while driving; letting go overruns with pops.
 - BOOST: higher rev ceiling, a supercharger whine that climbs with the revs, a backfire BANG and a rev flare on engage,
   the rev limiter's "brap-brap" if the trigger is floored standing still, harder pops. Off: a blow-off valve and crackle.
-- Let go of the trigger, or B, while moving: a little brake squeal.
 - OVERDRIVE: a shift (revs drop and climb again) with a tyre chirp.
 - Hard spins on the spot: tyre squeal.
 - The muscle-car effects (the bangs, pops, limiter, blow-off and supercharger whine) can be turned off on their own
@@ -80,7 +79,7 @@ class EngineSynth:
         self.npos = 0
         self.inp = dict(on=False, rev=0.0, drive=0.0, spin=0.0, boost=False, od=False, gain=1.0, fx=True)
         self.fx, self.fxm = True, 1.0       # muscle-car effects on; fxm eases the whine in and out
-        self.counts = {"pop": 0, "bang": 0, "blowoff": 0, "chirp": 0, "brake": 0}   # for the tests
+        self.counts = {"pop": 0, "bang": 0, "blowoff": 0, "chirp": 0}   # for the tests
 
     # ---- controls, once a frame
     def set(self, on: bool, rev: float = 0.0, drive: float = 0.0, spin: float = 0.0, boost: bool = False,
@@ -107,10 +106,6 @@ class EngineSynth:
         if running and od and not old["od"]:
             self.add("chirp", 1.0)
             self.rpm *= 0.72                   # the shift: revs drop, then climb back
-        was = max(old["drive"], old["spin"] * 0.6)          # how fast it was going
-        now = max(drive, spin * 0.6)
-        if running and was > 0.08 and ((old["rev"] >= 0.15 > rev) or now < was * 0.5):
-            self.add("brake", min(1.0, was * 2.5))          # let go or B while moving: a little brake squeal
         self.inp = dict(on=on, rev=max(0.0, min(1.0, rev)), drive=max(0.0, min(1.0, drive)),
                         spin=max(0.0, min(1.0, spin)), boost=boost, od=od, gain=max(0.0, min(1.0, gain)),
                         fx=self.fx)
@@ -267,14 +262,10 @@ class EngineSynth:
                 hp = w - np.concatenate(([w[0]], w[:-1]))               # hiss: the top end of noise
                 fall = 3200.0 * np.exp(-tt * 2.5) + 900.0
                 s = (0.5 * hp + 0.25 * np.sin(2 * math.pi * fall * tt)) * (1 - np.exp(-tt * 60)) * np.exp(-tt * 5)
-            elif kind == "brake":            # a short squeal, sliding down a little as it stops
-                dur = 0.55
-                ph = 2 * math.pi * (2700.0 * tt - 280.0 * tt * tt) + (60.0 / 9.0) * np.sin(2 * math.pi * 9.0 * tt)
-                s = ((np.sin(ph) + 0.3 * np.sin(1.5 * ph) + 0.15 * w) * (0.7 + 0.3 * np.sin(2 * math.pi * 23.0 * tt)) *
-                     (1 - np.exp(-tt * 40)) * np.exp(-tt * 5.5) * 0.22)
-            else:  # chirp
+            else:  # chirp: a short scrub of rubber, all noise (a pure tone here rang like a ping)
                 dur = 0.2
-                s = (np.sin(2 * math.pi * 1500 * tt) + 0.3 * w) * np.exp(-tt * 14) * 0.5
+                hp = w - np.concatenate(([w[0]], w[:-1]))
+                s = 0.4 * hp * (1 - np.exp(-tt * 80)) * np.exp(-tt * 14)
             s = s * amp * on
             el += s * (1.2 - pan)
             er += s * (0.2 + pan)
