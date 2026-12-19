@@ -19,6 +19,11 @@
 // {"T":1006,"addr":["0x0C","0x3C"],"n":2}
 #define FEEDBACK_I2C_SCAN 1006
 
+// SEN0628 8x8 ToF frame and JD RGB Eyes replies (project addition, see tof_eyes.h)
+// {"T":1007,"ok":1,"d":[64 values]}   {"T":1008,"ok":1,"e":1,"nack":0}
+#define FEEDBACK_TOF_FRAME 1007
+#define FEEDBACK_EYES 1008
+
 
 
 // ---===< EoAT type settings. >===---
@@ -366,6 +371,18 @@
 // I2C BUS SCAN (project addition, see i2c_scan.h)
 // {"T":145}
 #define CMD_I2C_SCAN 145
+
+// SEN0628 8x8 ToF: one frame (project addition, see tof_eyes.h). Stops the motors; first call blocks ~5 s
+// {"T":146}
+#define CMD_TOF_FRAME 146
+
+// JD RGB Eyes emote, 0 off .. 5 (project addition, see tof_eyes.h)
+// {"T":147,"e":1}
+#define CMD_EYES_EMOTE 147
+
+// JD RGB Eyes single LED, index 0..17, levels 0..7 (project addition)
+// {"T":148,"i":0,"r":7,"g":0,"b":0}
+#define CMD_EYES_LED 148
 
 
 // append a new step at the end of the mission, using the step input.

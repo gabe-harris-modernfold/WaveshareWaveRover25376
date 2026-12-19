@@ -9,7 +9,7 @@
 | INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
 | INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | Zero I²C bus 3 (or ESP32 bus), 0x40/0x44/0x45/0x48 | [current-sensing](../drivetrain/current-sensing.md) |
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
-| **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired and answering at 0x30 (bus scan 2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
+| **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
@@ -66,7 +66,7 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 | Connector | **PH2.0-4P Gravity**: 1 = D/T (SDA/TX), 2 = C/R (SCL/RX), 3 = GND, 4 = VCC | schematic J1, silkscreen |
 | Size / mounting | **42 × 27.5 × 11.5 mm**; **6 × Ø3.1 (M3)** holes: 35 mm apart (2 pairs, 15 mm vertical spacing) + 2 tab holes 15 mm apart | DFRobot drawing |
 | Level shifting | 2N7002KD with **10k pull-ups to VIN** on the connector side → **power VIN from 3.3 V on the Pi** (5 V would put 5 V on Pi GPIO) | schematic |
-| Data | 64 × uint16 distances, row-major (`buf[i*8+j]`), via `getAllData()`; units assumed mm ⚠️ | wiki example |
+| Data | 64 × uint16 distances, row-major (`buf[i*8+j]`), via `getAllData()`; units assumed mm ⚠️; 4000 = no target ⚠️ (seen on the unit) | wiki example, unit |
 | Internal | VL53L7CX on the RP2040's own I²C (0x52 8-bit). Not visible to the host | VL53L7CX DS, schematic |
 | In the box | PH2.0-4P cable, aluminium mounting + support brackets, M3 thumb screws ×4, M3 sensor screws ×2, M3 × 35 brass spacers ×2 | product page |
 | Not published | Weight, bracket hole pattern, operating temperature | ⚠️ measure |
@@ -83,7 +83,33 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 | Rate | 8×8 at 15 Hz (≈ 2 KB/s); 4×4 at 60 Hz if faster stopping is needed | Trivial load on Zero and Wi-Fi |
 | Role on the ESP32 (local) | **Safety stop:** block forward motion if the nearest valid zone is < ~0.25 m (speed-scaled), **even if the server or the Zero is unreachable**. Needs custom firmware; the stock firmware never reads 0x30 | Architecture rule: safety stays on the robot |
 | Role on the server | Forward the 64 zones as a `PointCloud2` / `Range` grid to Nav2's costmap (obstacles above or below the LiDAR plane) | Complements a 2-D LiDAR |
-| Driver | DFRobot_MatrixLidar (Arduino C++ version, I²C) in the ESP32 sketch; forward the zones to the Zero in a new feedback frame; ROS driver: none known, write a thin publisher on the server side | Library on GitHub. Watch `loop()` timing: see [controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19) |
+| Driver | Raw `Wire` calls in the ESP32 sketch, `firmware/wave_rover/tof_eyes.h` (`{"T":146}` → one `T:1007` frame), reimplementing the DFRobot_MatrixLidar protocol (below); ROS driver: none known, write a thin publisher on the server side | Working on the unit since 2026-12-19. Watch `loop()` timing: see [controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19) |
+
+### I²C protocol (from DFRobot_MatrixLidar, MIT, read 2026-12-19)
+
+No register address and no checksum. The library's default address is 0x33; this unit's DIP switch gives 0x30.
+
+| Step | Bytes | Notes |
+|---|---|---|
+| Command | `55 <nH> <nL> <cmd> <args…>`, n = number of args + 1, big-endian | One write with a STOP |
+| Reply | Read 1 byte until it is `0x53` (ok) or `0x63` (fail); `0xFF` means not ready, poll again (~27 ms in the library). Then `cmd` echo, `lenL`, `lenH`, then `len` payload bytes | Reads of at most 32 bytes, each a separate `requestFrom` with STOP; the module keeps its place between them. On fail, `payload[0]` is the error code |
+| Set 8×8 | `55 00 05 01 00 00 00 08` (4×4: last byte `04`) | After an ok reply the library waits **5 s** |
+| All zones | `55 00 01 02` → 128-byte payload = 64 × uint16 little-endian, row-major `Y0X0 … Y7X7` | |
+| One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
+
+### First frames on the unit (2026-12-19)
+
+Board on USB power, sensor on the bench (not mounted, pose not recorded). Four frames in a row, `{"T":146}`:
+
+- Every frame came back ok, 64 zones each. Readings repeat within about ±5 mm (`Y7X0` read 72 in all four; `Y6X2` read
+  257–268), so the frame is stable.
+- 17 zones (the left two columns and the lower-left corner) saw something at **72–268**. The other **47 read exactly
+  4000** in every frame. That is above the 3500 mm range, so it is very likely the firmware's "no target" value ⚠️
+  inferred, not documented.
+- **Units: assumed mm**, consistent with the near values, but not yet checked against a target at a known distance ⚠️.
+  Also not checked yet: which side is X0 (wave a hand across), and the frame rate.
+- The first `{"T":146}` after boot sets 8×8 mode and blocks about 5 s. The time per later frame is not measured yet ⚠️. The
+  command stops the motors first, because the heartbeat does not run while it waits.
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 

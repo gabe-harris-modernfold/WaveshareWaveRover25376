@@ -4,8 +4,7 @@ A small 3.3 V I²C display of two 3 × 3 RGB LED matrices. It is a display, not 
 for the rover's "face" ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16), BOM upgrade #19).
 
 **Status:** owned and wired on the **ESP32 I²C bus** through the driver board's P1 header, on a Dupont splitter shared
-with the OLED and the SEN0628 ToF (owner, 2026-12-19). It ACKs at 0x50 in the ESP32 bus scan (2026-12-19). Not mounted, no pixels driven yet, and the stock
-firmware never drives it. Every figure below comes from Synthiam and EZ-Robot published documentation (pasted by the owner on 2026-12-16),
+with the OLED and the SEN0628 ToF (owner, 2026-12-19). It ACKs at 0x50 in the ESP32 bus scan (2026-12-19), and shows the first emote correctly (`{"T":147,"e":1}`, happy: a clean ^ ^, owner 2026-12-19, no NACKs). Not mounted, and the stock firmware never drives it. Every figure below comes from Synthiam and EZ-Robot published documentation (pasted by the owner on 2026-12-16),
 not from a measurement of a unit ⚠️.
 
 Sources:
@@ -85,6 +84,19 @@ I²C address in non-volatile memory.
   face still animates if Wi-Fi drops ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16)).
 - **Versus the K10:** the owned K10 already has a 2.8" screen, speaker and 3 RGB LEDs ([K10](unihiker-k10.md)). The eyes
   are smaller, lighter (8 g) and need no extra computer, but they only give coloured pixels.
+
+## Firmware (project build, 2026-12-19)
+
+`firmware/wave_rover/tof_eyes.h`: `{"T":147,"e":n}` draws emote n, `{"T":148,"i":…,"r":…,"g":…,"b":…}` sets one LED
+([command set](../communication/json-command-set.md)). The driver refuses any index above 17.
+
+Emotes are 3 × 3 masks for the left eye, mirrored for the right: 0 off, 1 happy (^ arch, warm yellow), 2 sad (bottom
+row and centre, blue), 3 angry (brows slanting to the centre, red), 4 surprised (white ring), 5 calm (full, soft cyan).
+They assume LEDs 0–8 are the left eye and 9–17 the right, row-major from the top-left as seen from the front.
+**Partly confirmed on the unit (owner, 2026-12-19):** the happy emote shows a clean ^ ^ on both eyes, so each eye is
+row-major with row 0 at the top. Not yet confirmed: which eye holds 0–8, and left/right order within an eye (happy is
+symmetric, so it can't show either). Check with the angry emote (`{"T":147,"e":3}`: brows should slant down toward the
+nose) or light LED 0 alone with `T:148`.
 
 ## Measure on the unit before relying on it
 

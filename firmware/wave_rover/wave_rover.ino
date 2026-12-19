@@ -66,6 +66,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // functions for esp-now.
 #include "esp_now_ctrl.h"
 
+// SEN0628 ToF frame and JD RGB Eyes, {"T":146..148} (project addition).
+#include "tof_eyes.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 

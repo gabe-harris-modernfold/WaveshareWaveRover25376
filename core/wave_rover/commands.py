@@ -77,6 +77,24 @@ def i2c_scan() -> Cmd:
     return {"T": 145}
 
 
+def tof_frame() -> Cmd:
+    """One SEN0628 8x8 frame; reply {"T":1007,"ok":1,"d":[64]}. Stops the motors; first call blocks ~5 s. Project firmware only."""
+    return {"T": 146}
+
+
+def eyes_emote(emote: int) -> Cmd:
+    """JD RGB Eyes emote: 0 off, 1 happy, 2 sad, 3 angry, 4 surprised, 5 calm. Project firmware only."""
+    return {"T": 147, "e": int(emote)}
+
+
+def eyes_led(index: int, r: int, g: int, b: int) -> Cmd:
+    """One JD RGB Eyes LED, index 0-17, levels 0-7. Project firmware only."""
+    if not 0 <= index <= 17:
+        raise ValueError("eyes LED index must be 0-17 (index 30 would rewrite the I2C address)")
+    lv = lambda v: max(0, min(7, int(v)))
+    return {"T": 148, "i": int(index), "r": lv(r), "g": lv(g), "b": lv(b)}
+
+
 def feedback_continuous(on: bool) -> Cmd:
     return {"T": 131, "cmd": 1 if on else 0}
 

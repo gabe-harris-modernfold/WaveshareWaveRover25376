@@ -69,6 +69,13 @@ void jsonCmdReceiveHandler(){
 												);break;
 	case CMD_I2C_SCAN:
 												i2cScanFeedback();break;
+	case CMD_TOF_FRAME:
+												tofFrameFeedback();break;
+	case CMD_EYES_EMOTE:
+												eyesEmote(jsonCmdReceive["e"] | -1);break;
+	case CMD_EYES_LED:
+												eyesSingleLed(jsonCmdReceive["i"] | -1,
+												jsonCmdReceive["r"] | 0, jsonCmdReceive["g"] | 0, jsonCmdReceive["b"] | 0);break;
                         
 
 

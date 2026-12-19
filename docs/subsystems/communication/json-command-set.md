@@ -20,6 +20,8 @@ Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_
 | 1004 | CMD_ESP_NOW_SEND | `mac`, `status`, `megs` | status: 0 failed, 1 ok, 2 init error, 3 bad MAC, 4 add-peer failed, 5 peer added, 6 peer deleted, 7 send error, 8 sent |
 | 1005 | CMD_BUS_SERVO_ERROR | `id`, `status` | Bus servo fault |
 | 1006 | FEEDBACK_I2C_SCAN | `addr` (hex strings), `n` | **Project firmware only** (added 2026-12-19, `firmware/wave_rover/i2c_scan.h`). Reply to `T:145` |
+| 1007 | FEEDBACK_TOF_FRAME | `ok`, `d` (64 zone distances, row-major Y0X0…Y7X7, mm assumed, 4000 = no target ⚠️) or `err` | **Project firmware only** (`tof_eyes.h`). Reply to `T:146`. `err`: −1 timeout, −2 module fail, −3 wrong echo, −4/−7 bad length, −5 no ACK |
+| 1008 | FEEDBACK_EYES | `ok`, `e` or `i`, `nack` | **Project firmware only** (`tof_eyes.h`). Reply to `T:147` / `T:148` |
 | 139 reply | speed rate | `T:138`, `L`, `R` | Reply to `T:139` |
 
 Example from a real unit, as seen in community logs:
@@ -52,6 +54,9 @@ Example from a real unit, as seen in community logs:
 | 129 | CMD_SET_IMU_OFFSET | `{"T":129,"x":-12,"y":0,"z":0}` | n/a |
 | 130 | CMD_BASE_FEEDBACK | `{"T":130}` | One `T:1001` |
 | 145 | CMD_I2C_SCAN | `{"T":145}` | **Project firmware only** (not stock v0.9). Probes 0x08–0x77 on the ESP32 bus with zero-length writes and returns one `T:1006`, e.g. `{"T":1006,"addr":["0x0C","0x30","0x3C","0x42","0x50","0x6B"],"n":6}` (this unit, 2026-12-19) |
+| 146 | CMD_TOF_FRAME | `{"T":146}` | **Project firmware only.** One SEN0628 8×8 frame (0x30) as `T:1007`. **Stops the motors first**; the first call after boot sets 8×8 mode and blocks about 5 s |
+| 147 | CMD_EYES_EMOTE | `{"T":147,"e":1}` | **Project firmware only.** JD RGB Eyes (0x50) emote: 0 off, 1 happy, 2 sad, 3 angry, 4 surprised, 5 calm. Happy confirmed on the unit; eye order and in-eye mirroring not yet checked ⚠️ |
+| 148 | CMD_EYES_LED | `{"T":148,"i":0,"r":7,"g":0,"b":0}` | **Project firmware only.** One eyes LED, index 0–17 only (index 30 would rewrite the eyes' address), levels 0–7 |
 | 131 | CMD_BASE_FEEDBACK_FLOW | `{"T":131,"cmd":1}` | Continuous `T:1001` (default off in v0.9) |
 | 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames. Default 0 (about 110 frames/s on the project build); 10 / 20 / 50 ms gave 71 / 47 / 18 frames/s (2026-12-17) |
 | 143 | CMD_UART_ECHO_MODE | `{"T":143,"cmd":0}` | Echo received commands (firmware default **on**, `uartCmdEcho = 1`) |
