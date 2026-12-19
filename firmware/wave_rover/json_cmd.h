@@ -15,6 +15,10 @@
 // {"T":1005,"id":1,"status":1}
 #define CMD_BUS_SERVO_ERROR 1005
 
+// I2C bus scan reply (project addition, see i2c_scan.h)
+// {"T":1006,"addr":["0x0C","0x3C"],"n":2}
+#define FEEDBACK_I2C_SCAN 1006
+
 
 
 // ---===< EoAT type settings. >===---
@@ -358,6 +362,10 @@
 
 // {"T":144,"E":100,"Z":0,"R":0}
 #define CMD_ARM_CTRL_UI 144
+
+// I2C BUS SCAN (project addition, see i2c_scan.h)
+// {"T":145}
+#define CMD_I2C_SCAN 145
 
 
 // append a new step at the end of the mission, using the step input.

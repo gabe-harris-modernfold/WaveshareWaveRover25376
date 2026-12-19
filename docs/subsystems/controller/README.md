@@ -85,8 +85,34 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | SSD1306 OLED | 0x3C | 128 × 32 |
 | QMI8658C | 0x6B (from address-pin wiring) | Behind an LSF0204 3.3 ↔ 1.8 V shifter. INT1/INT2 not connected to the ESP32 |
 | AK09918C | 0x0C | Same 1.8 V domain |
-| BMP280 | 0x77 (printed 0xEE 8-bit) | On the 1.8 V sub-bus; fitted status unknown |
+| BMP280 | 0x77 (printed 0xEE 8-bit) | **Not fitted on this unit**: no ACK at 0x77 in the `T:145` bus scan (2026-12-19). Footprint only |
+| DFRobot SEN0628 8×8 ToF | 0x30 | **Added by the owner (2026-12-19)** on the P1 header. Power VIN from P1's 3.3 V: its 10 k pull-ups go to VIN. Stock firmware never reads it |
+| EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
 | Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
+
+### P1 expansion header: what is plugged in (owner, 2026-12-19)
+
+The 4-pin P1 header (1 = 3V3, 2 = GND, 3 = SDA 32, 4 = SCL 33, from the schematic) is broken out with a Dupont I²C
+splitter to three devices: the **stock SSD1306 OLED (0x3C)**, the **SEN0628 8×8 ToF (0x30)** and the **JD RGB Eyes
+(0x50)**. **Confirmed by the `{"T":145}` bus scan on 2026-12-19** (project firmware, USB power, three identical scans):
+`0x0C, 0x30, 0x3C, 0x42, 0x50, 0x6B`. Every expected device ACKs and nothing unexpected answers. 0x77 is absent, so the
+BMP280 is not fitted. The board ran from USB only (`v` read 0.63 V, battery off).
+
+- **Addresses:** the bus holds 0x0C, 0x30, 0x3C, 0x42, 0x50 and 0x6B. No clashes.
+- **Only the ESP32 can use them.** The Pi must never open `i2c-1` (project rule), so the earlier plan of reading the
+  SEN0628 on the Zero's bus 3 no longer applies. Both new devices need custom firmware: a ToF read for the reflex safety
+  layer (and forwarding in a feedback frame), and an eyes driver for the emotes.
+- **Supply:** P1's 3.3 V comes from the board's AMS1117-3.3 that also feeds the ESP32. Added load is about 80 mA (SEN0628)
+  plus 15 mA at most (eyes), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
+- **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the OLED module's and the eyes' own (values
+  unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.9 k in total, about 3.6 mA sink at 3.3 V. That is a
+  little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.
+- **Bus time:** stock firmware runs `Wire` at the default 100 kHz. A full 128 × 32 OLED refresh is about 50 ms of bus time,
+  and an 8×8 ToF frame (64 × 2 bytes plus framing) is roughly 15 ms. Reading the ToF at 15 Hz in `loop()` beside the
+  IMU and OLED will stretch the loop, and the IMU fusion assumes a fixed dt of 0.048 s. Measure the loop rate before and
+  after (open question 20), and consider 400 kHz (open question 21).
+- **SEN0628 clock stretching:** its RP2040 answers commands after a short processing delay. Keep the ESP32 `Wire` timeout
+  short so a stuck ToF cannot hang the motor loop ⚠️ not yet tested.
 
 ## 5. Power tree
 

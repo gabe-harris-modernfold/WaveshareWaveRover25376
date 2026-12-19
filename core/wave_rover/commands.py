@@ -72,6 +72,11 @@ def feedback_request() -> Cmd:
     return {"T": 130}
 
 
+def i2c_scan() -> Cmd:
+    """Scan the ESP32 I2C bus; reply {"T":1006,"addr":[...],"n":k}. Project firmware only, not stock v0.9."""
+    return {"T": 145}
+
+
 def feedback_continuous(on: bool) -> Cmd:
     return {"T": 131, "cmd": 1 if on else 0}
 

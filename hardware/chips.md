@@ -25,7 +25,7 @@ Key ratings were read from those datasheets.
 |---|---|---|---|---|---|---|
 | GD | U9 | **QMI8658C** | QST | 6-axis accel + gyro | VDD/VDDIO abs max 3.6 V. SA0 tied to GND → **0x6B** (SA0 = 1 → 0x6A). LGA-14. INT pins not wired to the ESP32 | [QMI8658C](datasheets/QMI8658C_QST.pdf) |
 | GD | U8 | **AK09918C** | AKM | 3-axis magnetometer | **Vdd abs max 2.5 V** (1.8 V part, hence the RT9193-1.8 rail). I²C fixed **0x0C** | [AK09918C](datasheets/AK09918C_AKM.pdf) |
-| GD | U7 | **BMP280** | Bosch | Pressure / temperature | VDD abs max 4.25 V. Printed 0xEE → SDO high → **0x77**. Fitted status ⚠️ unknown | [BMP280](datasheets/BMP280_Bosch.pdf) |
+| GD | U7 | **BMP280** | Bosch | Pressure / temperature | VDD abs max 4.25 V. Printed 0xEE → SDO high → **0x77**. **Not fitted on this unit**: no ACK at 0x77 in the ESP32 bus scan (2026-12-19) | [BMP280](datasheets/BMP280_Bosch.pdf) |
 | GD | U2 | **INA219** | TI | Pack-voltage + 5 V-branch current monitor, **0x42**, 0.01 Ω | VS abs max 6 V, IN± up to 26 V, 16 addresses | [INA219](datasheets/INA219_TI.pdf) |
 | UPS | INA1 | **INA219** | TI | True battery current, **0x41**, 0.1 Ω, bidirectional | as above | [INA219](datasheets/INA219_TI.pdf) |
 

@@ -72,7 +72,7 @@ Readings over 60 s at idle, on the bench, with the Wi-Fi AP on:
 | ESP32 internal sensor (`temperatureRead()`) | `T:1001` `temp`, `T:1002` `temp` | 69.4–72.2 °C, rising slowly after boot | 0.56 °C steps. Reported in °C; the steps come from the chip's raw counter, which the ESP32 core converts to °C | Uncalibrated die temperature. The original ESP32's sensor has a large chip-to-chip offset, so use it only for trends, not as ambient |
 | QMI8658 IMU | `T:1002` `imu_temp` | 30.7–31.0 °C, smooth | 1/256 °C, refreshed at 8 Hz | Board temperature near the IMU. The best on-board reading; datasheet range −40 to 85 °C. Accuracy vs a reference thermometer not checked ⚠️ |
 
-No ambient sensor is fitted on the driver board (the BMP280 footprint may be empty, [open question 6](../../ai-context/open-questions.md)).
+No ambient sensor is fitted on the driver board (the BMP280 footprint is empty on this unit: no ACK at 0x77 in the 2026-12-19 bus scan).
 
 ### Wheels-up drive test (2026-12-17)
 

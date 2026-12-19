@@ -19,6 +19,7 @@ Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_
 | 1003 | CMD_ESP_NOW_RECV | `mac`, `megs` | ESP-NOW message received |
 | 1004 | CMD_ESP_NOW_SEND | `mac`, `status`, `megs` | status: 0 failed, 1 ok, 2 init error, 3 bad MAC, 4 add-peer failed, 5 peer added, 6 peer deleted, 7 send error, 8 sent |
 | 1005 | CMD_BUS_SERVO_ERROR | `id`, `status` | Bus servo fault |
+| 1006 | FEEDBACK_I2C_SCAN | `addr` (hex strings), `n` | **Project firmware only** (added 2026-12-19, `firmware/wave_rover/i2c_scan.h`). Reply to `T:145` |
 | 139 reply | speed rate | `T:138`, `L`, `R` | Reply to `T:139` |
 
 Example from a real unit, as seen in community logs:
@@ -50,6 +51,7 @@ Example from a real unit, as seen in community logs:
 | 128 | CMD_GET_IMU_OFFSET | `{"T":128}` | n/a |
 | 129 | CMD_SET_IMU_OFFSET | `{"T":129,"x":-12,"y":0,"z":0}` | n/a |
 | 130 | CMD_BASE_FEEDBACK | `{"T":130}` | One `T:1001` |
+| 145 | CMD_I2C_SCAN | `{"T":145}` | **Project firmware only** (not stock v0.9). Probes 0x08–0x77 on the ESP32 bus with zero-length writes and returns one `T:1006`, e.g. `{"T":1006,"addr":["0x0C","0x30","0x3C","0x42","0x50","0x6B"],"n":6}` (this unit, 2026-12-19) |
 | 131 | CMD_BASE_FEEDBACK_FLOW | `{"T":131,"cmd":1}` | Continuous `T:1001` (default off in v0.9) |
 | 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames. Default 0 (about 110 frames/s on the project build); 10 / 20 / 50 ms gave 71 / 47 / 18 frames/s (2026-12-17) |
 | 143 | CMD_UART_ECHO_MODE | `{"T":143,"cmd":0}` | Echo received commands (firmware default **on**, `uartCmdEcho = 1`) |

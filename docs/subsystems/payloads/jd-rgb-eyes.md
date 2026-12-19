@@ -1,10 +1,12 @@
-# EZ-Robot JD RGB Eyes (planned emote display, not owned)
+# EZ-Robot JD RGB Eyes (emote display, owned and wired)
 
 A small 3.3 V I²C display of two 3 × 3 RGB LED matrices. It is a display, not a sensor. It is proposed as an emote channel
 for the rover's "face" ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16), BOM upgrade #19).
 
-**Status:** not owned, not mounted, nothing tested. Every figure below comes from Synthiam and EZ-Robot published
-documentation (pasted by the owner on 2026-12-16), not from a measurement of a unit ⚠️.
+**Status:** owned and wired on the **ESP32 I²C bus** through the driver board's P1 header, on a Dupont splitter shared
+with the OLED and the SEN0628 ToF (owner, 2026-12-19). It ACKs at 0x50 in the ESP32 bus scan (2026-12-19). Not mounted, no pixels driven yet, and the stock
+firmware never drives it. Every figure below comes from Synthiam and EZ-Robot published documentation (pasted by the owner on 2026-12-16),
+not from a measurement of a unit ⚠️.
 
 Sources:
 - [Synthiam: RGB Eyes reference design](https://synthiam.com/Support/robot-hardware/rgb-eyes)
@@ -70,12 +72,15 @@ I²C address in non-volatile memory.
 
 ## Fit with the WAVE ROVER
 
-- **Address clash on the Pi's bus.** HUSKYLENS 2 is fixed at 0x50 on Pi I²C bus 3, so the eyes cannot share that bus at
-  their default address. Options: put them on the **ESP32 bus** (GPIO 32/33), where 0x50 is free (the bus holds 0x0C,
-  0x3C, 0x42, 0x6B and 0x77, and this needs a firmware change to draw faces), or change the eyes' address. The address
-  change is written to non-volatile memory and the procedure is not documented here, so treat it as a last resort ⚠️.
+- **Bus (decided 2026-12-19): ESP32 bus, GPIO 32/33, P1 header, default address 0x50.** That avoids the clash with
+  HUSKYLENS 2, which is fixed at 0x50 on Pi I²C bus 3. The ESP32 bus now holds 0x0C, 0x30 (SEN0628), 0x3C (OLED), 0x42,
+  0x50 (eyes), 0x6B and 0x77: no clash. Drawing faces needs a firmware change. Leave the address alone: the change is
+  written to non-volatile memory and the procedure is not documented here.
+- **Bus sharing:** see [controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)
+  for the pull-up total and `loop()` timing with the OLED and ToF on the same 100 kHz bus. An 18-LED update is 18
+  two-byte writes, about 5 ms: update the eyes only when the emote changes, not every loop.
 - **Never `i2c-1` from the Pi** (see the project rules): that is the ESP32's bus.
-- **Power:** 3.3 V, about 15 mA at most, so any 3.3 V pin has room. Take it from the same rail as the bus pull-ups.
+- **Power:** 3.3 V, about 15 mA at most, from P1's 3.3 V pin (the same rail as the bus pull-ups).
 - **Emote split:** the server picks the emotional state, and the robot draws it locally from a small state code, so the
   face still animates if Wi-Fi drops ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16)).
 - **Versus the K10:** the owned K10 already has a 2.8" screen, speaker and 3 RGB LEDs ([K10](unihiker-k10.md)). The eyes
@@ -92,6 +97,5 @@ I²C address in non-volatile memory.
 
 ## Open questions
 
-- Where to buy it, and whether to buy the bare board or the housed block ⚠️
-- Which bus: ESP32 (firmware work) or Pi bus 3 with a changed address ⚠️
+- Which version is owned: the bare board or the housed block ⚠️ (record it)
 - Mounting holes, PCB thickness and eye spacing (needed for a CAD mount) ⚠️

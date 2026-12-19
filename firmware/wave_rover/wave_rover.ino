@@ -45,6 +45,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // define json cmd.
 #include "json_cmd.h"
 
+// I2C bus scan, {"T":145} (project addition).
+#include "i2c_scan.h"
+
 // functions for IMU ctrl.
 #include "IMU_ctrl.h"
 

@@ -68,7 +68,7 @@ Pushing trash is limited the same way as dragging. Hitch height and skid-steer t
 | LEDs | `T:132` sets PWM on IO4 and IO5 (single-colour outputs, 200 Hz, 12 V switching on boards that have them) | Not RGB. Brightness patterns only |
 | Motion | Wiggle, spin, nod by accelerating and braking, using `T:1` | Open-loop, no encoders. Must obey the safety layer, especially near people |
 | K10 screen, speaker, LEDs (owned, not mounted) | 2.8" LCD, 2 W speaker, 3 × WS2812 RGB, face detection, microphones ([K10](../subsystems/payloads/unihiker-k10.md)) | Needs 5 V, a mount, and adds weight to the load. Role is already listed as an option: "robot face / HMI" |
-| JD RGB Eyes (planned, not owned) | Two 3 × 3 RGB matrices, 18 LEDs, 8 g, 3.3 V I²C ([JD RGB Eyes](../subsystems/payloads/jd-rgb-eyes.md)) | Default address 0x50 clashes with HUSKYLENS 2 on the Pi's bus 3, so it goes on the ESP32 bus (firmware change). Coloured pixels only, no sound |
+| JD RGB Eyes (owned, wired 2026-12-19) | Two 3 × 3 RGB matrices, 18 LEDs, 8 g, 3.3 V I²C ([JD RGB Eyes](../subsystems/payloads/jd-rgb-eyes.md)) | On the ESP32 bus at 0x50 via the P1 header (owner, 2026-12-19), which avoids the HUSKYLENS 2 clash on Pi bus 3. Needs a firmware change. Coloured pixels only, no sound |
 
 Design idea (not decided): the **server decides the emotional state** from what the rover is doing; the **robot renders it
 locally** (a small state code, so idle animations still run if Wi-Fi drops). States worth expressing: roaming, found the

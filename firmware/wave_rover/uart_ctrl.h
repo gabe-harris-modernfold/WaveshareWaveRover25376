@@ -67,6 +67,8 @@ void jsonCmdReceiveHandler(){
 												jsonCmdReceive["Z"],
 												jsonCmdReceive["R"]
 												);break;
+	case CMD_I2C_SCAN:
+												i2cScanFeedback();break;
                         
 
 
