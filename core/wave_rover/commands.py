@@ -94,6 +94,15 @@ def as7341_read(gain: int | None = None) -> Cmd:
     return {"T": 149, "g": max(0, min(10, int(gain)))}
 
 
+def c4001_read(mode: int | None = None) -> Cmd:
+    """One C4001 radar reading; mode 0 presence, 1 speed and range (switching blocks ~1.5 s). Project firmware only."""
+    if mode is None:
+        return {"T": 150}
+    if mode not in (0, 1):
+        raise ValueError("C4001 mode must be 0 (presence) or 1 (speed and range)")
+    return {"T": 150, "m": mode}
+
+
 def eyes_led(index: int, r: int, g: int, b: int) -> Cmd:
     """One JD RGB Eyes LED, index 0-17, levels 0-7. Project firmware only."""
     if not 0 <= index <= 17:

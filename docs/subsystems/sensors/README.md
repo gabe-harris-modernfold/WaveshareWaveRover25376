@@ -13,7 +13,7 @@
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
-| **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15), not yet mounted** | Same, wider 100° × 80° beam | Zero I²C bus 3, **0x2A** (0x2B alt) | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
+| **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
 | **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (needs a PH2.0 ↔ ZH1.5 4P cable, not in the kit) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
@@ -219,7 +219,7 @@ light source ⚠️):
 |---|---|
 | **AS7341 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, on the Dupont splitter with the OLED, SEN0628 and JD eyes, VCC from P1's 3.3 V. Answers at **0x39** in the `{"T":145}` scan (three identical scans). Only the ESP32 can read it now: the stock firmware doesn't; the project firmware does with `{"T":149}` (below). The rows below still describe the AMG8833 on bus 3 |
 | **AS7341 LEDs on P1** ⚠️ | The AS7341's LED driver (LDR pin) can sink up to 258 mA, and on this generic board the LEDs may run from the same 3.3 V that P1 takes from the driver board's AMS1117 (shared with the ESP32). Keep the LED current low (≤ 20 mA) until the board's LED wiring and the 3.3 V current are measured | datasheet |
-| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with the UPS INA219 (0x41) (the SEN0628 and AS7341 moved to the ESP32 bus on 2026-12-19). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
+| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with the UPS INA219 (0x41) (the SEN0628, AS7341 and SEN0610 moved to the ESP32 bus on 2026-12-19). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
 | Power | VIN from Pi **3.3 V** (pin 1/17) so the boards' pull-ups and shifters sit at 3.3 V. Total < 100 mA for all add-ons |
 | Bus load | AMG8833 ≈ 1.3 KB/s (10 fps): fits a 100 kHz bit-banged bus (~10 KB/s); run the AMG8833 at ≤ 10 fps. (The SEN0628 moved to the ESP32 bus on 2026-12-19, so it no longer shares bus 3.) If it gets tight, add a second `i2c-gpio` bus on two other free pins |
 | Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
@@ -258,10 +258,37 @@ Library: [DFRobot_C4001](https://github.com/dfrobot/DFRobot_C4001).
 |---|---|
 | **Moving platform caveat** | Presence radars assume a fixed mount. While the rover drives, the whole scene moves relative to it, so expect false "presence/motion". **Use them when the rover is parked** (guard/monitoring mode) or gate their output on "wheels stopped" ⚠️ to be tested |
 | What they add | Detect **stationary people** (breathing-level micro-motion) that the AMG8833 may miss at range, through thin plastic covers, unaffected by light or heat. Range and approach speed |
-| **SEN0610 wiring** | Gravity PH2.0-4P on the Zero's **I²C bus 3** at **0x2A** (no clash with 0x30/0x39/0x41/0x69). VIN from **3.3 V** |
+| **SEN0610 wiring (owner, 2026-12-19)** | On the **ESP32 I²C bus via the P1 header** (Dupont splitter with the OLED, SEN0628, AS7341 and JD eyes), VIN from P1's **3.3 V**. Answers at **0x2A** in the `{"T":145}` scan (three identical scans), so it is in I²C mode. Only the ESP32 can read it; the stock firmware doesn't, the project firmware does with `{"T":150}` (below). Supply current is not published ⚠️: measure the 3.3 V lead before adding more to P1. *Earlier plan, superseded: the Zero's I²C bus 3* |
 | **SEN0609 wiring** | No free UART on the Zero (header UART = ESP32, USB = LiDAR). Configure it once from a PC (USB-UART, settings saved in flash), then use only **OUT → Zero GPIO17 (pin 11)** as a presence bit. VIN 3.3 V so OUT stays at 3.3 V logic ⚠️ verify level. Full UART data would need a USB hub + USB-UART adapter |
 | Two radars together | Both are 24 GHz FMCW. Mounting them side by side facing the same way may cause mutual interference ⚠️. Point them in different directions (e.g. SEN0610 forward, SEN0609 rear) or run one |
-| Processing | Zero forwards presence, distance and speed. Logic (alerts, fusion with thermal) on the server |
+| Processing | ESP32 reads it (`{"T":150}`), the Zero forwards presence, distance and speed. Logic (alerts, fusion with thermal) on the server |
+
+### SEN0610 on the ESP32: firmware and first readings (2026-12-19)
+
+`firmware/wave_rover/c4001.h`: `{"T":150}` reads once in the radar's current mode; `{"T":150,"m":0}` switches to
+presence mode first and `{"T":150,"m":1}` to speed-and-range mode. It replies with `T:1010`. Register protocol from
+DFRobot_C4001 (MIT):
+
+| Register | Use |
+|---|---|
+| 0x00 STATUS | bit 0 running, bit 1 mode (0 presence, 1 speed and range), bit 7 initialised |
+| 0x01 CTRL0 | write 0x55 start (wait 200 ms), 0x33 stop (200 ms), 0xCC reset (1500 ms) |
+| 0x02 CTRL1 | write 0x3B change mode (toggles, wait 1500 ms), 0x5C save config (500 ms), 0xAA factory reset (800 ms) |
+| 0x10 RESULT | presence mode: bit 0 = someone present. Speed mode: 7 bytes = target count, range (int16 LE, cm), speed (int16 LE, cm/s), energy (uint16 LE) |
+
+Reads use a repeated start. A reading takes about 10–20 ms on the serial link. A mode change blocks about 1.5 s and a
+start 0.2 s, so the command stops the motors first in those cases. The driver never sends save or reset.
+
+First readings (board on USB power, radar loose on the bench, someone moving in front of it):
+
+- **As found, the radar was already in speed-and-range mode (mode 1), running and initialised.** It was left in mode 1.
+- Speed mode tracked one target: 1.22 → 0.59 m with speed −0.52 to −0.11 m/s, then 0.59 → 1.39 m at +0.17 to
+  +0.42 m/s. **Negative speed = approaching**, and the range changes agree with the speeds. Energy jumps around
+  (490–63 184) and is not useful as a distance cue yet.
+- Presence mode read `pres` 0 for the ~3 s after the switch. Not enough to judge: presence mode may need a settling
+  or trigger delay after a mode change ⚠️ test again with someone standing still in front of it.
+- Not yet checked: range accuracy against a tape, the beam edges, and whether a mode change persists over a power
+  cycle ⚠️.
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

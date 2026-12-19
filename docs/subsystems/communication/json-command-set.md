@@ -23,6 +23,7 @@ Cross-checked against the [WAVE ROVER wiki](https://www.waveshare.com/wiki/WAVE_
 | 1007 | FEEDBACK_TOF_FRAME | `ok`, `d` (64 zone distances, row-major Y0X0…Y7X7, mm assumed, 4000 = no target ⚠️) or `err` | **Project firmware only** (`tof_eyes.h`). Reply to `T:146`. `err`: −1 timeout, −2 module fail, −3 wrong echo, −4/−7 bad length, −5 no ACK |
 | 1008 | FEEDBACK_EYES | `ok`, `e` or `i`, `nack` | **Project firmware only** (`tof_eyes.h`). Reply to `T:147` / `T:148` |
 | 1009 | FEEDBACK_AS7341 | `ok`, `g`, `ms`, `max`, `F1`…`F8`, `clr`, `nir`, `sat` (raw counts) or `err` | **Project firmware only** (`as7341.h`). Reply to `T:149`. `err`: −1 bus error, −2 wrong chip ID, −3 SMUX timeout, −4 no data |
+| 1010 | FEEDBACK_C4001 | `ok`, `mode`, `run`, `init`, then `pres` (mode 0) or `n` + `range` m, `speed` m/s (negative = approaching), `energy` (mode 1, values only when `n` = 1); `started` if the call started it; or `err` | **Project firmware only** (`c4001.h`). Reply to `T:150`. `err`: −1 bus error, −2 mode did not change |
 | 139 reply | speed rate | `T:138`, `L`, `R` | Reply to `T:139` |
 
 Example from a real unit, as seen in community logs:
@@ -59,6 +60,7 @@ Example from a real unit, as seen in community logs:
 | 147 | CMD_EYES_EMOTE | `{"T":147,"e":1}` | **Project firmware only.** JD RGB Eyes (0x50) emote: 0 off, 1 happy, 2 sad, 3 angry, 4 surprised, 5 calm. Happy confirmed on the unit; eye order and in-eye mirroring not yet checked ⚠️ |
 | 148 | CMD_EYES_LED | `{"T":148,"i":0,"r":7,"g":0,"b":0}` | **Project firmware only.** One eyes LED, index 0–17 only (index 30 would rewrite the eyes' address), levels 0–7 |
 | 149 | CMD_AS7341_READ | `{"T":149}` or `{"T":149,"g":8}` | **Project firmware only.** One AS7341 (0x39) reading, F1–F8 + clear + NIR, 2 × 50 ms; gain 0–10 (0.5×…512×, default 128×). LEDs kept off. Takes about 0.17 s |
+| 150 | CMD_C4001_READ | `{"T":150}` or `{"T":150,"m":1}` | **Project firmware only.** One SEN0610 radar (0x2A) reading in its current mode; `m` 0 presence / 1 speed and range switches first (blocks ~1.5 s, **stops the motors**). Starts the radar if it is stopped |
 | 131 | CMD_BASE_FEEDBACK_FLOW | `{"T":131,"cmd":1}` | Continuous `T:1001` (default off in v0.9) |
 | 142 | CMD_FEEDBACK_FLOW_INTERVAL | `{"T":142,"cmd":50}` | Extra delay (ms) between flow frames. Default 0 (about 110 frames/s on the project build); 10 / 20 / 50 ms gave 71 / 47 / 18 frames/s (2026-12-17) |
 | 143 | CMD_UART_ECHO_MODE | `{"T":143,"cmd":0}` | Echo received commands (firmware default **on**, `uartCmdEcho = 1`) |

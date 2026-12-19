@@ -72,6 +72,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // AS7341 spectral sensor, {"T":149} (project addition).
 #include "as7341.h"
 
+// C4001 mmWave radar, {"T":150} (project addition).
+#include "c4001.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 

@@ -28,6 +28,10 @@
 // {"T":1009,"ok":1,"g":8,"ms":50,"max":18000,"F1":0,...,"F8":0,"clr":0,"nir":0,"sat":0}
 #define FEEDBACK_AS7341 1009
 
+// C4001 radar reading (project addition, see c4001.h)
+// {"T":1010,"ok":1,"mode":1,"run":1,"n":1,"range":1.23,"speed":0.0,"energy":100}
+#define FEEDBACK_C4001 1010
+
 
 
 // ---===< EoAT type settings. >===---
@@ -391,6 +395,10 @@
 // AS7341 spectral reading, optional gain 0..10 (project addition, see as7341.h)
 // {"T":149}  {"T":149,"g":8}
 #define CMD_AS7341_READ 149
+
+// C4001 mmWave radar reading; optional "m": 0 presence, 1 speed+range (project addition, see c4001.h)
+// {"T":150}  {"T":150,"m":1}
+#define CMD_C4001_READ 150
 
 
 // append a new step at the end of the mission, using the step input.

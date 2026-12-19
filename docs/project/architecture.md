@@ -9,14 +9,14 @@
 ┌──────────────────────── ROBOT (battery) ────────────────────────┐      Wi-Fi 2.4 GHz      ┌──────────── SERVER (mains) ────────────┐
 │ ESP32 General Driver (firmware v0.9)                            │                         │ ROS 2 Jazzy (or plain Python)          │
 │  • motor PWM, IMU fusion, INA219, OLED, 3 s heartbeat failsafe  │                         │  • wave_rover_driver (via bridge)      │
-│  • P1 I²C: SEN0628 ToF stop, AS7341, JD eyes (custom FW)        │                         │                                        │
+│  • P1 I²C: ToF stop, AS7341, C4001 radar, JD eyes (custom FW)   │                         │                                        │
 │        ▲ UART0 115200 JSON (40-pin GPIO14/15)                   │                         │  • slam_toolbox / Nav2 / AMCL          │
 │ Pi Zero 2 W  "rover node"                                       │  commands, cmd_vel  ◀── │  • robot_localization (IMU + scan)     │
 │  • serial ↔ network bridge                                      │  telemetry, IMU     ──▶ │  • vision / ML, mapping, planning      │
 │  • LD19 LiDAR reader (USB OTG → CP2102N #2, 230400)             │  LiDAR scans        ──▶ │  • RViz / Foxglove / web UI, logging   │
 │  • camera H.264 hardware encode (CSI)                           │
 │  • AMG8833 thermal: read & forward (bus 3)                      │
-│  • C4001 radars: SEN0610 (bus 3) / SEN0609 OUT → GPIO17         │  video (H.264)      ──▶ │                                        │
+│  • C4001 radar SEN0609 (if fitted): OUT → GPIO17                │  video (H.264)      ──▶ │                                        │
 │  • HUSKYLENS 2: on-device AI results (I²C bus 3, 0x50)          │  detections         ──▶ │                                        │
 │  • link-loss watchdog → stop motors                             │                         │                                        │
 │  • low-battery shutdown                                         │                         │                                        │
