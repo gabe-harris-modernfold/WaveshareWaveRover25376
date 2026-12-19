@@ -11,7 +11,7 @@
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15), not yet mounted** | People/heat detection, hot-spot check | Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
-| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | Zero 2 W I²C bus 3, **0x39** (fixed) | [below](#as7341-11-channel-spectral-sensor-owned) |
+| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15), not yet mounted** | Same, wider 100° × 80° beam | Zero I²C bus 3, **0x2A** (0x2B alt) | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
@@ -189,13 +189,39 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 | Breakout (Adafruit ref.) | **AP7312** dual LDO (3.3 V + 1.8 V); BSS138 shifting to the 1.8 V bus; 10 k pull-ups; green power LED; **onboard white illumination LED** (EAHC2835WD6) driven by the AS7341 LDR pin | schematic |
 | Pins (Adafruit ref.) | VIN (3–5 V), GND, SCL, SDA, GPIO, INT + 2 × STEMMA QT. **Owned board: SDA, SCL, VCC, GND + GPIO, INT; no STEMMA QT** | Adafruit pinouts / listing |
 
+### AS7341 on the ESP32: firmware and first readings (2026-12-19)
+
+`firmware/wave_rover/as7341.h`: `{"T":149}` (or `{"T":149,"g":n}` to set the gain first, n = 0–10 for 0.5×…512×) →
+one `T:1009` with raw counts for F1–F8, clear and NIR. It uses raw registers: two SMUX passes (F1–F4, then F5–F8,
+each with clear and NIR), ATIME 29 / ASTEP 599 = **50 ms** per pass, default gain **128×**, and `"sat":1` if any
+channel reaches the 18 000-count ceiling. At start-up it **switches the LED driver off** (CONFIG 0x70 bit 3 and LED 0x74
+bit 7 cleared), and it never turns the LEDs on. Register map and SMUX tables are from Adafruit_AS7341 (BSD).
+
+First readings on the bench (board on USB power, sensor facing the room, room lighting, nothing recorded about the
+light source ⚠️):
+
+| Gain | F1 415 | F2 445 | F3 480 | F4 515 | F5 555 | F6 590 | F7 630 | F8 680 | Clear | NIR |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 128× (4 reads) | 1367–1394 | 1812–1850 | 2423–2481 | 3222–3294 | 3257–3333 | 3911–3994 | 4304–4376 | 5334–5427 | 7156–7320 | 3308–3511 |
+| 16× | 173 | 230 | 307 | 407 | 412 | 497 | 546 | 674 | 886 | 418 |
+| 512× | 5385 | 6965 | 9395 | 12373 | 12934 | 15102 | 16819 | **18000** | **18000** | 12786 |
+
+- Repeatable within about 2 % (6 % on NIR). 16× reads one eighth of 128×, as expected, so the gain setting works.
+- 512× saturates F8 and clear (`sat:1`) in this light: use 128× or lower indoors.
+- A read takes about 0.17 s on the serial link (two 50 ms integrations plus SMUX and I²C). It blocks `loop()` that long,
+  but does not stop the motors (well inside the heartbeat).
+- These are raw counts, not calibrated irradiance. Counts rise towards red partly because of each filter's own
+  responsivity, so don't read the row as the light's spectrum without the datasheet's correction ⚠️.
+
 ### Integration of both (Zero 2 W thin node)
 
 | Item | Choice |
 |---|---|
-| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with the UPS INA219 (0x41) (the SEN0628 moved to the ESP32 bus on 2026-12-19). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
+| **AS7341 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, on the Dupont splitter with the OLED, SEN0628 and JD eyes, VCC from P1's 3.3 V. Answers at **0x39** in the `{"T":145}` scan (three identical scans). Only the ESP32 can read it now: the stock firmware doesn't; the project firmware does with `{"T":149}` (below). The rows below still describe the AMG8833 on bus 3 |
+| **AS7341 LEDs on P1** ⚠️ | The AS7341's LED driver (LDR pin) can sink up to 258 mA, and on this generic board the LEDs may run from the same 3.3 V that P1 takes from the driver board's AMS1117 (shared with the ESP32). Keep the LED current low (≤ 20 mA) until the board's LED wiring and the 3.3 V current are measured | datasheet |
+| Bus | Zero 2 W **software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29), shared with the UPS INA219 (0x41) (the SEN0628 and AS7341 moved to the ESP32 bus on 2026-12-19). Addresses 0x2A / 0x30 / 0x39 / 0x41 / 0x50 / 0x69 don't clash. **Never `i2c-1`** |
 | Power | VIN from Pi **3.3 V** (pin 1/17) so the boards' pull-ups and shifters sit at 3.3 V. Total < 100 mA for all add-ons |
-| Bus load | AMG8833 ≈ 1.3 KB/s (10 fps) + AS7341 small: fits a 100 kHz bit-banged bus (~10 KB/s); run the AMG8833 at ≤ 10 fps. (The SEN0628 moved to the ESP32 bus on 2026-12-19, so it no longer shares bus 3.) If it gets tight, add a second `i2c-gpio` bus on two other free pins |
+| Bus load | AMG8833 ≈ 1.3 KB/s (10 fps): fits a 100 kHz bit-banged bus (~10 KB/s); run the AMG8833 at ≤ 10 fps. (The SEN0628 moved to the ESP32 bus on 2026-12-19, so it no longer shares bus 3.) If it gets tight, add a second `i2c-gpio` bus on two other free pins |
 | Pull-ups | Each breakout adds 10 k pull-ups; 3 boards in parallel ≈ 3.3 k: fine |
 | Processing | Zero reads and forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
 | AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |

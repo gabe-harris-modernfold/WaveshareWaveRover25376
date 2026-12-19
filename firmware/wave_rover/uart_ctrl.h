@@ -73,6 +73,8 @@ void jsonCmdReceiveHandler(){
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
 												eyesEmote(jsonCmdReceive["e"] | -1);break;
+	case CMD_AS7341_READ:
+												as7341Feedback(jsonCmdReceive["g"] | -1);break;
 	case CMD_EYES_LED:
 												eyesSingleLed(jsonCmdReceive["i"] | -1,
 												jsonCmdReceive["r"] | 0, jsonCmdReceive["g"] | 0, jsonCmdReceive["b"] | 0);break;

@@ -69,6 +69,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // SEN0628 ToF frame and JD RGB Eyes, {"T":146..148} (project addition).
 #include "tof_eyes.h"
 
+// AS7341 spectral sensor, {"T":149} (project addition).
+#include "as7341.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 

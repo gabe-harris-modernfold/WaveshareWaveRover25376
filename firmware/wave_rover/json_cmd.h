@@ -24,6 +24,10 @@
 #define FEEDBACK_TOF_FRAME 1007
 #define FEEDBACK_EYES 1008
 
+// AS7341 spectral reading (project addition, see as7341.h)
+// {"T":1009,"ok":1,"g":8,"ms":50,"max":18000,"F1":0,...,"F8":0,"clr":0,"nir":0,"sat":0}
+#define FEEDBACK_AS7341 1009
+
 
 
 // ---===< EoAT type settings. >===---
@@ -383,6 +387,10 @@
 // JD RGB Eyes single LED, index 0..17, levels 0..7 (project addition)
 // {"T":148,"i":0,"r":7,"g":0,"b":0}
 #define CMD_EYES_LED 148
+
+// AS7341 spectral reading, optional gain 0..10 (project addition, see as7341.h)
+// {"T":149}  {"T":149,"g":8}
+#define CMD_AS7341_READ 149
 
 
 // append a new step at the end of the mission, using the step input.

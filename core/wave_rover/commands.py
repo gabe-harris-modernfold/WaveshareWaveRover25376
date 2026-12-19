@@ -87,6 +87,13 @@ def eyes_emote(emote: int) -> Cmd:
     return {"T": 147, "e": int(emote)}
 
 
+def as7341_read(gain: int | None = None) -> Cmd:
+    """One AS7341 spectral reading (F1-F8, clear, NIR); gain 0-10 = 0.5x..512x. Project firmware only."""
+    if gain is None:
+        return {"T": 149}
+    return {"T": 149, "g": max(0, min(10, int(gain)))}
+
+
 def eyes_led(index: int, r: int, g: int, b: int) -> Cmd:
     """One JD RGB Eyes LED, index 0-17, levels 0-7. Project firmware only."""
     if not 0 <= index <= 17:
