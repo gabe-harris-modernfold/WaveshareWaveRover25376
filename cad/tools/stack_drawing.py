@@ -184,7 +184,7 @@ def main(argv=None) -> int:
     a1.annotate("boss + 45° corbel,\ncaptive M3 into the\nroof hole / tub web", (61.7, 100), xytext=(70, 120), fontsize=7,
                 arrowprops=dict(arrowstyle="->", lw=0.6))
     kz = stack.key_hole_z(p, 61.725)
-    a1.annotate("hex-key hole\n(on the nose)", (61.7, kz), xytext=(66, kz + 30), fontsize=7,
+    a1.annotate("Ø6.5 screwdriver hole\n(on the nose)", (61.7, kz), xytext=(66, kz + 30), fontsize=7,
                 arrowprops=dict(arrowstyle="->", lw=0.6))
     if stack.sealed(p):
         lx, _, lz = s.lens

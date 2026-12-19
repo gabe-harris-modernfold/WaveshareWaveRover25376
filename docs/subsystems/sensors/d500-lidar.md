@@ -113,7 +113,7 @@ foam gasket and screws into the roof's own corner holes. Its ceiling is the LiDA
 | **LiDAR mount (printed PETG, blue)** | Centre pad (5 mm, holds the M2 inserts and the cable slot) in a hole through the lid, a drip flange under the lid's edge, four arms over the cells, and four Ø10 legs. 88 × 96 × 42 mm, ≈ 35 g | **4 × M2.5 down the legs** into the plate's standoff holes (the plate's own screws come out) | pad top 161.7 |
 | **Hood, front piece (printed PETG, orange)** | 77 × 141 × 76 mm, ≈ 39 g, with the sloped nose and the lens funnel. Half of the hole round the LiDAR pad. A 6 × 1.2 mm lap flange runs inside the rear piece's walls and under its ceiling | 2 × captive M3 × 10 into the roof's **front corner holes** (x 61.7, y ±28) | lid top 161.7 |
 | **Hood, rear piece (printed PETG, light orange)** | 74 × 141 × 76 mm, ≈ 43 g. The other half of the hole round the LiDAR pad. Closes down over the front piece's lap | 2 × captive M3 × 10 into the roof's **rear corner holes** (x −61.7, y ±28) | lid top 161.7 |
-| TPU covers | **None** (`stack.covers: false`, owner 2026-12-18). The four Ø4 hex-key holes and the mount's 14 × 7 cable slot stay open. `covers: true` brings back the grommet and 4 caps | — | — |
+| TPU covers | **None** (`stack.covers: false`, owner 2026-12-18). The four Ø6.5 screwdriver holes and the mount's 14 × 7 cable slot stay open. `covers: true` brings back the grommet and 4 caps | — | — |
 | D500 | Axis at x 0, y 0. **Sensor 0° forward**; connector to the right (−y), single ear left | 3 × M2 into heat-set inserts in the mount's pad | **scan plane 188.9**, top 196.7 |
 
 ![sealed hood, plan and sections](../../../cad/docs/drawing_stack_plan.png)
@@ -154,7 +154,7 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
 - **Ceiling** is 2 mm, except a 5 mm pad under the LiDAR for its 4 mm M2 inserts.
 - **Sloped nose** (`stack.nose`): the front wall stands vertical up to a knee at z 123, then slopes back to meet the lid
   at x 32, about 41° from vertical. The LiDAR and its pad stay where they were (the lid top still runs to x 32). The slope
-  clears the holder's USB-A corner, the cell clips and the cells; the front hex-key holes sit on the
+  clears the holder's USB-A corner, the cell clips and the cells; the front screwdriver holes sit on the
   slope.
 - **Lens funnel** (`stack.lens`, `lens_hole`, `lens_fov`): a round, concave cone in the front wall, centred on the
   expansion plate's flange window (x 57, y 0, z 107.9 ⚠️), where a camera lens goes. It is Ø14 at the lens and opens at
@@ -164,8 +164,8 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
 - **Gasket:** a 4.8 mm inward foot gives a 6 mm land for the foam tape. A Ø6 stub under each screw boss stands on the roof through the foam and stops it at 1.5 mm. That makes the compression set by the screws, not by the plate's ⚠️ standoff height.
 - **Screw bosses:** one in each corner, Ø9, with a 45° corbel up into the wall, so the hood prints lid-down with no supports.
   - The M3 × 10 goes through the boss, the 2 mm deck and the 2 mm tub web, replacing the vendor screw that held the deck to the tub web ⚠️.
-  - The hole in the boss is 2.7 mm, so the screw threads in a few turns and stays put while you lower the piece. Tighten it with a 2.5 mm hex key through the Ø4 hole in the ceiling.
-- **Openings:** none in the walls (`stack.wrap_windows` is empty, owner's choice 2026-12-16). The USB-A output, the slide switches and the charge ports are reached by lifting a hood piece off (below). The LiDAR cable slot, the four hex-key holes and the lens funnel are open (no TPU covers). `stack.wrap_windows: [front, charge]` brings back the two windows with TPU plugs: the front one on the slope for the USB-A and switches, the left one over the charge ports.
+  - The hole in the boss is 2.7 mm, so the screw threads in a few turns and stays put while you lower the piece. Tighten it through the Ø6.5 hole in the ceiling (`stack.seal_access`, owner 2026-12-18; was Ø4 for a hex key). The hole is wider than the Ø6.2 head bore, so the screw also drops in from above, and a hex key or a screwdriver up to Ø6 fits.
+- **Openings:** none in the walls (`stack.wrap_windows` is empty, owner's choice 2026-12-16). The USB-A output, the slide switches and the charge ports are reached by lifting a hood piece off (below). The LiDAR cable slot, the four screwdriver holes and the lens funnel are open (no TPU covers). `stack.wrap_windows: [front, charge]` brings back the two windows with TPU plugs: the front one on the slope for the USB-A and switches, the left one over the charge ports.
   - Better long term: run the USB-A output to the Pi inside the hood, and fit a panel-mount waterproof USB-C for charging ⚠️.
 - **Taking it apart:**
   - **Rear piece off** (2 screws; the LiDAR is undisturbed): this exposes the charge ports, the back of the holder, the back of the Pi Zero and the "+" ends of the cells.

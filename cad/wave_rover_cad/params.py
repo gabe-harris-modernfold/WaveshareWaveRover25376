@@ -517,7 +517,9 @@ class Stack:
     seal_seat: float = 6.0          # screw head seat above the roof (M3 × 10: 6 boss + 2 deck + 2 tub web ⚠️)
     seal_cbore: float = 6.2         # head bore, seat -> boss top (M3 socket / pan head Ø5.5)
     seal_pilot: float = 2.7         # tight M3 hole in the boss: the screw threads in a few turns and stays captive
-    seal_access: float = 4.0        # hex-key hole in the lid above each screw (2.5 mm key)
+    seal_access: float = 6.5        # screwdriver hole in the lid above each screw: wider than the head bore, so the M3
+    #                                 drops in from above and a driver up to Ø6 reaches it; the edge stays 0.3 inside the
+    #                                 wall (owner, 2026-12-18: bigger; was 4.0 for a 2.5 mm hex key)
     lid_t: float = 1.2              # ceiling away from the LiDAR pad, = wrap_t: the whole hood is one 3-line skin (owner,
     #                                 2026-12-16; was 2.0). The pad under the sensor stays deck_t for the 4 mm M2 inserts
     split: bool = True              # sealed hood in two pieces, front and rear, each with two roof screws
