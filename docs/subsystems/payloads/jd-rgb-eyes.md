@@ -40,11 +40,14 @@ The owned unit is the **bare board**: EZ-Robot "Revolution Eyes" (silkscreen "ez
 | Thickness | PCB plus LEDs about 3.5 mm ⚠️ (standard 1.6 PCB, 1.9 LED). The published 9.4 mm likely includes the connector | estimate |
 
 **Hood mount (CAD, 2026-12-19):** the board sits under the shell, upright (connector edge down), inside a bump on the
-box hood's nose slope. The bump is part of the hood, not a separate cover. Its face stands 9 mm proud of the slope, and its
+box hood's nose slope. The bump is part of the hood, not a separate cover. Its face stands 13 mm proud of the slope, and its
 sides taper at 45° down into the slope (and, at the top, down onto the lid). It is hollow with 1.2 mm walls. The board
 goes in from inside the hood, LEDs first, and four M3 screws through its Ø5 holes hold it to bosses hanging from the
-face. There are no LED holes: each LED sits under a pocket that leaves 0.6 mm of PETG, so the eyes glow through the shell
-(owner's choice). A light filament colour will read best ⚠️ (untested). The connector and cable drop into the hood.
+face: M3 × 8 in the two upper holes (6.4 mm of thread) and M3 × 4 in the two lower ones, which sit beside the roof-screw
+driver paths. The face sits 8.9 mm out from the board's back to give the upper screws that thread. Between the LEDs and
+the face the bump is solid, with a light tunnel up to each LED. There are no LED holes: each tunnel ends 0.6 mm under
+the face, so the eyes glow through the shell, each LED as its own square (owner's choice). A light filament colour will
+read best ⚠️ (untested). The connector and cable drop into the hood.
 Sleeves carry the two front roof-screw driver paths through the bump's lower corners.
 
 Why a bump rather than a flush slope: the board needs about 5.5 mm under the skin, and the battery holder's USB-A port is

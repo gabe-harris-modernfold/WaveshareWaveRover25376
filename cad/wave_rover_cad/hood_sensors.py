@@ -5,12 +5,12 @@ All six boards sit on the ESP32's P1 I²C bus. Placed and fit-checked against th
 expansion plate as it is mounted (owner: "work around the plate"):
 
     SEN0628 ToF   centre of the front face, UPSIDE DOWN (probe edge at the bottom): its PH2.0 plug and cable go straight
-                  back through the plate flange's own camera opening. Four M3 bosses from the wall, flared probe window, USB-C
-                  relief. Its zones arrive upside down: flip them in software.
+                  back through the plate flange's own camera opening. Four M3 bosses from the wall, flared probe window.
+                  Its zones arrive upside down: flip them in software.
     AMG8833       rover's left of the ToF, in card rails from the wall, flared round window over the Grid-EYE lens; two M2.5
                   screws through its holes into posts (the rails' back lips counterbored for the heads).
-    AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 1.6 behind the
-                  wall, flared stadium window over the chip and its two LEDs.
+    AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 6.1 behind the
+                  wall, flared stadium window over the chip and its two LEDs, its lower side cut to clear the standoff.
     C4001 radar   above the plate on the left, behind the slope, tilted up; an L channel on the side wall holds its bottom
                   and outer edges, and one M3 just above its top edge clamps that edge between its head and a boss (the
                   SEN0610's own holes are not known). No hole: it sees through the PETG.
@@ -22,7 +22,9 @@ expansion plate as it is mounted (owner: "work around the plate"):
     OLED          the stock 0.91" status screen, centre of the REAR wall (the rear piece), display facing back, pixels in a
                   flared window; two M2.5 screws from inside into standoffs. Read from behind the rover.
 
-Every board is held only by screws and slots (owner, 2026-12-19); screws() models each screw for the fit check.
+Every board is held only by screws and slots (owner, 2026-12-19); screws() models each screw for the fit check. The
+screws self-tap into printed pilots, as long as each mount allows (HoodSensors.screw_len): M3 × 8 and M2.5 × 8 get 6.4 of
+thread, over 2 × the diameter; the boards stand back from the wall far enough to give them it.
 Every window follows its sensor's field of view (Frame.flare): tight round the part that looks out, its sides leaning out
 at the view's half-angle, so it is a bevelled frame and no bigger.
 
@@ -73,6 +75,12 @@ class Frame:
         ends = [cq.Solid.makeCylinder(r, z1 - z0, cq.Vector(a + s * (w - h) / 2, b, z0), cq.Vector(0, 0, 1)) for s in (1, -1)]
         return self.place(union_all([core, *ends]))
 
+    def below(self, b0, z0, deg) -> cq.Shape:
+        """Everything under the plane through b = b0 at z = z0 that leans down (to -b) at `deg` as Z grows."""
+        big = 100.0
+        box = cq.Solid.makeBox(2 * big, big, 2 * big, cq.Vector(-big, b0 - big, z0 - big))
+        return self.place(box.rotate(cq.Vector(0, b0, z0), cq.Vector(1, b0, z0), deg))
+
     def flare(self, w, h, r, a, b, z0, z1, half_deg) -> cq.Shape:
         """Window that follows a field of view: a w x h opening (corner r) at z0, centred at (a, b), its sides leaning
         out at half_deg all the way to z1, so it is a bevelled frame round the sensor's view and no bigger. w == h ==
@@ -88,6 +96,11 @@ class Frame:
 def _stack():
     from . import stack
     return stack
+
+
+def screw_len(p: Params, mount: str) -> float:
+    """A mount's screw length under the head (HoodSensors.screw_len)."""
+    return dict(p.sensors.screw_len)[mount]
 
 
 def active(p: Params) -> bool:
@@ -171,10 +184,24 @@ def amg_lens_b(p: Params) -> float:
     return p.amg8833.size[1] / 2 + amg8833.lens_centre(p.amg8833)[1]
 
 
+def as_window_down(p: Params) -> float:
+    """How far down (deg) the AS7341 window's lower side may lean before it reaches the standoff (0.4 of it kept)."""
+    s, b = p.sensors, p.as7341
+    wh = max(b.chip[1], b.led[1])
+    lo_edge = b.size[1] - b.chip_from_top - wh / 2 - s.win_margin
+    top_of_boss = b.hole_from_header_edge + s.as_boss[0] / 2 + 0.4
+    return min(s.as_fov, math.degrees(math.atan2(lo_edge - top_of_boss, s.as_gap - b.chip[2])))
+
+
 def eye_led_ab(p: Params) -> list[tuple[float, float]]:
     s = p.sensors
     ec, pa, pb = s.eye_leds
     return [(se * ec + i * pa, s.eye_led_b + j * pb) for se in (1, -1) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+
+
+def eye_screw_len(p: Params, b: float) -> float:
+    """The eye board's screws: longer in the two upper holes than the two lower, which sit by the driver paths."""
+    return screw_len(p, "eyes_top" if b > p.sensors.eye_board[1] / 2 else "eyes_low")
 
 
 def eye_hole_ab(p: Params) -> list[tuple[float, float]]:
@@ -203,6 +230,17 @@ def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape:
     zr = _stack().roof_top(p) + s.seal_boss[1]
     return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1))
                       for x, y in s.seal_screws if x > 0])
+
+
+def _radar_boss(p: Params) -> cq.Shape:
+    """The radar's retaining-screw boss and the bar that carries it from the side wall. Its front end reaches into the
+    eye bump's hollow, which keeps it (eye_plinth_cuts)."""
+    s = p.sensors
+    f = radar_frame(p)
+    sa, sb = radar_screw_ab(p)
+    bd, _, bl = s.radar_boss
+    wall_a = p.stack.seal_box[2] - p.stack.wrap_t - s.radar_pos[1] + 0.6   # into the side wall
+    return union_all([f.cyl(bd, sa, sb, 0, bl), f.box(sa, wall_a, sb - bd / 2, sb + bd / 2, 0, bl)])
 
 
 def _rails(p: Params, f: Frame, w: float, h: float, gap: float, outer_only: bool = False) -> cq.Shape:
@@ -235,7 +273,10 @@ def hood_adds(p: Params) -> list[cq.Shape]:
     if s.amg:
         w, h = p.amg8833.size
         inside.append(_rails(p, amg_frame(p), w, h, s.amg_gap))
-        inside += [amg_frame(p).cyl(s.amg_boss[0], a, b, 0, s.amg_gap + 0.6) for a, b in amg_hole_ab(p)]   # M2.5 posts
+        bd = p.amg8833
+        can_a = bd.can[0] / 2 + s.clr   # each post is cut flat this far off the Grid-EYE can's centre line
+        flat = amg_frame(p).box(bd.can_x - can_a, bd.can_x + can_a, -50, 50, -1, s.amg_gap + 1)
+        inside += [amg_frame(p).cyl(s.amg_boss[0], a, b, 0, s.amg_gap + 0.6).cut(flat) for a, b in amg_hole_ab(p)]   # M2.5
     if s.as7341:
         f, b = as_frame(p), p.as7341
         inside.append(f.cyl(s.as_boss[0], b.hole_x, b.hole_from_header_edge, 0, s.as_gap + 0.6))   # standoff to the hole
@@ -252,10 +293,7 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         # one M3 just above the top edge, near the outer corner: its shank stops the board sliding up out of the slots,
         # its head and this boss clamp the top edge. The boss hangs off a bar from the side wall, in front of the board
         # plane, so the board still slides in from the top before the screw goes in from behind
-        sa, sb = radar_screw_ab(p)
-        bd, _, bl = s.radar_boss
-        side_boss = union_all([f.cyl(bd, sa, sb, 0, bl), f.box(sa, wall_a, sb - bd / 2, sb + bd / 2, 0, bl)])
-        inside.append(union_all([side, bottom, side_boss]))
+        inside.append(union_all([side, bottom, _radar_boss(p)]))
     if s.oled:
         f = oled_frame(p)
         from . import oled
@@ -270,6 +308,7 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
     s = p.sensors
     deep = 12.0
     m, out = s.win_margin, p.stack.wrap_t + 1.0   # windows run 1.0 past the wall's outer face
+    pilot_end = p.stack.wrap_t - s.screw_skin       # pilots into wall bosses end this far past the wall's inner face
     cuts = []
     if s.tof:
         f = tof_frame(p)
@@ -280,25 +319,29 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         bw, bh, tw, th = s.tof_board
         if s.tof_usb == "open":
             cuts.append(f.slot(12.5, 7.0, 0, bh + th / 2, -0.5, s.tof_gap + deep))
-        else:
+        elif s.tof_gap < 3.2 + s.clr:   # the USB-C stands 3.2: a relief in the wall only if it would reach it
             cuts.append(f.box(-5.0, 5.0, bh, bh + th + 0.5, -0.1, s.tof_gap + 0.6))
     if s.amg:
         d = math.hypot(*p.amg8833.lens) + 2 * m   # round the lens window, from the can's top
         cuts.append(amg_frame(p).flare(d, d, d / 2, p.amg8833.can_x, amg_lens_b(p), p.amg8833.can[2], s.amg_gap + out,
                                        s.amg_fov))
-        cuts += [amg_frame(p).cyl(s.amg_boss[1], a, b, -0.1, s.amg_gap + 0.3) for a, b in amg_hole_ab(p)]   # 0.9 of wall left
+        cuts += [amg_frame(p).cyl(s.amg_boss[1], a, b, -0.1, s.amg_gap + pilot_end) for a, b in amg_hole_ab(p)]
         pcb = p.amg8833.pcb_t   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
         cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
     if s.radar:
         sa, sb = radar_screw_ab(p)
-        cuts.append(radar_frame(p).cyl(s.radar_boss[1], sa, sb, -0.1, s.radar_boss[2] - 0.6))
+        cuts.append(radar_frame(p).cyl(s.radar_boss[1], sa, sb, -0.1, s.radar_boss[2] - s.screw_skin))
     if s.as7341:
         w, h = p.as7341.size
         b = p.as7341   # round the chip and both LEDs, from the chip's top
         ww, wh = 2 * b.led_dx + b.led[0], max(b.chip[1], b.led[1])
-        cuts.append(as_frame(p).flare(ww + 2 * m, wh + 2 * m, wh / 2 + m, 0, h - b.chip_from_top, b.chip[2],
-                                      s.as_gap + out, s.as_fov))
-        cuts.append(as_frame(p).cyl(s.as_boss[1], b.hole_x, b.hole_from_header_edge, -0.1, s.as_gap + 0.3))   # 0.9 of wall left
+        win = as_frame(p).flare(ww + 2 * m, wh + 2 * m, wh / 2 + m, 0, h - b.chip_from_top, b.chip[2], s.as_gap + out,
+                                s.as_fov)
+        lo = as_window_down(p)
+        if lo < s.as_fov:   # the hole is under the chip: the lower side leans out only as far as clears the standoff
+            win = win.cut(as_frame(p).below(h - b.chip_from_top - wh / 2 - m, b.chip[2], lo))
+        cuts.append(win)
+        cuts.append(as_frame(p).cyl(s.as_boss[1], b.hole_x, b.hole_from_header_edge, -0.1, s.as_gap + pilot_end))
     if s.eyes:
         cuts += eye_plinth_cuts(p)
     if s.oled:
@@ -306,7 +349,7 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         f, b = oled_frame(p), p.oled
         (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
         cuts.append(f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view))
-        cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + 0.3) for a, bb in oled.hole_centres(b)]   # 0.9 of wall left
+        cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + pilot_end) for a, bb in oled.hole_centres(b)]
     cuts.append(driver_paths(p))
     return cuts
 
@@ -338,15 +381,16 @@ def _eye_keepout(p: Params) -> cq.Shape:
     return union_all(k)
 
 
-SLEEVE = 1.0   # wall of the sleeves round the driver paths through the eye bump
+SLEEVE = 1.0     # wall of the sleeves round the driver paths through the eye bump
+EYE_GRID = 1.0   # solid round each eye's 3 × 3 light tunnels
 
 
 def _eye_z(p: Params) -> tuple[float, float]:
     """Inner and outer face of the bump's front skin, above the board's back face."""
     s = p.sensors
     _, _, pcb, led = s.eye_board
-    z_in = pcb + led + s.clr
-    return z_in, z_in + s.eye_cover_t
+    z_out = max(pcb + led + s.clr + s.eye_cover_t, screw_len(p, "eyes_top") + 0.3 + s.screw_skin)   # pilots end skin in
+    return z_out - s.eye_cover_t, z_out
 
 
 def _eye_bosses(p: Params, z0: float, z1: float) -> list[cq.Shape]:
@@ -430,14 +474,21 @@ def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
     hollow = union_all([hollow, f.box(i0, i1, j0, j1, zb - 1.5, z_in)])   # the board's own space, whatever the taper
     hollow = hollow.cut(union_all(_eye_bosses(p, pcb, z_in + 1)))       # the bosses stand from the board up to the skin
     hollow = hollow.cut(driver_paths(p, SLEEVE))                         # and the sleeves round the driver paths
+    if s.radar:
+        hollow = hollow.cut(_radar_boss(p))                              # and the radar's screw boss
+    z_led = pcb + s.eye_board[3] + s.clr
+    ec, pa, pb = s.eye_leds
+    grid = [f.box(se * ec - pa - 2.25 - EYE_GRID, se * ec + pa + 2.25 + EYE_GRID, s.eye_led_b - pb - 1.9 - EYE_GRID,
+                  s.eye_led_b + pb + 1.9 + EYE_GRID, z_led, z_in + 0.1) for se in (1, -1)]
+    hollow = hollow.cut(union_all(grid))                                 # solid over each eye's LEDs, between them
     bd, pilot, _ = s.eye_boss
     cuts = [hollow]
-    cuts += [f.cyl(pilot, a, b, pcb - 0.1, z_out - 0.6) for a, b in eye_hole_ab(p)]
+    cuts += [f.cyl(pilot, a, b, pcb - 0.1, eye_screw_len(p, b) + 0.3) for a, b in eye_hole_ab(p)]
     for a, b in eye_led_ab(p):
         if s.eye_led_hole > 0:
             cuts.append(f.cyl(s.eye_led_hole, a, b, z_in - 1, z_out + 1))
         else:
-            cuts.append(f.box(a - 2.25, a + 2.25, b - 1.9, b + 1.9, z_in - 0.1, z_out - s.eye_skin))
+            cuts.append(f.box(a - 2.25, a + 2.25, b - 1.9, b + 1.9, z_led - 0.1, z_out - s.eye_skin))   # tunnel + pocket
     return cuts
 
 
@@ -513,27 +564,33 @@ def _screw(f: Frame, size: str, a: float, b: float, z_seat: float, z_tip: float,
 
 
 def screws(p: Params) -> dict[str, cq.Shape]:
-    """Every screw that holds a board (the only fixings besides the slots), for the model and the fit check."""
+    """Every screw that holds a board (the only fixings besides the slots), for the model and the fit check. Each is
+    screw_len from under its head: a tip past its pilot shows as an overlap with the hood."""
     s = p.sensors
+    L = dict(s.screw_len)
     out = {}
     if s.tof:
         _, pilot, depth = s.tof_boss
-        out["tof"] = union_all([_screw(tof_frame(p), "M3", a, b, -1.6, depth, pilot) for a, b in s.tof_holes])
+        out["tof"] = union_all([_screw(tof_frame(p), "M3", a, b, -1.6, L["tof"] - 1.6, pilot) for a, b in s.tof_holes])
     if s.amg:
-        out["amg8833"] = union_all([_screw(amg_frame(p), "M2.5", a, b, -p.amg8833.pcb_t, s.amg_gap + 0.3, s.amg_boss[1])
+        out["amg8833"] = union_all([_screw(amg_frame(p), "M2.5", a, b, -p.amg8833.pcb_t, L["amg8833"] - p.amg8833.pcb_t,
+                                           s.amg_boss[1])
                                     for a, b in amg_hole_ab(p)])
     if s.as7341:
         b = p.as7341
-        out["as7341"] = _screw(as_frame(p), "M2.5", b.hole_x, b.hole_from_header_edge, -b.pcb_t, s.as_gap + 0.3, s.as_boss[1])
+        out["as7341"] = _screw(as_frame(p), "M2.5", b.hole_x, b.hole_from_header_edge, -b.pcb_t, L["as7341"] - b.pcb_t,
+                               s.as_boss[1])
     if s.radar:
         sa, sb = radar_screw_ab(p)
-        out["c4001"] = _screw(radar_frame(p), "M3", sa, sb, -s.radar_board[2], s.radar_boss[2] - 0.6, s.radar_boss[1])
+        out["c4001"] = _screw(radar_frame(p), "M3", sa, sb, -s.radar_board[2], L["c4001"] - s.radar_board[2],
+                              s.radar_boss[1])
     if s.eyes:
         bd, pilot, _ = s.eye_boss
-        _, z_out = _eye_z(p)
-        out["jd_eyes"] = union_all([_screw(eye_frame(p), "M3", a, b, 0.0, z_out - 0.6, pilot) for a, b in eye_hole_ab(p)])
+        out["jd_eyes"] = union_all([_screw(eye_frame(p), "M3", a, b, 0.0, eye_screw_len(p, b), pilot)
+                                    for a, b in eye_hole_ab(p)])
     if s.oled:
         from . import oled
-        out["oled"] = union_all([_screw(oled_frame(p), "M2.5", a, b, -p.oled.pcb_t, s.oled_gap + 0.3, s.oled_boss[1])
+        out["oled"] = union_all([_screw(oled_frame(p), "M2.5", a, b, -p.oled.pcb_t, L["oled"] - p.oled.pcb_t,
+                                              s.oled_boss[1])
                                  for a, b in oled.hole_centres(p.oled)])
     return out
