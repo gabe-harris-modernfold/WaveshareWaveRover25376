@@ -101,6 +101,14 @@ No register address and no checksum. The library's default address is 0x33; this
 Rover Deck turns the frame back by default (`TOF_FLIP = "hv"` in `deck/perception.py`; `deck.json` `"tof_flip"`
 overrides it). That assumes the module's own order draws upright when it is mounted the right way up, which is not
 checked; left-right on the rover is not checked either ⚠️.
+
+**Which way it looks (2026-12-20, owner: "picking up too much floor").** Mounted level 96 mm up, the lower four rows
+(0 to 30° down) all meet the floor, from 0.2 m out to the horizon: half the frame is floor. The hood model now leans
+the board back **15°** (`sensors.tof_tilt` in `cad/wave_rover_cad/params.py`, turning about the bottom hole row, so
+the chip stays 96.3 mm up): two rows meet the floor, from 0.36 m out, and the top row looks 41° up. The AMG8833 beside
+it leans back 15° too (`sensors.amg_tilt`). Rover Deck must be told: `"tof_pitch_deg": 15` in `deck.json` once the
+new hood is printed and on (default 0, the level hood on the rover now). Fit-checked in CAD with the driver plate
+only; not yet printed or read on the rover ⚠️.
 | One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
 
 ### First frames on the unit (2026-12-19)

@@ -122,19 +122,37 @@ def _slope(p: Params):
     return (lambda s: cq.Vector(x1, 0, za) + v * s), n, v
 
 
-def _front(p: Params, y: float, z: float, gap: float) -> Frame:
-    """Board flat behind the front wall, facing forward, its outer face `gap` behind the wall's inner face."""
-    return Frame((_wall_in(p) - gap, y, z), (0, 1, 0), (0, 0, 1))
+def _front(p: Params, y: float, z: float, gap: float, tilt: float = 0.0, pivot: float = 0.0) -> Frame:
+    """Board behind the front wall, facing forward, its outer face `gap` behind the wall's inner face. With `tilt` it
+    looks that many degrees above horizontal (the top leans back), turning about the face point `pivot` up from the
+    bottom edge: that point stays `gap` behind the wall and at z + pivot."""
+    t = math.radians(tilt)
+    v = cq.Vector(-math.sin(t), 0, math.cos(t))
+    o = cq.Vector(_wall_in(p) - gap, y, z + pivot) - v * pivot
+    return Frame((o.x, o.y, o.z), (0, 1, 0), (v.x, v.y, v.z))
+
+
+def reach(p: Params, f: Frame, b: float, a: float = 0.0) -> float:
+    """How far along the board's normal the wall's inner face is from the board's outer face at (a, b). `gap` where the
+    board is level; a tilted board is further from the wall at its top and nearer at its bottom."""
+    return (_wall_in(p) - (f.o + f.u * a + f.v * b).x) / f.n.x
+
+
+def boss_len(p: Params, f: Frame, b: float, r: float, into: float = 0.6) -> float:
+    """A post from the board's face at height b up its face to the wall: `into` the wall, and r * tan(tilt) more so that
+    the whole of its slanted end disc meets the wall. What stands past the wall's outer face is clipped by the hood's
+    envelope (hood_adds)."""
+    return reach(p, f, b) + into + r * abs(f.n.z / f.n.x)
 
 
 def tof_frame(p: Params) -> Frame:
     s = p.sensors
-    return _front(p, 0.0, s.tof_z, s.tof_gap)
+    return _front(p, 0.0, s.tof_z, s.tof_gap, s.tof_tilt, s.tof_holes[0][1])
 
 
 def amg_frame(p: Params) -> Frame:
     s = p.sensors
-    return _front(p, s.amg_pos[0], s.amg_pos[1], s.amg_gap)
+    return _front(p, s.amg_pos[0], s.amg_pos[1], s.amg_gap, s.amg_tilt, 0.0)
 
 
 def as_frame(p: Params) -> Frame:
@@ -243,7 +261,7 @@ def _radar_boss(p: Params) -> cq.Shape:
     return union_all([f.cyl(bd, sa, sb, 0, bl), f.box(sa, wall_a, sb - bd / 2, sb + bd / 2, 0, bl)])
 
 
-def _rails(p: Params, f: Frame, w: float, h: float, gap: float, outer_only: bool = False) -> cq.Shape:
+def _rails(p: Params, f: Frame, w: float, h: float, outer_only: bool = False) -> cq.Shape:
     """Card rails holding a board's two side edges (closed at the bottom, open at the top): the board slides down
     into them with the hood upside down on the bench."""
     s = p.sensors
@@ -254,7 +272,7 @@ def _rails(p: Params, f: Frame, w: float, h: float, gap: float, outer_only: bool
     for sa in (1, -1):
         e = sa * w / 2
         a0, a1 = sorted((e - sa * grip, e + sa * rt))
-        block = f.box(a0, a1, -rt, h, z_back, gap + 0.6)
+        block = f.box(a0, a1, -rt, h, z_back, boss_len(p, f, h, 0.0))
         g0, g1 = sorted((e - sa * grip, e + sa * s.clr))
         block = block.cut(f.box(g0, g1, 0, h + 5, -pcb - (slot - pcb) / 2, (slot - pcb) / 2))
         out.append(block)
@@ -269,14 +287,16 @@ def hood_adds(p: Params) -> list[cq.Shape]:
     if s.tof:
         f = tof_frame(p)
         bd = s.tof_boss[0]
-        inside += [f.cyl(bd, a, b, 0, s.tof_gap + 0.6) for a, b in s.tof_holes]
+        inside += [f.cyl(bd, a, b, 0, boss_len(p, f, b, bd / 2)) for a, b in s.tof_holes]
     if s.amg:
         w, h = p.amg8833.size
-        inside.append(_rails(p, amg_frame(p), w, h, s.amg_gap))
+        inside.append(_rails(p, amg_frame(p), w, h))
         bd = p.amg8833
         can_a = bd.can[0] / 2 + s.clr   # each post is cut flat this far off the Grid-EYE can's centre line
-        flat = amg_frame(p).box(bd.can_x - can_a, bd.can_x + can_a, -50, 50, -1, s.amg_gap + 1)
-        inside += [amg_frame(p).cyl(s.amg_boss[0], a, b, 0, s.amg_gap + 0.6).cut(flat) for a, b in amg_hole_ab(p)]   # M2.5
+        fa = amg_frame(p)
+        flat = fa.box(bd.can_x - can_a, bd.can_x + can_a, -50, 50, -1, boss_len(p, fa, 50, 0.0) + 1)
+        inside += [fa.cyl(s.amg_boss[0], a, b, 0, boss_len(p, fa, b, s.amg_boss[0] / 2)).cut(flat)
+                   for a, b in amg_hole_ab(p)]   # M2.5
     if s.as7341:
         f, b = as_frame(p), p.as7341
         inside.append(f.cyl(s.as_boss[0], b.hole_x, b.hole_from_header_edge, 0, s.as_gap + 0.6))   # standoff to the hole
@@ -315,7 +335,9 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         bd, pilot, depth = s.tof_boss
         cuts += [f.cyl(pilot, a, b, -0.1, depth) for a, b in s.tof_holes]
         mw, mh, mt = TOF_MODULE   # the window starts at the module's top and leans out at the field of view
-        cuts.append(f.flare(mw + 2 * m, mh + 2 * m, WIN_R, 0, s.tof_probe_b, mt, s.tof_gap + out, s.tof_fov))
+        # the window leans out at the field of view to past the wall's outer face, the top edge's end further for a tilt
+        cuts.append(f.flare(mw + 2 * m, mh + 2 * m, WIN_R, 0, s.tof_probe_b, mt,
+                            reach(p, f, s.tof_probe_b + mh / 2 + m + 6) + out, s.tof_fov))
         bw, bh, tw, th = s.tof_board
         if s.tof_usb == "open":
             cuts.append(f.slot(12.5, 7.0, 0, bh + th / 2, -0.5, s.tof_gap + deep))
@@ -323,9 +345,11 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
             cuts.append(f.box(-5.0, 5.0, bh, bh + th + 0.5, -0.1, s.tof_gap + 0.6))
     if s.amg:
         d = math.hypot(*p.amg8833.lens) + 2 * m   # round the lens window, from the can's top
-        cuts.append(amg_frame(p).flare(d, d, d / 2, p.amg8833.can_x, amg_lens_b(p), p.amg8833.can[2], s.amg_gap + out,
-                                       s.amg_fov))
-        cuts += [amg_frame(p).cyl(s.amg_boss[1], a, b, -0.1, s.amg_gap + pilot_end) for a, b in amg_hole_ab(p)]
+        fa = amg_frame(p)
+        cuts.append(fa.flare(d, d, d / 2, p.amg8833.can_x, amg_lens_b(p), p.amg8833.can[2],
+                             reach(p, fa, amg_lens_b(p) + d / 2 + 6) + out, s.amg_fov))
+        # each pilot runs 0.3 past the screw's tip (the post is longer than that at the top of a tilted board)
+        cuts += [fa.cyl(s.amg_boss[1], a, b, -0.1, screw_len(p, "amg8833") - 1.3) for a, b in amg_hole_ab(p)]
         pcb = p.amg8833.pcb_t   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
         cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
     if s.radar:
