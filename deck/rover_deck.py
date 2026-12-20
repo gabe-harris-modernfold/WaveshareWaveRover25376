@@ -32,6 +32,7 @@ from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
 from session_log import SessionLog  # noqa: E402
 import perception as pc  # noqa: E402
+import person_track as pt  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -109,7 +110,8 @@ WARN_OK_RECT = (420, 512, 440, 60)
 DATA_RECT = (880, 22, 130, 52)  # header, above the CONTROLS panel: DATA page on and off (or Y)
 BOOST_RECT = (735, 22, 130, 52) # header, left of DATA: BOOST on and off (tap only)
 BOOST_K = 1.7                   # BOOST: top speed x1.7 (0.30 -> 0.51 m/s at the default; x1.5 felt a little weak, 2026-12-18)
-ROW_Y0, ROW_DY = 170, 56       # controls panel rows
+ROW_Y0, ROW_DY = 170, 52       # controls panel rows (11 of them)
+FACES = ("auto",) + c.EYES_EMOTES   # D-pad left and right step through these: "auto" lets the rover pick its own emote
 TOF_RECT = (60, 466, 276, 278)      # SCOPE page: the ToF DEPTH card. A tap opens it out ...
 BIG_RECT = (8, 110, 1264, 672)      # ... over everything between the two caution tapes, and a tap there closes it
 VIEW_DARK = (19, 18, 15)       # the drive view's floor where the ToF does not look
@@ -551,6 +553,8 @@ class App:
         self.estop = False
         self.focused = True
         self.lights = False
+        self.emote = 0                # index into FACES: 0 is AUTO, what the rover does at power-on
+        self.emote_sent = False       # the choice has reached the rover on this link
         self.running = True
         self.start_down: Optional[float] = None
         self.drive = (0.0, 0.0)       # what is sent: eased toward target by the smoother
@@ -578,6 +582,7 @@ class App:
         self.heat_view: Optional[tuple] = None  # thermal camera: its (cold, hot) scale, eased frame to frame
         self.heat_img: tuple = (None, None)     # ... the smooth picture of the newest frame (without numpy)
         self.heat_flow = heat_flow.HeatFlow() if heat_flow else None   # ... and the frames in between readings
+        self.tracker = pt.Tracker()             # the person, followed over time from the radar, thermal and ToF
         self.tof_big = False          # SCOPE page: the ToF DEPTH card opened out over the page (a tap on it)
         self.tof_steady = pc.Steady()   # ... the ToF frames steadied and eased, so the views do not flash
         self.glides: dict = {}        # ... and other drawn values on their way to what was read (glide())
@@ -761,6 +766,8 @@ class App:
             self.mode = PAGES[(PAGES.index(self.mode) + 1) % len(PAGES)]
         elif name == "engine":        # a tap on the D-pad row: the next volume, round
             self.step_engine(1, wrap=True)
+        elif name == "face":          # a tap on the face row: the next emote, round
+            self.step_face(1)
         elif name == "back":
             self.open_settings()
         elif name == "start":
@@ -769,7 +776,9 @@ class App:
     def on_hat(self, x: int, y: int) -> None:
         if self.mode in PAGES:
             if y:
-                self.step_engine(y)            # D-pad up and down: engine sound volume (left and right kept for emotes)
+                self.step_engine(y)            # D-pad up and down: engine sound volume
+            if x:
+                self.step_face(x)              # D-pad left and right: the rover's face (JD eyes emote)
             return
         if self.mode != "settings":
             return
@@ -806,7 +815,8 @@ class App:
         return [("LT/RT", "Go", True, ""), ("L stick", "Point", True, ""),
                 ("R stick", "Steer", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
                 ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data", True, "y"),
-                ("D-pad", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"), ("View", "Settings", True, "back"),
+                ("D-pad U/D", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"),
+                ("D-pad L/R", "Face AUTO" if self.emote == 0 else FACES[self.emote].upper(), True, "face"), ("View", "Settings", True, "back"),
                 ("Start", "Quit (hold)", True, "")]
 
     def targets(self) -> list:
@@ -864,6 +874,17 @@ class App:
         if VOLUMES[i] != lvl:
             self.cfg["engine"] = VOLUMES[i]
             save_config(self.cfg)
+
+    def step_face(self, step: int) -> None:
+        """The rover's face, on the JD eyes: AUTO (the rover picks its own emote from what it is doing, as it does at
+        power-on), then each of the 20 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
+        self.emote = (self.emote + step) % len(FACES)
+        self.send_face()
+
+    def send_face(self) -> None:
+        cmd = c.eyes_engine(auto=True) if self.emote == 0 else c.eyes_engine(emote=self.emote, auto=False)
+        self.link.send_once(cmd)
+        self.emote_sent = bool(self.link.ok)
 
     def toggle_fx(self) -> None:
         """The bee: the whole muscle-car sound (the V8, its bangs, pops, limiter, blow-off, whine and the tyre sounds)
@@ -931,6 +952,10 @@ class App:
     def update(self) -> None:
         if self.start_down and time.monotonic() - self.start_down >= 1.0:
             self.running = False
+        if not self.link.ok:
+            self.emote_sent = False   # the rover may have restarted (it starts on AUTO): tell it again when it is back
+        elif not self.emote_sent:
+            self.send_face()
         held = self.held()
         if self.estop and not held:
             self.estop = False        # S3: the stop clears only after the trigger is released
@@ -1501,30 +1526,31 @@ class App:
                              turning=abs(gz) > pc.TOF_TURN_DPS)
         calm = self.tof_steady.view(now)                      # the frame steadied and eased: what the views draw
         zones = calm.zones if calm else None
-        hot = pc.hot_spot(t)
-        fix = pc.assess(pc.tof_ranges(self.zones_of(tof)), hot, rad)   # (the verdict reads the frames as they come)
+        fix = self.track(d, t, rad, now)
         glide = self.heat_glide(t, now)
-        hot_g, fix_g = hot, fix
-        if hot and glide and glide.hot:                       # the bearing line glides with the thermal card
-            hot_g = dict(hot, col=glide.col, row=glide.row, c=glide.peak)
-            fix_g = dict(fix, bearing=pc.bearing_of(glide.col, pc.AMG_FOV))
+        heat, blob = None, fix["blob"]                        # the warm blob the tracker picked (not just the warmest)
+        if blob:
+            b = fix["bearing"] if (fix["thermal"] and fix["bearing"] is not None) else pc.bearing_of(blob["col"], pc.AMG_FOV)
+            heat = {"col": blob["col"], "row": blob["row"], "c": blob["c"], "delta": blob["rise"], "bearing": b}
+            if glide and glide.hot and abs(glide.col - blob["col"]) <= 1.5:   # the bearing line glides with the card
+                heat.update(c=glide.peak, bearing=b + pc.bearing_of(glide.col, pc.AMG_FOV) - pc.bearing_of(blob["col"], pc.AMG_FOV))
         any_data = any((tof, amg, spec, rad))
         hdg, hdg_text = self.heading(now)
         if self.tof_big:
-            self.draw_tof_big(calm, fix_g, hot_g, rad, any_data, now, hdg_text or "NO COMPASS")
+            self.draw_tof_big(calm, fix, heat, rad, any_data, now, hdg_text or "NO COMPASS")
             return
         self.panel(40, 110, 1200, 650, "PERCEPTION")
         self.status_chip()
-        self.draw_thermal(60, 166, 276, 290, t, hot, glide, now)
+        self.draw_thermal(60, 166, 276, 290, t, pc.hot_spot(t), glide, now)
         self.draw_depth(*TOF_RECT, calm, now)
         self.draw_light(944, 166, 276, 290, spec, now)
-        self.draw_contact(944, 466, 276, 278, fix, rad, hot, zones, t, now)
+        self.draw_contact(944, 466, 276, 278, fix, rad, heat, zones, t, now)
         if hdg is None:
             pg.draw.rect(self.screen, BLK, (346, 166, 588, 76), border_radius=8)
             self.text("NO COMPASS", 30, FAINT, 640, 204, "center")
         else:
             self.draw_compass(346, 166, 588, 76, hdg)
-        self.draw_plan(pg.Rect(346, 250, 588, 494), calm, fix_g, hot_g, rad, any_data, now, hdg_text)
+        self.draw_plan(pg.Rect(346, 250, 588, 494), calm, fix, heat, rad, any_data, now, hdg_text)
 
     def glide(self, key: str, value, now: float, tau: float = 0.25):
         """A drawn number on its way to the one just read, so it slides instead of jumping (perception.ease). None
@@ -1551,6 +1577,18 @@ class App:
             level, shown = min(1.0, level + dt / pc.TOF_FADE_S), pc.ease(shown, float(value), dt, tau)
         self.fades[key] = (shown, level, now)
         return shown, level
+
+    def track(self, d, t, rad, now: float) -> dict:
+        """The person tracker (person_track) fed with the newest readings, each used once (by its arrival time)."""
+        sn = self.link.senses
+        stamps = {}
+        for k in ("tof", "amg", "rad"):
+            hit = sn.last.get(k)
+            if hit is not None:
+                stamps[k] = hit[0]
+        gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else None
+        return self.tracker.update(now, d=d, t=t, rad=rad, stamps=stamps, parked=self.still(), gz=gz,
+                                   rows=self.tof_rows())
 
     def heading(self, now: float) -> tuple:
         """The compass heading if it is fresh, and the words for it: (degrees or None, "HDG 045° NE" or "")."""
@@ -2007,21 +2045,30 @@ class App:
         """What the sensors add up to: how many agree, the range, and each sensor's own word."""
         pg, s = self.pg, self.screen
         sn = self.link.senses
-        n = fix["agree"]
+        n = fix.get("hold", fix["agree"])                     # the level is held HOLD_S, so it does not flicker
         col = (FAINT, YEL, OD_COL, GOOD)[n]
-        self.card(x, y, w, h, "CONTACT", f"{n} OF 3 AGREE", col if n else MUTED)
+        self.card(x, y, w, h, "CONTACT", f"{fix['agree']} OF 3 AGREE", col if n else MUTED)
         self.lamp(x + 32, y + 68, col if n else MUTED, n > 0, r=11)
         self.text(fix["level"], 40, col, x + 62, y + 69, "midleft")
         if fix["range"] is not None:
-            self.text(f"{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
+            approx = "~" if fix.get("range_src") == "size" else ""   # from the warm blob's width: rough
+            self.text(f"{approx}{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
+            self.text(fix.get("range_src", "").upper(), 22, FAINT, x + w - 12, y + 118, "midright")
+        elif fix.get("last_range") is not None and fix.get("seen_s") is not None:
+            self.text(f"{fix['last_range']:.1f} m", 64, FAINT, x + 14, y + 96)
         else:
             self.text("-- m", 64, FAINT, x + 14, y + 96)
-        self.text(fix["what"], 28, col, x + 14, y + 148)
+        people = fix.get("people", 0)
+        self.text(fix["what"] + (f"  ({people} WARM)" if people > 1 else ""), 28, col, x + 14, y + 148)
         self.text(fix["motion"], 26, INK, x + 14, y + 174)
+        if fix.get("note"):
+            self.text(fix["note"], 20, FAINT, x + 14, y + 196)
         if rad is None:
             radar = sn.why_not("rad", now)
+        elif not fix.get("parked", True):
+            radar = "PAUSED"
         elif rad.get("mode") == 1:
-            radar = f"{rad['range']:.2f} m" if (fix["radar"] and isinstance(rad.get("range"), (int, float))) else "CLEAR"
+            radar = f"{fix['radar_m']:.2f} m" if (fix["radar"] and fix.get("radar_m") is not None) else "CLEAR"
         else:
             radar = "PRESENT" if fix["radar"] else "NOBODY"
         if t is None:

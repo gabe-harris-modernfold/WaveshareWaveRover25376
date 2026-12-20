@@ -1,12 +1,14 @@
 // Panasonic AMG8833 Grid-EYE 8x8 thermal array on the ESP32 I2C bus (P1 header), 0x69 (AD0 high).
 // Project addition, see CHANGES.md.
 //
-// Command: {"T":151}
-// Reply:   {"T":1011,"ok":1,"th":24.31,"t":[64 pixel temperatures in deg C, row-major, pixel 0 first]}
-//          "th" = the board thermistor (deg C). Pixel orientation on the rover is not checked yet.
+// Command: {"T":151}  (optional "ave":1 / "ave":0 turns the sensor's own twice-moving-average output on / off first)
+// Reply:   {"T":1011,"ok":1,"ave":0,"th":24.31,"t":[64 pixel temperatures in deg C, row-major, pixel 0 first]}
+//          "th" = the board thermistor (deg C). "ave" = the averaging mode in use. Pixel orientation on the rover is
+//          not checked yet.
 // Background reads: amgStep() (used by sensor_poll.h) does the same without the 300 ms start-up wait blocking.
 // Registers (Panasonic Grid-EYE spec): PCTL 0x00 (0x00 normal), RST 0x01 (0x3F initial reset), FPSC 0x02
-// (0x00 = 10 fps), INTC 0x03 (0x00 interrupts off), TTHL/TTHH 0x0E/0x0F thermistor (12-bit sign-magnitude,
+// (0x00 = 10 fps), INTC 0x03 (0x00 interrupts off), AVE 0x07 (bit 5 MAMOD: twice moving average, set through the
+// 0x1F unlock sequence 0x50 0x45 0x57 ... 0x00, spec section 7), TTHL/TTHH 0x0E/0x0F thermistor (12-bit sign-magnitude,
 // 0.0625 C/LSB), pixels 0x80..0xFF (64 x 12-bit two's complement, little-endian, 0.25 C/LSB).
 
 #define AMG8833_ADDR 0x69
@@ -29,14 +31,25 @@ bool amgRead(uint8_t reg, uint8_t* buf, uint8_t n) {
   return true;
 }
 
-// Start-up: normal mode, initial reset, interrupts off, 10 fps. The first full frame needs about 300 ms after this:
+// Twice moving average (Grid-EYE spec, Average Register): the sensor averages each pixel over two frames itself, for
+// less noise at the cost of about one frame (100 ms) of lag. Off at boot (the chip's default); the setting is kept
+// in RAM and applied again after every re-init. Whether it helps people-sensing is a trial (human-sensing-trials.md).
+bool amgAverage = false;
+
+bool amgSetAverage(bool on) {
+  return amgWrite(0x1F, 0x50) && amgWrite(0x1F, 0x45) && amgWrite(0x1F, 0x57) &&
+         amgWrite(0x07, on ? 0x20 : 0x00) && amgWrite(0x1F, 0x00);
+}
+
+// Start-up: normal mode, initial reset, interrupts off, 10 fps, averaging as set. The first full frame needs about 300 ms after this:
 // Adafruit waits 100 ms, but on this unit the first frame after that was still partly zero (2026-12-19).
 #define AMG_SETTLE_MS 300
 bool amgStartInit() {
   return amgWrite(0x00, 0x00) &&   // normal mode
          amgWrite(0x01, 0x3F) &&   // initial reset
          amgWrite(0x03, 0x00) &&   // interrupts off
-         amgWrite(0x02, 0x00);     // 10 fps
+         amgWrite(0x02, 0x00) &&   // 10 fps
+         amgSetAverage(amgAverage);
 }
 
 bool amgInit() {
@@ -104,8 +117,12 @@ void amgQuiesce() {
   }
 }
 
-void amg8833Feedback() {
+void amg8833Feedback(int ave) {
   amgQuiesce();
+  if (ave == 0 || ave == 1) {
+    amgAverage = ave == 1;
+    if (amgReady && !amgSetAverage(amgAverage)) { amgReady = false; }   // not ready: the init below applies it
+  }
   if ((!amgReady && !amgInit()) || !amgReadFrame()) {
     amgReady = false;
     projReply("{\"T\":1011,\"ok\":0,\"err\":-1}");
@@ -114,6 +131,7 @@ void amg8833Feedback() {
   JsonDocument doc;
   doc["T"] = 1011;
   doc["ok"] = 1;
+  doc["ave"] = amgAverage ? 1 : 0;
   amgFill(doc.as<JsonObject>());
   projReply(doc);
 }

@@ -73,16 +73,20 @@ void jsonCmdReceiveHandler(){
 												sensorStreamConfig(jsonCmdReceive);break;
 	case CMD_EYES_CUSTOM:
 												eyesCustom(jsonCmdReceive);break;
+	case CMD_EYES_ENGINE:
+												eyesEmoteCmd(jsonCmdReceive);break;
+	case CMD_NTP_TIME:
+												ntpCmd(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
 												eyesEmote(jsonCmdReceive["e"] | -1);break;
 	case CMD_AMG8833_READ:
-												amg8833Feedback();break;
+												amg8833Feedback(jsonCmdReceive["ave"] | -1);break;
 	case CMD_C4001_READ:
 												c4001Feedback(jsonCmdReceive);break;
 	case CMD_AS7341_READ:
-												as7341Feedback(jsonCmdReceive["g"] | -1);break;
+												as7341Feedback(jsonCmdReceive["g"] | -1, jsonCmdReceive["led"] | 0);break;
 	case CMD_EYES_LED:
 												eyesSingleLed(jsonCmdReceive["i"] | -1,
 												jsonCmdReceive["r"] | 0, jsonCmdReceive["g"] | 0, jsonCmdReceive["b"] | 0);break;

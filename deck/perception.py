@@ -429,7 +429,8 @@ def hot_spot(t, cols: int = 8) -> Optional[dict]:
 
 
 def assess(cols, hot, rad) -> dict:
-    """What the radar, the thermal array and the ToF add up to.
+    """What the radar, the thermal array and the ToF add up to, from one reading of each. The Deck uses
+    person_track.Tracker, which follows the person over time; this stays as the one-moment rule.
 
     cols: tof_ranges() (or tof_columns()) or None. hot: hot_spot() or None. rad: the radar reading or None.
     Votes: the radar sees a target, the thermal array sees a body-warm blob, and the ToF sees something solid where

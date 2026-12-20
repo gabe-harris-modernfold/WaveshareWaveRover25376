@@ -5,6 +5,7 @@ bool usePIDCompute = false;
 float spd_rate_A = 1.0;
 float spd_rate_B = 1.0;
 bool heartbeatStopFlag = false;
+int emoPwmL = 0, emoPwmR = 0;   // project: the PWM last sent to each side, for the eyes emote engine (eyes_emote_ctrl.h)
 
 void movtionPinInit(){
   pinMode(AIN1, OUTPUT);
@@ -231,6 +232,7 @@ void pidControllerInit() {
 
 void leftCtrl(float pwmInputA){
   int pwmIntA = round(pwmInputA);
+  emoPwmL = pwmIntA;
   if (mainType != 3) {
     speedGetA = pwmIntA;
   }
@@ -261,6 +263,7 @@ void leftCtrl(float pwmInputA){
 
 void rightCtrl(float pwmInputB){
   int pwmIntB = round(pwmInputB);
+  emoPwmR = pwmIntB;
   if (mainType != 3) {
     speedGetB = pwmIntB;
   }

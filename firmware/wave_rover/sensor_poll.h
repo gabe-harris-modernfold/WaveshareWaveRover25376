@@ -15,6 +15,7 @@
 // sensor per loop() pass, so at most one multi-byte read (about 13 ms for a 128-byte frame at 100 kHz) lands in a
 // pass. The radar is read in whatever mode it is in; the poller never changes the radar's mode or the AS7341 gain.
 // The per-sensor commands (T:146, 149, 150, 151) still work: each first finishes its sensor's poller step in flight.
+// The AS7341 is not read while an emote light flash is playing on its LEDs (asLedBusy): the reading waits for the end.
 // Boot warm-up: sensorPollWarmBoot() (end of setup) gets the ToF into 8x8 mode in the background if it is present,
 // so the first T:152 or T:146 does not wait for it. Warm-up readings are not sent (the interval is still 0).
 
@@ -73,6 +74,7 @@ void sensorPoll() {
     bool idle = spIdle(s);
     uint32_t now = millis();
     bool due = idle && ((sp[s].interval && (int32_t)(now - sp[s].nextDue) >= 0) || sp[s].warm);
+    if (s == SP_AS && asLedBusy) { due = false; }        // a light flash is playing: read when it is over
     if (idle && !due) { continue; }                      // nothing to do: give the turn to the next sensor
     if (due) { sp[s].nextDue = now + sp[s].interval; }   // start to start
     int r = spStep(s, due);

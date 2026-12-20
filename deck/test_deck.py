@@ -1245,6 +1245,8 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         assert wait(lambda: step(app, 1) or (all(link.senses.get(k, now()) for k in pc.KEYS)
                                              and link.senses.get("rad", now())["mode"] == 1
                                              and link.compass.heading is not None))
+        # the tracker believes the radar once the rover has stood still for person_track.RAD_SETTLE_S
+        assert wait(lambda: app.draw() or app.tracker.out["agree"] == 3, secs=3.0 + rd.pt.RAD_SETTLE_S)
         del shown[:]
         app.draw()
         joined = " | ".join(shown)
@@ -1561,6 +1563,36 @@ def test_session_log():
     assert len(states) == 2 and "status='NO LINK'" in states[1] and "page" not in states[1]
     assert text.count(" TICK ") == 1                # every 5 s, not every frame
     sys.excepthook = sys.__excepthook__
+
+
+def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        faces = lambda: [cmd for cmd in tr.log if cmd.get("T") == 154]
+        step(app, 2)
+        assert app.emote == 0 and wait(lambda: faces() == [{"T": 154, "auto": 1}])    # on link-up: AUTO, once
+        step(app, 30)
+        assert len(faces()) == 1
+        rows = {r[3]: i for i, r in enumerate(app.control_rows())}
+        assert app.control_rows()[rows["face"]][1] == "Face AUTO"
+        app.on_hat(1, 0)                                               # D-pad right: the first emote, held by hand
+        assert wait(lambda: faces()[-1] == {"T": 154, "e": 1, "auto": 0})
+        assert app.control_rows()[rows["face"]][1] == "CALM"
+        app.on_hat(-1, 0), app.on_hat(-1, 0)                           # left twice: AUTO, then round to the last one
+        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 20, "auto": 0}])
+        assert app.control_rows()[rows["face"]][1] == "DETERMINED"
+        assert app.tap(1000, rd.ROW_Y0 + rows["face"] * rd.ROW_DY + 20)    # a tap on the row: the next one, AUTO again
+        assert app.emote == 0 and wait(lambda: faces()[-1] == {"T": 154, "auto": 1})
+        assert len(rd.FACES) == 21 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
+        assert app.drive == (0.0, 0.0) and last_drive(tr) in (None, (0.0, 0.0))    # the face never drives
+        app.mode = "settings"
+        n = len(faces())
+        app.on_hat(1, 0)                                               # in settings the D-pad edits fields, not the face
+        step(app, 5)
+        assert len(faces()) == n and app.emote == 0
+    finally:
+        link.close()
 
 
 if __name__ == "__main__":

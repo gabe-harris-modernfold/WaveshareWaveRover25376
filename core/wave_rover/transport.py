@@ -15,10 +15,18 @@ FeedbackHandler = Callable[[dict], None]
 class SerialTransport:
     """Newline-delimited JSON over UART or USB at 115200 baud."""
 
-    def __init__(self, port: str, baud: int = 115200, timeout: float = 0.1):
+    def __init__(self, port: str, baud: int = 115200, timeout: float = 0.1, reset: bool = True):
+        """reset=False opens the port with DTR and RTS low, so a USB-serial ESP32 board is not reset by the opening
+        (it carries on as it was, without a boot)."""
         import serial  # pyserial
 
-        self._ser = serial.Serial(port, baud, timeout=timeout)
+        if reset:
+            self._ser = serial.Serial(port, baud, timeout=timeout)
+        else:
+            self._ser = serial.Serial()
+            self._ser.port, self._ser.baudrate, self._ser.timeout = port, baud, timeout
+            self._ser.dtr = self._ser.rts = False
+            self._ser.open()
         self._lock = threading.Lock()
         self._reader: Optional[threading.Thread] = None
         self._running = False

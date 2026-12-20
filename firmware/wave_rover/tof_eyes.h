@@ -20,6 +20,8 @@
 //          27 digits = 9 LEDs of the left eye (row-major, top-left first), mirrored onto the right eye;
 //          54 digits = all 18 LEDs in index order (0..8 left eye, 9..17 right eye, each row-major).
 //        Only LED indexes 0..17 are ever written: index 30 would change the eyes' I2C address in non-volatile memory.
+//        These three commands draw exactly what they are told, so each one switches the emote engine off
+//        (eyes_emote_ctrl.h, {"T":154}); {"T":154,"on":1} or {"T":154,"auto":1} hands the eyes back to it.
 
 #define TOF_ADDR   0x30
 #define EYES_ADDR  0x50
@@ -236,6 +238,8 @@ void tofFrameFeedback() {
 uint16_t eyesShown[18] = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF,
                           0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
 
+bool eyesEngineOn = true;   // the emote engine (eyes_emote_ctrl.h) draws the eyes; the raw commands below clear it
+
 bool eyesLed(uint8_t idx, uint8_t r, uint8_t g, uint8_t b) {
   if (idx > 17) { return false; }   // never index 30 (address change) or anything else above the 18 LEDs
   r &= 7; g &= 7; b &= 7;
@@ -310,6 +314,7 @@ void eyesCustom(JsonDocument& cmd) {
     int r = eyesParseFrame(cmd["p"], px);
     if (r == -1) { eyesReplyError("p: 27 or 54 digits"); return; }
     if (r == -2) { eyesReplyError("p: digits 0..7 only"); return; }
+    eyesEngineOn = false;
     eyesAnimStop();
     int w = 0;
     int fails = eyesDrawFrame(px, force, &w);
@@ -330,6 +335,7 @@ void eyesCustom(JsonDocument& cmd) {
       int r = eyesParseFrame(a[k].as<const char*>(), frames[k]);
       if (r != 0) { eyesReplyError(r == -1 ? "a: each frame 27 or 54 digits" : "a: digits 0..7 only"); return; }
     }
+    eyesEngineOn = false;
     memcpy(eyesAnim, frames, sizeof(frames));
     eyesAnimN = n;
     eyesAnimIdx = 0;
@@ -365,6 +371,7 @@ void eyesEmote(int e) {
     projReply("{\"T\":1008,\"ok\":0,\"err\":\"emote 0.." + String(EMOTE_COUNT - 1) + "\"}");
     return;
   }
+  eyesEngineOn = false;
   eyesAnimStop();
   const Emote& m = EMOTES[e];
   uint16_t c = (m.r << 6) | (m.g << 3) | m.b;
@@ -382,6 +389,7 @@ void eyesEmote(int e) {
 }
 
 void eyesSingleLed(int i, int r, int g, int b) {
+  eyesEngineOn = false;
   eyesAnimStop();
   bool ok = (i >= 0 && i <= 17) && eyesLed((uint8_t)i, (uint8_t)r, (uint8_t)g, (uint8_t)b);
   projReply("{\"T\":1008,\"ok\":" + String(ok ? 1 : 0) + ",\"i\":" + String(i) + "}");

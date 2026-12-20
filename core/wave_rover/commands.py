@@ -86,15 +86,21 @@ def tof_frame() -> Cmd:
 
 
 def eyes_emote(emote: int) -> Cmd:
-    """JD RGB Eyes emote: 0 off, 1 happy, 2 sad, 3 angry, 4 surprised, 5 calm. Project firmware only."""
+    """JD RGB Eyes still emote: 0 off, 1 happy, 2 sad, 3 angry, 4 surprised, 5 calm. Project firmware only.
+    Switches the emote engine off (eyes_engine(on=True) hands the eyes back): for animated emotes use eyes_engine."""
     return {"T": 147, "e": int(emote)}
 
 
-def as7341_read(gain: int | None = None) -> Cmd:
-    """One AS7341 spectral reading (F1-F8, clear, NIR); gain 0-10 = 0.5x..512x. Project firmware only."""
-    if gain is None:
-        return {"T": 149}
-    return {"T": 149, "g": max(0, min(10, int(gain)))}
+def as7341_read(gain: int | None = None, led_ma: int | None = None) -> Cmd:
+    """One AS7341 spectral reading (F1-F8, clear, NIR); gain 0-10 = 0.5x..512x. Project firmware only.
+
+    led_ma: light the board's two white LEDs for this reading, 4-20 mA (the firmware's limit); off again after."""
+    cmd: Cmd = {"T": 149}
+    if gain is not None:
+        cmd["g"] = max(0, min(10, int(gain)))
+    if led_ma:
+        cmd["led"] = max(4, min(20, int(led_ma)))
+    return cmd
 
 
 def c4001_read(mode: int | None = None) -> Cmd:
@@ -106,9 +112,14 @@ def c4001_read(mode: int | None = None) -> Cmd:
     return {"T": 150, "m": mode}
 
 
-def amg8833_read() -> Cmd:
-    """One AMG8833 8x8 thermal frame; reply {"T":1011,"th":C,"t":[64 C]}. Project firmware only."""
-    return {"T": 151}
+def amg8833_read(average: bool | None = None) -> Cmd:
+    """One AMG8833 8x8 thermal frame; reply {"T":1011,"ave":0|1,"th":C,"t":[64 C]}. Project firmware only.
+
+    average True / False first turns the sensor's own twice-moving-average output on / off (kept until reboot; the
+    background poller's frames use it too). None leaves it as it is."""
+    if average is None:
+        return {"T": 151}
+    return {"T": 151, "ave": 1 if average else 0}
 
 
 def eyes_led(index: int, r: int, g: int, b: int) -> Cmd:
@@ -183,6 +194,61 @@ def eyes_animation(frames: list, ms: int = 100, loops: int = 0, force: bool = Fa
     cmd: Cmd = {"T": 153, "a": [_check_frame(f) for f in frames], "ms": int(ms), "n": int(loops)}
     if force:
         cmd["f"] = 1
+    return cmd
+
+
+# The emote engine's 20 emotes, id 1-20 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
+EYES_EMOTES = ("calm", "happy", "excited", "love", "curious", "thinking", "scanning", "focused", "surprised", "startled",
+               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined")
+# Light flashes on the AS7341 board's white LEDs, ids 1-6 (firmware eyes_emote.h FL_NAME)
+EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade")
+
+
+def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_ms: int | None = None,
+                on: bool | None = None, brightness: int | None = None, names: bool = False,
+                flashes: bool | None = None, flash: int | str | None = None) -> Cmd:
+    """JD RGB Eyes emote engine (T:154, replies T:1013). Project firmware only. With no arguments it only reports.
+
+    emote: 1-20 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
+    0 = until changed) and auto then carries on; with auto off it stays.
+    auto: True lets the rover pick the emote from what it is doing (the boot default), False stops that.
+    on: False switches the engine off and the eyes dark, True switches it back on.
+    brightness: master brightness, 0-100 percent.  names: ask for the list of emote names in the reply.
+    flashes: False stops auto emote flashing the AS7341 board's white LEDs at the moments it notices, True (the
+    boot default) allows it.  flash: play one light flash now, 1-6 or a name from EYES_FLASHES."""
+    cmd: Cmd = {"T": 154}
+    if emote is not None:
+        if isinstance(emote, str):
+            if emote not in EYES_EMOTES:
+                raise ValueError(f"eyes emote must be one of {', '.join(EYES_EMOTES)}")
+            emote = EYES_EMOTES.index(emote) + 1
+        if not 1 <= int(emote) <= len(EYES_EMOTES):
+            raise ValueError("eyes emote must be 1-20")
+        cmd["e"] = int(emote)
+    if hold_ms is not None:
+        if not 0 <= int(hold_ms) <= 3600000:
+            raise ValueError("eyes emote hold_ms must be 0-3600000")
+        cmd["ms"] = int(hold_ms)
+    if auto is not None:
+        cmd["auto"] = 1 if auto else 0
+    if on is not None:
+        cmd["on"] = 1 if on else 0
+    if brightness is not None:
+        if not 0 <= int(brightness) <= 100:
+            raise ValueError("eyes brightness must be 0-100")
+        cmd["br"] = int(brightness)
+    if flashes is not None:
+        cmd["fl"] = 1 if flashes else 0
+    if flash is not None:
+        if isinstance(flash, str):
+            if flash not in EYES_FLASHES:
+                raise ValueError(f"eyes flash must be one of {', '.join(EYES_FLASHES)}")
+            flash = EYES_FLASHES.index(flash) + 1
+        if not 1 <= int(flash) <= len(EYES_FLASHES):
+            raise ValueError("eyes flash must be 1-6")
+        cmd["flash"] = int(flash)
+    if names:
+        cmd["list"] = 1
     return cmd
 
 

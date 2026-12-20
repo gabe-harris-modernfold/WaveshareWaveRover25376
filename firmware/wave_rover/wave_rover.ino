@@ -84,6 +84,12 @@ StaticJsonDocument<512> jsonInfoHttp;
 // background reads of the P1 sensors into T:1001, {"T":152} (project addition).
 #include "sensor_poll.h"
 
+// JD eyes emote engine: 20 animated emotes and auto emote, {"T":154} (project addition).
+#include "eyes_emote_ctrl.h"
+
+// wall-clock time: SNTP over the STA link, or set by the host, {"T":155} (project addition).
+#include "ntp_time.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
@@ -214,6 +220,7 @@ void setup() {
   screenLine_3 = "WiFi init";
   oled_update();
   if(InfoPrint == 1){Serial.println("WiFi init.");}
+  ntpSetup();             // project: time server and time zone from NVS (ntp_time.h); SNTP starts in loop()
   initWifi();
 
   screenLine_3 = "http & web init";
@@ -246,6 +253,7 @@ void setup() {
   // project: quick I2C scan for the presence map (i2c_scan.h); late in setup so the P1 modules have booted.
   i2cScanBoot();
   sensorPollWarmBoot();   // project: ToF into 8x8 mode in the background (sensor_poll.h)
+  eyesEmoteSetup();       // project: eyes emote engine, auto emote on (eyes_emote_ctrl.h)
 
   if(InfoPrint == 1){Serial.println("Application initialization settings.");}
   createMission("boot", "these cmds run automatically at boot.");
@@ -285,6 +293,8 @@ void loop() {
   // project: background P1 sensor reads (sensor_poll.h) and eyes animation (tof_eyes.h), both non-blocking.
   sensorPoll();
   eyesAnimTick();
+  eyesEmoteLoop();
+  ntpTick();              // project: starts SNTP once the STA link is up (ntp_time.h)
 
   if (baseFeedbackFlow) {
     baseInfoFeedback();

@@ -6,6 +6,10 @@ build/
 oled_sim/build/
 oled_sim/captures/
 
+# Eyes simulator build output and rendered previews
+eyes_sim/build/
+eyes_sim/out/
+
 # Full-flash dumps from tools/backup.ps1 may contain WiFi credentials; keep them local
 backups/
 
