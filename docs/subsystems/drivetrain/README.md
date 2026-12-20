@@ -78,7 +78,7 @@ Open loop, no encoders: distance from the ToF's change against a wall (`deck/hum
 | 0.15 | 2 | 0.1 and 0.36 m | 0.3 and 0.45 m | Not repeatable: a 2 s leg is 0.1-0.45 m |
 
 So very low power (near the deadband) gave the steadier travel here. The Rover Deck's tracking spin counts its creep with
-the measured 0.095 m/s (`track_spin.CREEP_REAL_MS`). A different floor or battery level will change these ⚠️.
+the measured 0.058 m/s forward and 0.100 m/s back (`track_spin.CREEP_FWD_MS`, `CREEP_BACK_MS`). A different floor or battery level will change these ⚠️.
 
 ## Calibration procedure (to do on your unit)
 
@@ -86,3 +86,11 @@ the measured 0.095 m/s (`track_spin.CREEP_REAL_MS`). A different floor or batter
 2. On the floor: time a 3 m run at 0.5 / 0.35 / 0.2 and fit `max_wheel_speed` and the deadband.
 3. Spin in place at known commands and measure yaw rate with the IMU `gz`. Fit an effective track width (skid steer is usually 1.2–1.6× the geometric track).
 4. Trim veer with `T:138`, then save with `T:140`.
+
+**Hallway, laminate (2026-12-20, same day, four 0.5 m out-and-back rounds, `T:1` 0.09 with a gyro heading hold, a wall as the referee):**
+forward 0.055-0.06 m/s, reverse about 0.10 m/s. With those speeds the counted distance matched the wall to about 3 cm on
+each 0.5 m leg and the rover came back to within 0.1-4.4 cm of its start (the first floor's forward 0.095 m/s was 1.6×
+too fast here). Heading drifted 5-11° clockwise per round even with the hold. Forward speed depends on the floor ⚠️. Early practice rounds lost 10-50° of heading for a reason not found; the
+owner also picked the rover up a couple of times when the tether ran out, which may explain some of it ⚠️ (not
+checked), so only the four clean rounds (heading under 6°, both ranges over 0.25 m) were used for tuning.
+Scripts and the round log: `data/human-trials/2026-12-20/{hall.py,wallrounds.py,aim.py,rounds_wall.json}`.

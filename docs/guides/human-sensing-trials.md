@@ -171,6 +171,10 @@ the wall at 0.41 m it refused again on zones beside the rover's own hood (0.16-0
 -0.18, -0.19, -0.20 m, back +0.20, +0.20, +0.21 m by the ToF. Over the command time that is 0.093-0.100 m/s forward
 and 0.104-0.106 m/s back (the wall starts to move about 0.4 s after the first command and keeps moving about 0.3 s
 after the stop), much more repeatable than the legs at 0.15. Net turn -3° to -5°; torn gyro reads 0, 3, 3 of about 100.
-These set `track_spin.CREEP_REAL_MS` (0.095 m/s, the speed the creep's distance is counted at; the 0.15 m/s it
+These were the first `track_spin` creep speed (0.095 m/s; replaced by the hallway figures below; the 0.15 m/s it
 asked for was 1.6× too fast) and kept `BACK_SHARE` 0.5 (real travel back is about 0.55 of the forward).
 
+
+**Hallway creep rounds, 2026-12-20:** the tracking spin's creep speed is now counted per direction
+(`track_spin.CREEP_FWD_MS` 0.058, `CREEP_BACK_MS` 0.100), the lower forward and higher reverse of the two floors measured, so
+the leash is never overstated. Details and the round log: [drivetrain doc](../subsystems/drivetrain/README.md).

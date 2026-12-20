@@ -23,7 +23,7 @@ What keeps the creep safe (the rover has one ToF, looking forward, and no wheel 
   of that distance (the leash), and only while it still points within BACK_TURN_DEG of the way it crept. A turn or
   the driver's own driving empties the leash. Somebody who walks up to a rover that never crept is not backed away
   from: it holds and says so.
-- Distances driven are the measured speed at the creep's power (CREEP_REAL_MS) times the time (open loop): three runs at
+- Distances driven are the measured speeds at the creep's power (CREEP_FWD_MS, CREEP_BACK_MS) times the time (open loop): runs at
   that power agreed within 5 %, but a different floor or battery level will change it ⚠️.
 
 This module only decides; rover_deck.App owns every stop (B, a trigger, NO LINK, a lost controller, another page, lost
@@ -50,12 +50,14 @@ MAX_TURNS = 2            # turns in one burst: the first, and one more if the pe
 RANGE_BAND_M = (1.0, 1.8)   # no creep while the person is this far: an AMG8833 pixel is 0.13 to 0.24 m wide there
 RANGE_GOAL_M = 1.4       # ... and a creep heads for this (a 0.45 m person is 2.5 thermal pixels; ToF ±5 % is 7 cm)
 CREEP_MS = 0.15          # creep speed asked of the wheels: T:1 0.09, a little over the 0.05 that just moves them
-CREEP_REAL_MS = 0.095    # ... and the speed it really makes at that power, m/s, measured with drive-2s --drive-power 0.09
-                         # against a wall (2026-12-20, three runs, 12.3 V, floor type not recorded): forward 0.093-0.100 m/s, back 0.104-0.106,
-                         # each leg within 5 % of the others and the reverse 5-7 % longer than the forward. The asked
-                         # 0.15 m/s was 1.6 times too fast, so every distance this module counted was 60 % too long
+CREEP_FWD_MS = 0.058    # what a forward creep really makes at that power, m/s, counted for the distance and the leash. Measured
+                         # 2026-12-20 with the ToF on a wall: 0.093-0.100 m/s on one floor (drive-2s, three runs, floor not recorded)
+                         # but 0.055-0.06 m/s in the hallway (laminate, four 0.5 m legs): the LOWER one, so the leash is never
+                         # overstated. It is floor-dependent ⚠️
+CREEP_BACK_MS = 0.100   # ... and a reverse creep: 0.104-0.106 on the first floor, about 0.10 in the hallway. The HIGHER one, so
+                         # it never counts less travel back than there was. The asked 0.15 m/s was 1.6-2.6 times too fast
 CREEP_MAX_M = 0.5        # the most one burst creeps
-CREEP_MAX_S = 6.0        # ... and the longest it takes over it (0.5 m takes 5.3 s at the measured speed: 5.0 cut it short)
+CREEP_MAX_S = 9.5        # ... and the longest it takes over it (0.5 m takes 8.6 s at the hallway's 0.058 m/s)
 CREEP_MIN_M = 0.05       # a creep shorter than this is not worth starting
 CREEP_AIM_DEG = 15.0     # creep only toward a person this near the nose (two ToF columns each side)
 CREEP_LEVEL = 2          # ... and only with this many sensors agreeing (person_track's held level)
@@ -253,8 +255,9 @@ class TrackSpin:
                 return self._end("MOVED CLOSER" if why == NEAR else why, hard=why != NEAR)
         elif look.near is not None and look.near >= RANGE_GOAL_M:
             return self._end("IN POSITION")
-        self.crept += CREEP_REAL_MS * dt
-        self.leash = max(0.0, self.leash + CREEP_REAL_MS * dt * (1.0 if fwd else -1.0))
+        v = CREEP_FWD_MS if fwd else CREEP_BACK_MS
+        self.crept += v * dt
+        self.leash = max(0.0, self.leash + v * dt * (1.0 if fwd else -1.0))
         if self.crept >= abs(self.want) or look.now - self.phase_at > CREEP_MAX_S:
             return self._end("MOVED CLOSER" if fwd else "MOVED BACK")
         return Cmd(v=CREEP_MS if fwd else -CREEP_MS)

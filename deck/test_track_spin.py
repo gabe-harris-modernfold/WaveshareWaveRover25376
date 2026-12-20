@@ -49,7 +49,7 @@ class World:
             self.now += DT
             cmd = t.step(self.look())
             self.turned += cmd.spin * DT
-            self.moved += cmd.v * (ts.CREEP_REAL_MS / ts.CREEP_MS) * DT      # the wheels make the measured speed, not the asked one
+            self.moved += cmd.v * ((ts.CREEP_FWD_MS if cmd.v > 0 else ts.CREEP_BACK_MS) / ts.CREEP_MS) * DT      # the wheels make the measured speed, not the asked one
             out.append(cmd)
             if until and until(cmd):
                 break
