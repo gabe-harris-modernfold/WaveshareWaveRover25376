@@ -166,3 +166,11 @@ The preflight refused the first attempt on a floor-looking zone that read 0.28 m
 the rule now ignores floor zones unless they read under half the nearest floor distance, and takes three frames. Facing
 the wall at 0.41 m it refused again on zones beside the rover's own hood (0.16-0.25 m, one frame in three): a "wall" under
 0.3 m that touches a zone seeing the rover itself is now ignored as spill.
+
+**`drive-2s --drive-power 0.09`, 2026-12-20, three runs** (`drive-2s-p09-1..3.jsonl`, wall 0.69 m ahead at the start): forward
+-0.18, -0.19, -0.20 m, back +0.20, +0.20, +0.21 m by the ToF. Over the command time that is 0.093-0.100 m/s forward
+and 0.104-0.106 m/s back (the wall starts to move about 0.4 s after the first command and keeps moving about 0.3 s
+after the stop), much more repeatable than the legs at 0.15. Net turn -3° to -5°; torn gyro reads 0, 3, 3 of about 100.
+These set `track_spin.CREEP_REAL_MS` (0.095 m/s, the speed the creep's distance is counted at; the 0.15 m/s it
+asked for was 1.6× too fast) and kept `BACK_SHARE` 0.5 (real travel back is about 0.55 of the forward).
+

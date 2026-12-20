@@ -23,7 +23,8 @@ What keeps the creep safe (the rover has one ToF, looking forward, and no wheel 
   of that distance (the leash), and only while it still points within BACK_TURN_DEG of the way it crept. A turn or
   the driver's own driving empties the leash. Somebody who walks up to a rover that never crept is not backed away
   from: it holds and says so.
-- Distances driven are what was asked of the wheels times the time (open loop) ⚠️, not measured.
+- Distances driven are the measured speed at the creep's power (CREEP_REAL_MS) times the time (open loop): three runs at
+  that power agreed within 5 %, but a different floor or battery level will change it ⚠️.
 
 This module only decides; rover_deck.App owns every stop (B, a trigger, NO LINK, a lost controller, another page, lost
 focus) and calls stop() or pause(). No pygame, so the tests call it directly.
@@ -49,13 +50,18 @@ MAX_TURNS = 2            # turns in one burst: the first, and one more if the pe
 RANGE_BAND_M = (1.0, 1.8)   # no creep while the person is this far: an AMG8833 pixel is 0.13 to 0.24 m wide there
 RANGE_GOAL_M = 1.4       # ... and a creep heads for this (a 0.45 m person is 2.5 thermal pixels; ToF ±5 % is 7 cm)
 CREEP_MS = 0.15          # creep speed asked of the wheels: T:1 0.09, a little over the 0.05 that just moves them
+CREEP_REAL_MS = 0.095    # ... and the speed it really makes at that power, m/s, measured with drive-2s --drive-power 0.09
+                         # against a wall (2026-12-20, three runs, 12.3 V, floor type not recorded): forward 0.093-0.100 m/s, back 0.104-0.106,
+                         # each leg within 5 % of the others and the reverse 5-7 % longer than the forward. The asked
+                         # 0.15 m/s was 1.6 times too fast, so every distance this module counted was 60 % too long
 CREEP_MAX_M = 0.5        # the most one burst creeps
-CREEP_MAX_S = 5.0        # ... and the longest it takes over it
+CREEP_MAX_S = 6.0        # ... and the longest it takes over it (0.5 m takes 5.3 s at the measured speed: 5.0 cut it short)
 CREEP_MIN_M = 0.05       # a creep shorter than this is not worth starting
 CREEP_AIM_DEG = 15.0     # creep only toward a person this near the nose (two ToF columns each side)
 CREEP_LEVEL = 2          # ... and only with this many sensors agreeing (person_track's held level)
 TOF_FRESH_S = 0.7        # a forward creep needs a ToF frame newer than this, every frame (it reads 5 a second)
-BACK_SHARE = 0.5         # it backs over at most this share of what it crept forward
+BACK_SHARE = 0.5         # it backs over at most this share of what it crept forward (the reverse runs 5-7 % longer than
+                         # the forward for the same time, so real travel back is about 0.55 of the forward: 1.8x spare)
 BACK_TURN_DEG = 15.0     # ... and only while it points within this of the way it crept
 
 OFF, WAIT, TURN, LOOK, CREEP = "off", "wait", "turn", "look", "creep"
@@ -247,8 +253,8 @@ class TrackSpin:
                 return self._end("MOVED CLOSER" if why == NEAR else why, hard=why != NEAR)
         elif look.near is not None and look.near >= RANGE_GOAL_M:
             return self._end("IN POSITION")
-        self.crept += CREEP_MS * dt
-        self.leash = max(0.0, self.leash + CREEP_MS * dt * (1.0 if fwd else -1.0))
+        self.crept += CREEP_REAL_MS * dt
+        self.leash = max(0.0, self.leash + CREEP_REAL_MS * dt * (1.0 if fwd else -1.0))
         if self.crept >= abs(self.want) or look.now - self.phase_at > CREEP_MAX_S:
             return self._end("MOVED CLOSER" if fwd else "MOVED BACK")
         return Cmd(v=CREEP_MS if fwd else -CREEP_MS)

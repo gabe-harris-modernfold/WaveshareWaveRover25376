@@ -67,6 +67,19 @@ cmd     = clamp(v_side / max_wheel_speed × 0.5)   max_wheel_speed = 0.85 m/s (c
 
 Both sides are scaled together when saturated, to keep curvature. Commands below `deadband` are sent as 0.
 
+## Measured straight-line travel (drive-2s, 2026-12-20)
+
+Open loop, no encoders: distance from the ToF's change against a wall (`deck/human_trials.py record drive-2s --drive`,
+[guide](../../guides/human-sensing-trials.md)); the floor type was not recorded, battery 12.3 V reading.
+
+| `T:1` L=R | Runs | Forward leg (2 s) | Reverse leg (2 s) | Note |
+|---|---|---|---|---|
+| 0.09 | 3 | 0.189, 0.195, 0.203 m (0.093-0.100 m/s) | 0.201, 0.208, 0.213 m (0.104-0.106 m/s) | Repeatable within 5 %; the reverse is 5-7 % longer. The kinematics above would predict 0.15 m/s: it is 1.6× too fast at this power |
+| 0.15 | 2 | 0.1 and 0.36 m | 0.3 and 0.45 m | Not repeatable: a 2 s leg is 0.1-0.45 m |
+
+So very low power (near the deadband) gave the steadier travel here. The Rover Deck's tracking spin counts its creep with
+the measured 0.095 m/s (`track_spin.CREEP_REAL_MS`). A different floor or battery level will change these ⚠️.
+
 ## Calibration procedure (to do on your unit)
 
 1. Elevate the rover. Send `{"T":1,"L":0.5,"R":0.5}` and measure wheel rpm with a tachometer or video. This settles 66 vs 200 rpm.
