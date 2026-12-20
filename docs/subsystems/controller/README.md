@@ -124,7 +124,7 @@ a sensor that stops answering is marked absent, and present again when it answer
   SEN0628 on the Zero's bus 3 no longer applies. Both new devices need custom firmware: a ToF read for the reflex safety
   layer (and forwarding in a feedback frame), and an eyes driver for the emotes.
 - **Supply:** P1's 3.3 V comes from the board's AMS1117-3.3 that also feeds the ESP32. Added load is about 80 mA (SEN0628)
-  plus 15 mA at most (eyes), plus the AS7341 board (a few mA, more if its white LEDs run from this rail ⚠️), plus the SEN0610 radar (not published ⚠️), plus the AMG8833 (about 4.5 mA), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
+  plus 15 mA at most (eyes), plus the AS7341 board (a few mA, more if its white LEDs run from this rail ⚠️: up to 20 mA more for under 2 s during an emote light flash or a lit `T:149` reading), plus the SEN0610 radar (not published ⚠️), plus the AMG8833 (about 4.5 mA), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
 - **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the AMG8833 board's 10 k, the OLED module's and the eyes' own (values
   unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.78 k in total with the AS7341 and AMG8833 (more if the radar has its own), about 4.2 mA sink at 3.3 V. That is a
   little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.

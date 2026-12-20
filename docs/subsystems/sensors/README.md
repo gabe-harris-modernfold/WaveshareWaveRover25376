@@ -227,7 +227,16 @@ library [Adafruit_CircuitPython_AS7341](https://github.com/adafruit/Adafruit_Cir
 one `T:1009` with raw counts for F1–F8, clear and NIR. It uses raw registers: two SMUX passes (F1–F4, then F5–F8,
 each with clear and NIR), ATIME 29 / ASTEP 599 = **50 ms** per pass, default gain **128×**, and `"sat":1` if any
 channel reaches the 18 000-count ceiling. At start-up it **switches the LED driver off** (CONFIG 0x70 bit 3 and LED 0x74
-bit 7 cleared), and it never turns the LEDs on. Register map and SMUX tables are from Adafruit_AS7341 (BSD).
+bit 7 cleared). Register map and SMUX tables are from Adafruit_AS7341 (BSD).
+
+**LEDs (2026-12-20, built, not yet flashed or tried on the unit ⚠️).** `asLedSet(mA)` drives the chip's LED current
+sink: off, or 4 to 20 mA in 2 mA steps (LED register 0x74: bit 7 on, bits 6:0 = (mA − 4) / 2; CONFIG 0x70 bit 3 hands
+the LDR pin to that register; both are in the 0x60–0x74 bank behind CFG0 0xA9 bit 4;
+[datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf) register tables). 20 mA is the firmware's limit
+(`AS_LED_MAX_MA`). Two users: `{"T":149,"led":8}` lights the LEDs for that one reading (the floor-colour use), and the
+eyes' auto emote plays short [light flashes](../payloads/jd-rgb-eyes.md#emote-engine-20-animated-emotes-2026-12-20) on
+them. Readings without `"led"` are always taken with the LEDs off. Whether this board's two LEDs hang on the LDR pin
+is still unverified ⚠️; a lit reading against a dark one will show it.
 
 First readings on the bench (board on USB power, sensor facing the room, room lighting, nothing recorded about the
 light source ⚠️):
@@ -379,6 +388,23 @@ plausible but range is noisy: smooth both on the server (for example over 0.5–
 Not checked: an empty room, range against a tape, the walk path.
 After a save, two `restart`s in a row left the module silent on I²C (`err` −1) for about 3–5 s; it then came
 back with the saved settings. Leave a few seconds after a save before the next radar command.
+
+## Human sensing: how the sensors are combined (2026-12-20)
+
+The radar gives presence, range and speed. The thermal array gives a bearing and tells a warm body from other heat. The
+ToF gives an accurate range, a width and what moved. The gyro says when the rover turns. `deck/person_track.py`
+follows one person over time from all four:
+
+- The thermal background is learned while parked.
+- The radar is smoothed over 1 s and ignored while driving.
+- The range is the ToF's when it agrees.
+- Motion comes from the range trend.
+- The level is held, so it does not flicker.
+
+The Deck's SCOPE page runs it. `deck/human_trials.py` records trials and replays, scores and tunes them offline. The
+trial protocol, which sensor capability is used and which is not (the HUSKYLENS 2 is the largest unused one), and the
+results: [human-sensing-trials.md](../../guides/human-sensing-trials.md). Thresholds are unverified ⚠️ (open
+question 42).
 
 ## P1 sensors in T:1001: background reads (project firmware, 2026-12-19)
 

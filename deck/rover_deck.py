@@ -32,6 +32,7 @@ from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
 from session_log import SessionLog  # noqa: E402
 import perception as pc  # noqa: E402
+import person_track as pt  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -59,7 +60,6 @@ SCOPE_IMU_POLL_S = 0.15      # T:126 on the SCOPE page, for the compass ring
 SENSE_REFRESH_S = 5.0        # T:152 is sent again this often while the SCOPE page is up (the board may have rebooted)
 RADAR_RETRY_S = 6.0          # a radar mode change is asked for at most this often
 RADAR_SETTLE_S = 2.0         # ... and the change back, after the page closes, waits this long after the last one
-SWEEP_DPS = 120.0            # the scope's sweep line: one turn in 3 s
 PAGES = ("main", "data", "scope")   # Y (or the header button) steps through these; driving carries on in all three
 SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
@@ -110,9 +110,16 @@ WARN_OK_RECT = (420, 512, 440, 60)
 DATA_RECT = (880, 22, 130, 52)  # header, above the CONTROLS panel: DATA page on and off (or Y)
 BOOST_RECT = (735, 22, 130, 52) # header, left of DATA: BOOST on and off (tap only)
 BOOST_K = 1.7                   # BOOST: top speed x1.7 (0.30 -> 0.51 m/s at the default; x1.5 felt a little weak, 2026-12-18)
-ROW_Y0, ROW_DY = 170, 56       # controls panel rows
-SCOPE_AT, SCOPE_R, SCOPE_RP = (640, 450), 250, 196   # SCOPE page: centre, disc radius, plot radius (the rim is the compass)
-SCOPE_FLOOR = (9, 14, 10)      # the scope's plot: black with a little green in it
+ROW_Y0, ROW_DY = 170, 52       # controls panel rows (11 of them)
+FACES = ("auto",) + c.EYES_EMOTES   # D-pad left and right step through these: "auto" lets the rover pick its own emote
+TOF_RECT = (60, 466, 276, 278)      # SCOPE page: the ToF DEPTH card. A tap opens it out ...
+BIG_RECT = (8, 110, 1264, 672)      # ... over everything between the two caution tapes, and a tap there closes it
+VIEW_DARK = (19, 18, 15)       # the drive view's floor where the ToF does not look
+VIEW_FLOOR = (36, 34, 28)      # ... and inside its field of view
+SEEN = (24, 62, 38)            # floor the ToF has seen (drive view), open space (plan): dark green
+SEEN_EDGE = (40, 96, 58)
+OPEN = (17, 42, 27)            # the plan: a column with no return at all, so probably open
+HOLE = (86, 18, 14)            # a drop: the floor is missing
 
 
 # ---------------------------------------------------------------- config
@@ -171,6 +178,7 @@ class Link:
         self.spin = SpinLoop()
         self.gz: Optional[float] = None
         self.gz_at = 0.0
+        self.turned = 0.0             # the gyro's turn rate added up, degrees, + = counter-clockwise (the scan spin)
         self.compass = Compass()      # heading from the magnetometer and gyro in every T:1002
         self.v_hist: deque = deque(maxlen=int(VHIST_S / POLL_S) + 20)   # (time, volts) for the dash graph
         self.log = SensorLog()        # every reading, for the DATA page
@@ -256,6 +264,8 @@ class Link:
         elif msg.get("T") == 1012:
             self.senses.add_status(msg)
         elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
+            if self.gz is not None and now - self.gz_at < 0.5:     # add the turn up (between two readings close together)
+                self.turned += (self.gz + float(msg["gz"])) / 2.0 * (now - self.gz_at)
             self.gz, self.gz_at = float(msg["gz"]), now
             self.compass.update(msg.get("mx"), msg.get("my"), self.gz, self.gz_at)
             self.log.add(now, "hdg", self.compass.heading)
@@ -430,14 +440,14 @@ class DemoTransport:
                      "rad": self.stream["rad"], "fb": 0, "fbms": 0, "present": list(pc.KEYS)})
         if cmd.get("T") == 150 and self._h:
             self.radar_mode = cmd.get("m", self.radar_mode)
-            self._h(dict(pc.demo_scene(time.monotonic(), self.radar_mode)["rad"], T=1010, ok=1))
+            self._h(dict(pc.demo_scene(time.monotonic(), self.radar_mode, self.yaw)["rad"], T=1010, ok=1))
         if cmd.get("T") == 130 and self._h:
             msg = {"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v}
             now = time.monotonic()
             scene = None
             for k, key in (("tof", "tof"), ("amg", "amg"), ("as7341", "as"), ("rad", "rad")):
                 if self.stream[k] and now >= self._due.get(k, 0.0):      # each new reading rides once
-                    scene = scene or pc.demo_scene(now, self.radar_mode)
+                    scene = scene or pc.demo_scene(now, self.radar_mode, self.yaw)
                     msg[key] = scene[key]
                     self._due[k] = now + self.stream[k] / 1000.0
             self._h(msg)
@@ -512,6 +522,12 @@ class RealPad:
             return False
 
 
+def mix(a: tuple, b: tuple, k: float) -> tuple:
+    """Colour a on its way to colour b: k = 0 is a, 1 is b."""
+    k = min(1.0, max(0.0, k))
+    return tuple(int(x + (y - x) * k) for x, y in zip(a, b))
+
+
 def vgraph_view(pts, now: float, prev=None, ease: float = VG_EASE) -> tuple:
     """(seconds, low V, high V) for the voltage graph. Time covers the readings (VG_MIN_T to VHIST_S); volts cover
     their lowest to highest with a fifth of the range spare at each side, at least VG_MIN_SPAN tall, so a flat
@@ -537,6 +553,8 @@ class App:
         self.estop = False
         self.focused = True
         self.lights = False
+        self.emote = 0                # index into FACES: 0 is AUTO, what the rover does at power-on
+        self.emote_sent = False       # the choice has reached the rover on this link
         self.running = True
         self.start_down: Optional[float] = None
         self.drive = (0.0, 0.0)       # what is sent: eased toward target by the smoother
@@ -564,10 +582,19 @@ class App:
         self.heat_view: Optional[tuple] = None  # thermal camera: its (cold, hot) scale, eased frame to frame
         self.heat_img: tuple = (None, None)     # ... the smooth picture of the newest frame (without numpy)
         self.heat_flow = heat_flow.HeatFlow() if heat_flow else None   # ... and the frames in between readings
-        self.depth_m: Optional[float] = None    # ToF DEPTH: how far ahead the view reaches, metres, eased
-        self.depth_fit: Optional[tuple] = None  # ... and the picture's extent (across, bottom, top), metres, eased
-        self.scope_bg = None          # the scope's bezel, disc and range rings, drawn once
-        self.scope_fx = None          # the see-through layer for the sweep, the fan and the returns
+        self.tracker = pt.Tracker()             # the person, followed over time from the radar, thermal and ToF
+        self.tof_big = False          # SCOPE page: the ToF DEPTH card opened out over the page (a tap on it)
+        self.tof_steady = pc.Steady()   # ... the ToF frames steadied and eased, so the views do not flash
+        self.glides: dict = {}        # ... and other drawn values on their way to what was read (glide())
+        self.fades: dict = {}         # ... and ones that also fade in and out (appear())
+        self.plan_goal = pc.PLAN_FAR_M   # the top-down plan: how far ahead it should show, metres ...
+        self.plan_m: Optional[float] = None   # ... and how far it shows now, eased toward that
+        self.scan: Optional[pc.Scan] = None   # SCOPE page: the last scan spin's all-round map, until the rover drives off
+        self.scanning = False         # ... a scan spin is turning the rover now (A held)
+        self.scan_from = 0.0          # ... the link's added-up turn when it began
+        self.scan_stamp = None        # ... the last ToF frame it took in
+        self.scan_moved = 0.0         # ... how far the rover has been driven since, metres (from what was asked of it)
+        self.scan_at: Optional[float] = None
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -725,6 +752,7 @@ class App:
                 self.change(10 if name == "rb" else -10)
         elif name == "b":
             self.estop = True
+            self.scanning = False     # B ends a scan spin for good: A has to be pressed again
             self.smooth.reset()
             self.drive = (0.0, 0.0)
             self.link.set_drive(0.0, 0.0, hard=True)
@@ -732,10 +760,14 @@ class App:
             self.lights = not self.lights
             v = 255 if self.lights else 0
             self.link.send_once(c.io_pwm(v, v))
+        elif name == "a" and self.mode == "scope":
+            self.start_scan()         # the scan spin: it turns only while A stays held (update)
         elif name == "y":             # dash -> DATA -> SCOPE -> dash (driving carries on in all three)
             self.mode = PAGES[(PAGES.index(self.mode) + 1) % len(PAGES)]
         elif name == "engine":        # a tap on the D-pad row: the next volume, round
             self.step_engine(1, wrap=True)
+        elif name == "face":          # a tap on the face row: the next emote, round
+            self.step_face(1)
         elif name == "back":
             self.open_settings()
         elif name == "start":
@@ -744,7 +776,9 @@ class App:
     def on_hat(self, x: int, y: int) -> None:
         if self.mode in PAGES:
             if y:
-                self.step_engine(y)            # D-pad up and down: engine sound volume (left and right kept for emotes)
+                self.step_engine(y)            # D-pad up and down: engine sound volume
+            if x:
+                self.step_face(x)              # D-pad left and right: the rover's face (JD eyes emote)
             return
         if self.mode != "settings":
             return
@@ -781,7 +815,8 @@ class App:
         return [("LT/RT", "Go", True, ""), ("L stick", "Point", True, ""),
                 ("R stick", "Steer", True, ""), ("Let go", "STOP", True, ""), ("B", "STOP", True, "b"),
                 ("X", "Lights " + ("ON" if self.lights else "off"), True, "x"), ("Y", "Data", True, "y"),
-                ("D-pad", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"), ("View", "Settings", True, "back"),
+                ("D-pad U/D", "Engine " + self.cfg.get("engine", "loud").upper(), True, "engine"),
+                ("D-pad L/R", "Face AUTO" if self.emote == 0 else FACES[self.emote].upper(), True, "face"), ("View", "Settings", True, "back"),
                 ("Start", "Quit (hold)", True, "")]
 
     def targets(self) -> list:
@@ -794,10 +829,42 @@ class App:
         bx, by = self.bee_at
         data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost()),
                 ((bx - 50, 4, 120, 84), lambda dx, w: self.toggle_fx())]
+        if self.mode == "scope":      # the ToF DEPTH card opens out over the page, and closes again
+            return data + [(BIG_RECT if self.tof_big else TOF_RECT, lambda dx, w: self.toggle_tof())]
         if self.mode != "main":
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
                        for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
+
+    def start_scan(self) -> None:
+        """A pressed on the SCOPE page: begin a scan spin. The rover turns on the spot, slowly, one full turn, while the
+        ToF maps what is round it (perception.Scan). It is the one move the app makes for the driver, so it is held on
+        a button like every other: it turns only while A stays down, and letting go, B, a trigger, a lost link, a
+        lost controller, another page or another window each end it, and none of them starts it again."""
+        if self.pad and self.link.ok and self.focused and not self.estop and not self.held():
+            self.scan, self.scanning = pc.Scan(), True
+            self.scan_from, self.scan_stamp, self.scan_moved, self.scan_at = self.link.turned, None, 0.0, None
+
+    def scan_step(self) -> None:
+        """One frame of a scan spin: take in a new ToF frame at the bearing it was taken, and stop after a full turn."""
+        link = self.link
+        turned = link.turned - self.scan_from                 # + = counter-clockwise, as the gyro counts
+        self.scan.turned = abs(turned)
+        hit = link.senses.last.get("tof")
+        if hit and hit[0] != self.scan_stamp and time.monotonic() - hit[0] < 0.5:
+            self.scan_stamp = hit[0]
+            self.scan.add(self.zones_of(hit[1]), -(turned - (link.gz or 0.0) * pc.SCAN_LAG_S))
+        if abs(turned) >= pc.SCAN_TURN:
+            self.scanning = False                             # all the way round: done (A has to be pressed again)
+
+    def zones_of(self, tof) -> Optional[list]:
+        """A ToF reading turned the way the sensor sits and sorted into floor, walls, drops and the rover itself."""
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        return pc.tof_zones(d, self.tof_height(), self.tof_own())
+
+    def toggle_tof(self) -> None:
+        """The ToF DEPTH card, big or small. It only changes what is drawn: driving carries on either way."""
+        self.tof_big = not self.tof_big
 
     def step_engine(self, step: int, wrap: bool = False) -> None:
         """Engine sound volume: off, low, med, loud. Saved for the next start."""
@@ -807,6 +874,17 @@ class App:
         if VOLUMES[i] != lvl:
             self.cfg["engine"] = VOLUMES[i]
             save_config(self.cfg)
+
+    def step_face(self, step: int) -> None:
+        """The rover's face, on the JD eyes: AUTO (the rover picks its own emote from what it is doing, as it does at
+        power-on), then each of the 20 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
+        self.emote = (self.emote + step) % len(FACES)
+        self.send_face()
+
+    def send_face(self) -> None:
+        cmd = c.eyes_engine(auto=True) if self.emote == 0 else c.eyes_engine(emote=self.emote, auto=False)
+        self.link.send_once(cmd)
+        self.emote_sent = bool(self.link.ok)
 
     def toggle_fx(self) -> None:
         """The bee: the whole muscle-car sound (the V8, its bangs, pops, limiter, blow-off, whine and the tyre sounds)
@@ -874,6 +952,10 @@ class App:
     def update(self) -> None:
         if self.start_down and time.monotonic() - self.start_down >= 1.0:
             self.running = False
+        if not self.link.ok:
+            self.emote_sent = False   # the rover may have restarted (it starts on AUTO): tell it again when it is back
+        elif not self.emote_sent:
+            self.send_face()
         held = self.held()
         if self.estop and not held:
             self.estop = False        # S3: the stop clears only after the trigger is released
@@ -881,6 +963,7 @@ class App:
             self.need_release = False
         v = w = 0.0
         glide = False                 # True: ease to what is asked; False: a hard stop, sent at once
+        scanning = False              # True: this frame is part of a scan spin
         now = self.clock()
         driving = False
         if not self.pad:
@@ -891,6 +974,10 @@ class App:
             self.status = "NO LINK"
         elif self.estop:
             self.status = "STOPPED: LET GO"
+        elif self.scanning and not held and self.mode == "scope" and self.pad.button("a"):
+            self.status = "SCANNING"           # the scan spin: a slow turn on the spot for as long as A is held
+            w = pc.SCAN_DPS / SPIN_DPS_PER_RADS
+            glide = scanning = True
         elif not held:
             self.status = "SQUEEZE TO GO"
             glide = True                       # letting go glides to a stop over GLIDE_S (user choice, 2026-12-18)
@@ -904,10 +991,18 @@ class App:
             glide = True
         if not driving:
             self.od.reset()                    # stopped, paused, B, no link: overdrive is off and must re-arm
+        if scanning:
+            self.scan_step()
+        self.scanning = self.scanning and scanning   # anything that interrupts a scan spin ends it for good
+        if self.scan and not self.scanning:    # the map only holds where it was made: count how far the rover has gone
+            self.scan_moved += abs(self.drive[0]) * (0.0 if self.scan_at is None else max(0.0, min(0.2, now - self.scan_at)))
+            if self.scan_moved > pc.SCAN_KEEP_M:
+                self.scan = None
+        self.scan_at = now
         self.target = (round(v, 2), round(w, 2))
         spin = 0.0
         if glide and v == 0.0 and w != 0.0 and self.gyro_spin:
-            spin = spin_target_dps(w, self.throttle(), self.cfg["angular"])   # a spin on the spot: held on the gyro
+            spin = pc.SCAN_DPS if scanning else spin_target_dps(w, self.throttle(), self.cfg["angular"])   # held on the gyro
             self.smooth.reset()                # the link eases the spin; on release nothing is left to glide
             self.spun = True
         elif glide:
@@ -1417,28 +1512,92 @@ class App:
         return (0, 8)
 
     def draw_scope(self) -> None:
-        """One scope with the rover in the middle and its nose up: the compass round the rim, the ToF's eight columns
-        as a fan ahead, the radar's range as an arc across its beam, the thermal hot spot as a bearing line. The
-        thermal camera, the ToF depth mesh, the light spectrum and the contact verdict sit in the corners."""
-        self.panel(40, 110, 1200, 650, "PERCEPTION")
-        self.status_chip()
+        """What the rover perceives. In the middle, what is ahead from above and to scale (the plan), under a heading
+        tape. Round it: the thermal camera, the ToF drive view, the light spectrum and the contact verdict. A tap on
+        the ToF card opens it out over the whole page, with the plan beside it."""
+        pg = self.pg
         now = time.monotonic()
         sn = self.link.senses
         tof, amg, spec, rad = (sn.get(k, now) for k in pc.KEYS)
-        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
-        cols = pc.tof_columns(d, self.tof_rows())
-        hot = pc.hot_spot(t)
-        fix = pc.assess(cols, hot, rad)
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else 0.0
+        self.tof_steady.push(sn.last.get("tof", (None,))[0], d, now, self.tof_height(), self.tof_own(),
+                             turning=abs(gz) > pc.TOF_TURN_DPS)
+        calm = self.tof_steady.view(now)                      # the frame steadied and eased: what the views draw
+        zones = calm.zones if calm else None
+        fix = self.track(d, t, rad, now)
         glide = self.heat_glide(t, now)
-        self.draw_thermal(60, 166, 276, 290, t, hot, glide, now)
-        self.draw_depth(60, 466, 276, 278, d, now)
+        heat, blob = None, fix["blob"]                        # the warm blob the tracker picked (not just the warmest)
+        if blob:
+            b = fix["bearing"] if (fix["thermal"] and fix["bearing"] is not None) else pc.bearing_of(blob["col"], pc.AMG_FOV)
+            heat = {"col": blob["col"], "row": blob["row"], "c": blob["c"], "delta": blob["rise"], "bearing": b}
+            if glide and glide.hot and abs(glide.col - blob["col"]) <= 1.5:   # the bearing line glides with the card
+                heat.update(c=glide.peak, bearing=b + pc.bearing_of(glide.col, pc.AMG_FOV) - pc.bearing_of(blob["col"], pc.AMG_FOV))
+        any_data = any((tof, amg, spec, rad))
+        hdg, hdg_text = self.heading(now)
+        if self.tof_big:
+            self.draw_tof_big(calm, fix, heat, rad, any_data, now, hdg_text or "NO COMPASS")
+            return
+        self.panel(40, 110, 1200, 650, "PERCEPTION")
+        self.status_chip()
+        self.draw_thermal(60, 166, 276, 290, t, pc.hot_spot(t), glide, now)
+        self.draw_depth(*TOF_RECT, calm, now)
         self.draw_light(944, 166, 276, 290, spec, now)
-        self.draw_contact(944, 466, 276, 278, fix, rad, hot, d, t, now)
-        if hot and glide and glide.hot:                       # the bearing line glides with the thermal card
-            hot = dict(hot, col=glide.col, row=glide.row, c=glide.peak)
-            fix = dict(fix, bearing=pc.bearing_of(glide.col, pc.AMG_FOV))
-        self.draw_plot(fix, cols, hot, rad, any((tof, amg, spec, rad)), now)
+        self.draw_contact(944, 466, 276, 278, fix, rad, heat, zones, t, now)
+        if hdg is None:
+            pg.draw.rect(self.screen, BLK, (346, 166, 588, 76), border_radius=8)
+            self.text("NO COMPASS", 30, FAINT, 640, 204, "center")
+        else:
+            self.draw_compass(346, 166, 588, 76, hdg)
+        self.draw_plan(pg.Rect(346, 250, 588, 494), calm, fix, heat, rad, any_data, now, hdg_text)
+
+    def glide(self, key: str, value, now: float, tau: float = 0.25):
+        """A drawn number on its way to the one just read, so it slides instead of jumping (perception.ease). None
+        forgets it: the next value starts where it is."""
+        if value is None:
+            self.glides.pop(key, None)
+            return None
+        shown, at = self.glides.get(key, (None, now))
+        shown = pc.ease(shown, float(value), min(0.25, now - at), tau)
+        self.glides[key] = (shown, now)
+        return shown
+
+    def appear(self, key: str, value, now: float, tau: float = 0.25) -> tuple:
+        """glide() for a thing that comes and goes: (the number as drawn, 0..1 how much of it is there). It fades in
+        when a value comes and out, where it last was, when the value goes; (None, 0.0) once it has gone."""
+        shown, level, at = self.fades.get(key, (None, 0.0, now))
+        dt = min(0.25, now - at)
+        if value is None:
+            level -= dt / pc.TOF_FADE_S
+            if shown is None or level <= 0.0:
+                self.fades.pop(key, None)
+                return None, 0.0
+        else:
+            level, shown = min(1.0, level + dt / pc.TOF_FADE_S), pc.ease(shown, float(value), dt, tau)
+        self.fades[key] = (shown, level, now)
+        return shown, level
+
+    def track(self, d, t, rad, now: float) -> dict:
+        """The person tracker (person_track) fed with the newest readings, each used once (by its arrival time)."""
+        sn = self.link.senses
+        stamps = {}
+        for k in ("tof", "amg", "rad"):
+            hit = sn.last.get(k)
+            if hit is not None:
+                stamps[k] = hit[0]
+        gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else None
+        return self.tracker.update(now, d=d, t=t, rad=rad, stamps=stamps, parked=self.still(), gz=gz,
+                                   rows=self.tof_rows())
+
+    def heading(self, now: float) -> tuple:
+        """The compass heading if it is fresh, and the words for it: (degrees or None, "HDG 045° NE" or "")."""
+        cp = self.link.compass
+        if cp.heading is None or now - cp.at >= 2.0:
+            return None, ""
+        rose = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[int((cp.heading + 22.5) // 45) % 8]
+        note = "" if cp.fits or self.cfg.get("mag_centre") else "  SPIN TO CAL"
+        return cp.heading, f"HDG {cp.heading:03.0f}° {rose}{note}"
 
     def heat_glide(self, t, now: float):
         """The thermal picture for this 60 Hz frame (heat_flow.View): between readings, the last one blended and slid
@@ -1452,150 +1611,187 @@ class App:
         self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", pc.AMG_FLIP)))
         return self.heat_flow.view(now)
 
-    def scope_base(self):
-        """The parts of the scope that never move: chrome bezel, black disc, range rings, beam edges."""
-        pg, R, RP = self.pg, SCOPE_R, SCOPE_RP
-        n = 2 * (R + 16)
-        m = n // 2
-        bg = pg.Surface((n, n), pg.SRCALPHA)
-        pg.draw.circle(bg, (0, 0, 0), (m + 3, m + 5), R + 11)
-        pg.draw.circle(bg, CHROME_DK, (m, m), R + 11)
-        pg.draw.circle(bg, CHROME, (m, m), R + 8)
-        pg.draw.arc(bg, (250, 250, 245), (m - R - 8, m - R - 8, 2 * R + 16, 2 * R + 16), math.radians(95), math.radians(175), 4)
-        pg.draw.circle(bg, CHROME_DK, (m, m), R + 2)
-        pg.draw.circle(bg, BLK, (m, m), R)
-        pg.draw.circle(bg, SCOPE_FLOOR, (m, m), RP)
-        for fov, reach in ((pc.TOF_FOV, pc.scope_frac(3.5)), (pc.RAD_FOV, 1.0)):      # beam edges: ToF, radar
-            for side in (-1, 1):
-                a = math.radians(side * fov / 2)
-                pg.draw.line(bg, CHIP, (m + 14 * math.sin(a), m - 14 * math.cos(a)),
-                             (m + RP * reach * math.sin(a), m - RP * reach * math.cos(a)), 1)
-        pg.draw.line(bg, CHIP, (m - RP, m), (m + RP, m), 1)
-        pg.draw.line(bg, CHIP, (m, m), (m, m + RP), 1)
-        s, self.screen = self.screen, bg
-        try:
-            for metres in (1, 2, 4, 8):
-                r = round(RP * pc.scope_frac(metres))
-                pg.draw.circle(bg, YEL_DIM, (m, m), r, 1)
-                self.text(f"{metres} m", 22, FAINT, m - r + 5, m - 2, "bottomleft")   # along the left beam, clear of the plot
-        finally:
-            self.screen = s
-        pg.draw.circle(bg, YEL_DIM, (m, m), RP, 2)
-        return bg
-
-    def draw_plot(self, fix: dict, cols, hot, rad, any_data: bool, now: float) -> None:
+    def draw_plan(self, area, calm, fix: dict, hot, rad, any_data: bool, now: float, foot: str = "") -> None:
+        """What is ahead, from above and to scale, the rover at the bottom with its nose up. Green is open space out
+        to each ToF column's nearest wall (a thick yellow bar); what lies behind a wall stays dark. The two white
+        lines are the path the rover sweeps if it drives straight on, the red bar across them is where it ends, with
+        the distance. Red patches are drops, dashes are things overhead. The radar's range is an arc across its beam
+        (it has no bearing), the thermal hot spot a dashed bearing line. The view is 4 m, or 2 m once a wall is close.
+        After a scan spin (hold A) the rover moves to the middle and the plan shows all round it, 4 m each way: what
+        the spin saw in dimmer green and yellow, turning as the rover turns, with a bright green arc on the rim at each
+        opening and how wide it is. The map goes once the rover has driven off the spot.
+        calm is the ToF frame steadied and eased (perception.Steady): walls and the path's end slide to where they
+        are read, and come and go by fading, so nothing flashes."""
         pg, s = self.pg, self.screen
-        (cx, cy), R, RP = SCOPE_AT, SCOPE_R, SCOPE_RP
-        if self.scope_bg is None:
-            self.scope_bg = self.scope_base()
-            self.scope_fx = pg.Surface((2 * RP + 2, 2 * RP + 2), pg.SRCALPHA)
-        s.blit(self.scope_bg, (cx - R - 16, cy - R - 16))
-        fx, o = self.scope_fx, RP + 1
-        fx.fill((0, 0, 0, 0))
-        sweep = (now * SWEEP_DPS) % 360.0
+        zones = calm.zones if calm else None
+        walls = pc.tof_nearest(zones) or [None] * 8
+        drawn = calm.walls if calm else [(None, 0.0)] * 8     # each column's wall as drawn: (metres, 0..1 there)
+        self.plan_goal = pc.plan_range(min((z.x for z in walls if z), default=None), self.plan_goal)
+        self.plan_m = self.glide("plan", self.plan_goal, now, 0.3)   # the zoom glides between the two
+        pg.draw.rect(s, BLK, area, border_radius=8)
+        inner = area.inflate(-8, -8)
+        tail = 0.27                                           # metres kept behind the ToF, for the rover itself
+        th = math.tan(math.radians(pc.TOF_FOV / 2))
+        k = min(inner.h / (self.plan_m + tail), (inner.w / 2 - 4) / (self.plan_m * th))   # pixels per metre
+        ox, oy = inner.centerx, inner.bottom - tail * k
+        scan, reach = self.scan, pc.TOF_NONE_MM / 1000.0
+        if scan:                                              # all round: the rover in the middle, 4 m each way
+            k = (min(inner.w, inner.h) / 2 - 6) / reach
+            ox, oy = inner.centerx, inner.centery
+        top = (oy - inner.y) / k + 0.05                       # metres ahead at the top edge
 
-        def at(b: float, r: float, ox: float = o, oy: float = o) -> tuple:
-            """A point at bearing b (degrees clockwise from the nose, which is up) and r pixels out."""
-            a = math.radians(b)
-            return (ox + r * math.sin(a), oy - r * math.cos(a))
+        def at(x: float, y: float) -> tuple:
+            return (ox + y * k, oy - x * k)
 
-        def glow(b: float) -> float:
-            """1 just after the sweep has passed bearing b, fading until it comes round again."""
-            return 0.4 + 0.6 * (1.0 - ((sweep - b) % 360.0) / 360.0) ** 2
+        def ray(b: float, r: float) -> tuple:
+            """A point r metres out at bearing b (degrees right of the nose)."""
+            return at(r * math.cos(math.radians(b)), r * math.sin(math.radians(b)))
 
-        def sector(b0: float, b1: float, r0: float, r1: float, steps: int = 4) -> list:
-            arc = [b0 + (b1 - b0) * i / steps for i in range(steps + 1)]
-            return [at(b, r1) for b in arc] + [at(b, r0) for b in reversed(arc)]
+        s.set_clip(inner)
+        pg.draw.polygon(s, VIEW_FLOOR, [at(0, 0), at(top, -top * th), at(top, top * th)])   # the ToF's view: not known
+        step = math.radians(pc.TOF_FOV / 8)
+        ahead, what, said = (calm.ahead, calm.what, calm.said) if calm else (None, "", None)
+        ways = []
+        if scan:
+            turn = self.scan_from - self.link.turned          # degrees the nose has turned clockwise since the scan began
+            for i, r in enumerate(scan.bins):                 # what the spin saw: open space, and what ends it
+                if r is not None:
+                    b0, b1 = i * pc.SCAN_BIN - turn - 0.3, (i + 1) * pc.SCAN_BIN - turn + 0.3
+                    pg.draw.polygon(s, OPEN, [at(0, 0), ray(b0, min(r, reach)), ray(b1, min(r, reach))])
+                    if r < reach:
+                        pg.draw.line(s, YEL_DIM, ray(b0, r), ray(b1, r), 4)
+            ways = [] if self.scanning else scan.openings()
+            for mid, span, across in ways:                    # the ways out: an arc on the rim, and how wide
+                n = max(2, int(span / 5))
+                pg.draw.lines(s, GOOD, False, [ray(mid - turn - span / 2 + span * j / n, reach * 0.985) for j in range(n + 1)], 7)
+            for m in range(1, int(reach) + 1):
+                pg.draw.circle(s, CHIP, (ox, oy), int(m * k), 1)
+        if zones is not None:
+            for c in range(8):                                # open space out to each column's nearest wall
+                t0, t1 = math.tan(-4 * step + c * step), math.tan(-3 * step + c * step)
+                xe = min(drawn[c][0], top)
+                pg.draw.polygon(s, SEEN if any(zones[c::8]) else OPEN, [at(0, 0), at(xe, xe * t0), at(xe, xe * t1)])
+        grid = 0.5 if (self.plan_goal <= pc.PLAN_NEAR_M and not scan) else 1.0
+        for i in range(1, int(top / grid) + 1):               # a line across every half metre (every metre zoomed out)
+            py = oy - i * grid * k
+            if not scan:                                      # (all round: the rings are the scale)
+                pg.draw.line(s, CHIP, (inner.x, py), (inner.right, py), 1)
+            self.text(f"{i * grid:g} m", 22, FAINT, inner.x + 6, py - 2, "bottomleft")
+        here = bool(rad and fix["radar"] and fix["mode"] == 0)   # presence mode: someone is in the beam, somewhere
+        beam = tuple(int(c * (0.6 + 0.4 * math.sin(now * 4.0))) for c in OD_COL) if here else CHIP
+        for side in (-1, 1):                                  # the radar's beam edges
+            pg.draw.line(s, beam, at(0, 0), ray(side * pc.RAD_FOV / 2, top * 2), 3 if here else 1)
+        for z, lv in (calm.drawn if calm else ()):
+            if z.kind == "drop" and z.near < top:             # no floor where there should be some
+                a, b, f = z.y0 / z.x, z.y1 / z.x, min(z.far, top)
+                hole = [at(z.near, z.near * a), at(z.near, z.near * b), at(f, f * b), at(f, f * a)]
+                pg.draw.polygon(s, mix(SEEN, HOLE, lv), hole)
+                pg.draw.polygon(s, mix(SEEN, BAD, lv), hole, 2)
+        over = pc.tof_nearest(zones, ("over",)) or [None] * 8
+        thick = 8.0 / k
+        for c in range(8):
+            z, o = walls[c], over[c]
+            if o and o.x < top and (z is None or o.x < z.x - 0.05):   # overhead, nearer than the wall: dashes
+                for i in range(3):
+                    y0, y1 = (o.y0 + (o.y1 - o.y0) * (i + f) / 3 for f in (0.15, 0.85))
+                    pg.draw.line(s, MUTED, at(o.x, y0), at(o.x, y1), 3)
+            wx, lv = drawn[c]
+            if lv > 0.0 and wx < top:                         # the wall: a bar across its column, its face at wx
+                y0, y1 = wx * math.tan(-4 * step + c * step), wx * math.tan(-3 * step + c * step)
+                pg.draw.polygon(s, mix(SEEN, YEL, lv), [at(wx, y0), at(wx, y1), at(wx + thick, y1), at(wx + thick, y0)])
+        hw = pc.PATH_HALF_M
+        xe = top if ahead is None else min(ahead, top)
+        for side in (-1, 1):                                  # the rover's own path
+            pg.draw.line(s, INK, at(0, side * hw), at(xe, side * hw), 2)
+        mark = None                                           # the contact, where both range and bearing are known
+        both = fix["range"] is not None and fix["bearing"] is not None
+        mr, mark_lv = self.appear("mark_m", fix["range"] if both else None, now)
+        mb, _ = self.appear("mark_deg", fix["bearing"] if both else None, now)
+        if mr is not None and mb is not None:                 # (it slides to a new place, and fades in and out)
+            rim = (top - 0.05 - 30 / k) / max(0.3, math.cos(math.radians(mb)))
+            mark = ray(mb, min(mr, rim))                      # past the top edge: held at the edge
+        if ahead is not None and ahead < top:
+            pg.draw.line(s, BAD, at(ahead, -hw), at(ahead, hw), 7)
+            (lx, ly), side = at(ahead, hw), "midleft"
+            lx += 12
+            if mark and abs(mark[1] - ly) < 46:               # the contact is at the bar: keep clear of its label
+                if mark[0] <= ox:
+                    lx, side = min(at(ahead, -hw)[0] - 12, mark[0] - 34), "midright"
+                else:
+                    lx = max(lx, mark[0] + 34)
+            words = "" if said is None else f"{said:.2f} m" + (" DROP" if what == "drop" else "")
+            for dx, dy, col in ((1, 2, BLK), (0, 0, INK)):
+                self.text(words, 34, col, lx + dx, ly + dy, side)
 
-        for i in range(28):                                   # the sweep's fading trail
-            b = sweep - i * 2.0
-            pg.draw.polygon(fx, YEL + (int(70 * (1 - i / 28) ** 1.6),), sector(b - 2.0, b, 12, RP - 2, 2))
-        if cols:                                              # ToF: free space out to each column's nearest return
-            step = pc.TOF_FOV / 8
-            reach = RP * pc.scope_frac(3.5)
-            for i, m in enumerate(cols):
-                b0 = -pc.TOF_FOV / 2 + i * step
-                r = max(18.0, RP * pc.scope_frac(m)) if m is not None else reach
-                pg.draw.polygon(fx, GOOD + (38 if m is not None else 14,), sector(b0, b0 + step, 14, r))
-                if m is not None:
-                    pg.draw.polygon(fx, pc.near_colour(m) + (int(255 * glow(b0 + step / 2)),),
-                                    sector(b0 + 0.5, b0 + step - 0.5, r, min(RP - 2, r + 7)))
-        half = pc.RAD_FOV / 2
-        rng = rad.get("range") if (rad and fix["mode"] == 1 and fix["radar"]) else None
-        if isinstance(rng, (int, float)):                     # radar: range but no bearing, so an arc across the beam
-            r = max(20.0, RP * pc.scope_frac(rng))
-            pg.draw.polygon(fx, INK + (int(60 + 150 * glow(0.0)),), sector(-half, half, r - 2, r + 2, 24))
-        elif fix["mode"] == 0 and fix["radar"]:               # presence mode: someone is in the beam, somewhere
-            pulse = 0.5 + 0.5 * math.sin(now * 4.0)
-            pg.draw.polygon(fx, OD_COL + (int(24 + 40 * pulse),), sector(-half, half, 14, RP - 2, 24))
+        rng = fix.get("radar_m", rad.get("range") if rad else None) if (fix["mode"] == 1 and fix["radar"]) else None
+        rng, rng_lv = self.appear("radar", rng if isinstance(rng, (int, float)) else None, now)
+        aim = hot.get("bearing", fix["bearing"]) if hot else None   # the hot spot's bearing
+        if rng is not None and rng * math.cos(math.radians(pc.RAD_FOV / 2)) < top:   # range but no bearing: an arc
+            pg.draw.lines(s, mix(VIEW_FLOOR, INK, rng_lv), False, [ray(b, rng) for b in range(-50, 51, 5)], 3)
         if hot:                                               # thermal: the hot spot's bearing, dashed
-            heat = pc.heat_colour(0.78)
-            for r0 in range(22, RP - 10, 14):
-                pg.draw.line(fx, heat + (210,), at(fix["bearing"], r0), at(fix["bearing"], r0 + 8), 3)
-        pg.draw.line(fx, YEL + (230,), at(sweep, 12), at(sweep, RP - 2), 2)
-        s.blit(fx, (cx - o, cy - o))
-
-        mark = None                                           # where the contact is, if both range and bearing are known
-        if fix["range"] is not None and fix["bearing"] is not None:
-            mark = at(fix["bearing"], max(20.0, RP * pc.scope_frac(fix["range"])), cx, cy)
-        elif isinstance(rng, (int, float)):
-            self.text(f"{rng:.1f} m", 26, INK, cx, cy - max(20.0, RP * pc.scope_frac(rng)) - 6, "midbottom")
+            heat, r0 = pc.heat_colour(0.78), 0.3
+            rim = top / max(0.3, math.cos(math.radians(aim)))
+            while r0 < rim:
+                pg.draw.line(s, heat, ray(aim, r0), ray(aim, r0 + 9 / k), 3)
+                r0 += 22 / k
+        if mark is None and rng is not None and rng_lv >= 0.5:
+            ly = max(inner.y + 30, oy - rng * k - 6)
+            self.text(f"RADAR {rng:.1f} m", 26, INK, ox, ly, "midbottom")
         if mark:
             mx, my = int(mark[0]), int(mark[1])
-            col = (FAINT, YEL, OD_COL, GOOD)[fix["agree"]]
-            halo = pg.Surface((44, 44), pg.SRCALPHA)
-            for i in range(5):
-                pg.draw.circle(halo, INK + (26,), (22, 22), 22 - i * 4)
-            s.blit(halo, (mx - 22, my - 22))
-            pg.draw.circle(s, INK, (mx, my), 6)
-            if fix["agree"] >= 2:                             # two sensors agree: bracket it; three: locked on
-                k = 20 + (0 if fix["agree"] == 3 else int(3 * (1 + math.sin(now * 6.0))))
+            agree = fix.get("hold", fix["agree"])              # (a tracker holds the level, so the marks do not flicker)
+            col = (FAINT, YEL, OD_COL, GOOD)[agree]
+            for r in (16, 11):
+                pg.draw.circle(s, BLK, (mx, my), max(1, round(r * mark_lv)))
+            pg.draw.circle(s, INK, (mx, my), max(1, round(7 * mark_lv)))
+            if agree >= 2 and both and mark_lv >= 0.5:        # two sensors agree: bracket it; three: locked on
+                g = 20 + (0 if agree == 3 else int(3 * (1 + math.sin(now * 6.0))))
                 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-                    px, py = mx + sx * k, my + sy * k
+                    px, py = mx + sx * g, my + sy * g
                     pg.draw.lines(s, col, False, [(px - sx * 10, py), (px, py), (px, py - sy * 10)], 3)
-            side = "midleft" if mx <= cx else "midright"
-            lx = mx + (30 if mx <= cx else -30)
-            self.text(f"{fix['range']:.1f} m", 28, INK, lx, my - 10, side)
-            if fix["agree"] == 3:
+            side = "midleft" if mx <= ox else "midright"
+            lx = mx + (30 if mx <= ox else -30)
+            for dx, dy, c2 in ((1, 2, BLK), (0, 0, INK)):
+                if both and mark_lv >= 0.5:
+                    self.text(f"{'~' if fix.get('range_src') == 'size' else ''}{fix['range']:.1f} m", 28, c2, lx + dx,
+                              my - 10 + dy, side)
+            if agree == 3 and both and mark_lv >= 0.5:
                 self.text("LOCK", 24, GOOD, lx, my + 12, side)
         if hot:
-            hx, hy = at(fix["bearing"], RP - 20, cx, cy)
+            hx, hy = ray(aim, (top - 0.05 - 14 / k) / max(0.3, math.cos(math.radians(aim))))
+            hx = min(max(hx, inner.x + 8), inner.right - 70)
             self.text(f"{pc.c_to_f(hot['c']):.0f}°F", 24, pc.heat_colour(0.85), hx + 8, hy, "midleft")
 
-        for wx in (-13, 9):                                   # the rover, seen from above, nose up
-            for wy in (-14, 4):
-                pg.draw.rect(s, CHROME_DK, (cx + wx, cy + wy, 5, 11), border_radius=2)
-        pg.draw.rect(s, YEL, (cx - 8, cy - 13, 16, 27), border_radius=4)
-        pg.draw.polygon(s, BLK, [(cx, cy - 10), (cx - 4, cy - 3), (cx + 4, cy - 3)])
+        for mid, span, across in ways:
+            lx, ly = ray(mid - turn, reach * 0.84)
+            lx, ly = min(max(lx, inner.x + 44), inner.right - 44), min(max(ly, inner.y + 44), inner.bottom - 60)
+            for dx, dy, col in ((1, 2, BLK), (0, 0, GOOD)):
+                self.text("OPEN" if across is None else f"{across:.1f} m", 26, col, lx + dx, ly + dy, "center")
+        g = max(k, 110.0)                                     # the rover: to scale, but never too small to see
+        for side in (-1, 1):                                  # four tyres, the body, its nose at the ToF
+            for x0 in (-0.08, -0.18):
+                pg.draw.rect(s, CHROME_DK, (ox + side * 0.074 * g - 0.011 * g, oy - x0 * g - 0.08 * g, 0.022 * g + 1,
+                                            0.08 * g), border_radius=2)
+        pg.draw.rect(s, YEL, (ox - 0.06 * g, oy, 0.12 * g + 1, 0.18 * g), border_radius=4)
+        pg.draw.polygon(s, BLK, [(ox, oy + 0.02 * g), (ox - 0.035 * g, oy + 0.075 * g), (ox + 0.035 * g, oy + 0.075 * g)])
+        s.set_clip(None)
+        if foot:
+            self.text(foot, 28, INK, inner.x + 8, inner.bottom - 4, "bottomleft")
+        self.text("VIEW 4 m ALL ROUND" if scan else f"VIEW {self.plan_goal:g} m", 22, FAINT, inner.right - 8,
+                  inner.bottom - 4, "bottomright")
+        if self.scanning:
+            self.text(f"SCANNING {min(360.0, scan.turned):.0f}°", 28, YEL, inner.right - 8, inner.bottom - 28, "bottomright")
+        elif scan:
+            words = "NO WAY OUT SEEN" if not ways else "OPEN ALL ROUND" if ways[0][2] is None else \
+                f"{len(ways)} OPENING{'S' if len(ways) > 1 else ''}"
+            self.text(f"SCAN: {words}", 24, GOOD if ways else MUTED, inner.right - 8, inner.bottom - 28, "bottomright")
+        elif any_data:
+            self.text("HOLD A: SCAN ALL ROUND", 22, FAINT, inner.right - 8, inner.bottom - 28, "bottomright")
         if not any_data:
-            self.text("NO SENSOR DATA", 30, FAINT, cx, cy + 100, "center")
+            self.text("NO SENSOR DATA", 30, FAINT, ox, inner.centery, "center")
         elif rad and rad.get("mode") == 0:
-            self.text("RADAR IN PRESENCE MODE" + ("" if self.still() else ": STOP FOR RANGE"), 22, FAINT, cx, cy + 146, "center")
-
-        cp = self.link.compass                                # compass card round the rim: it turns, the rover does not
-        hdg = cp.heading if (cp.heading is not None and now - cp.at < 2.0) else None
-        for deg in range(0, 360, 5):
-            a = deg - (hdg or 0.0)
-            major = deg % 30 == 0
-            ln = 14 if major else 8 if deg % 10 == 0 else 4
-            col = FAINT if hdg is None else INK if major else MUTED
-            pg.draw.line(s, col, at(a, R - 4 - ln, cx, cy), at(a, R - 4, cx, cy), 2)
-            if major:
-                lab = {0: "N", 90: "E", 180: "S", 270: "W"}.get(deg, str(deg // 10))
-                tx, ty = at(a, R - 35, cx, cy)
-                if lab.isalpha():
-                    self.text(lab, 34, FAINT if hdg is None else YEL, tx, ty, "center")
-                else:
-                    self.text(lab, 24, FAINT if hdg is None else INK, tx, ty, "center")
-        tip = [(cx - 12, cy - R - 13), (cx + 12, cy - R - 13), (cx, cy - R + 8)]   # the fixed lubber mark: the nose
-        pg.draw.polygon(s, YEL, tip)
-        pg.draw.polygon(s, BLK, tip, 2)
-        if hdg is None:
-            self.text("NO COMPASS", 30, FAINT, cx, cy + R + 17, "midtop")
-        else:
-            rose = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[int((hdg + 22.5) // 45) % 8]
-            note = "" if cp.fits or self.cfg.get("mag_centre") else "  SPIN TO CAL"
-            self.text(f"HDG {hdg:03.0f}° {rose}{note}", 34, INK, cx, cy + R + 17, "midtop")
+            self.text("RADAR: PRESENCE MODE" + ("" if self.still() else ", STOP FOR RANGE"), 22, FAINT, inner.right - 8,
+                      inner.bottom - 54, "bottomright")
 
     def draw_thermal(self, x: int, y: int, w: int, h: int, t, hot, glide, now: float) -> None:
         """The 8x8 thermal frame as a smooth picture, a crosshair on the warmest spot. Fahrenheit. glide: the frame
@@ -1648,99 +1844,148 @@ class App:
             self.text(f"{pc.c_to_f(peak):.0f}°F", 28, c2, lx + ox, ly + oy, "midright" if left else "midleft")
 
     def tof_height(self) -> float:
-        """The ToF window's height above the floor for the DEPTH view: deck.json "tof_height_m", else the default."""
+        """The ToF's height above the floor: deck.json "tof_height_m", else the default. It decides which returns are
+        the floor."""
         v = self.cfg.get("tof_height_m")
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_HEIGHT_M
 
-    def draw_depth(self, x: int, y: int, w: int, h: int, d, now: float) -> None:
-        """The ToF's 8x8 frame from a raised seat just behind the rover, looking out over its nose: each zone's return
-        placed in 3D where it is (its distance along its own line of sight), joined into a mesh that tears where one
-        thing stands in front of another, over a floor grid in metres, drawn isometric. Shape, not colour, shows
-        distance: the surface is shaded only by which way it faces."""
-        pg, s = self.pg, self.screen
-        if d is None:
+    def tof_own(self) -> float:
+        """ToF returns nearer than this are taken as the rover itself: deck.json "tof_self_m", else the default."""
+        v = self.cfg.get("tof_self_m")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_SELF_M
+
+    def draw_depth(self, x: int, y: int, w: int, h: int, calm, now: float) -> None:
+        """The ToF card: the drive view, and how far the rover's path is open. A tap opens it out (draw_tof_big)."""
+        if calm is None:
             self.card(x, y, w, h, "ToF DEPTH")
-            self.depth_m = self.depth_fit = None
             self.text(self.link.senses.why_not("tof", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
             return
-        seen = [v for v in d if pc.tof_ok(v)]
-        self.card(x, y, w, h, "ToF DEPTH", f"NEAR {min(seen) / 1000:.2f} m" if seen else "CLEAR")
-        goal = pc.depth_zoom(d)                               # 1, 2 or 4 m ahead, eased so the view does not jump
-        self.depth_m = goal if self.depth_m is None else self.depth_m + 0.12 * (goal - self.depth_m)
-        view, ht = self.depth_m, self.tof_height()
-        area = pg.Rect(x + 8, y + 40, w - 16, h - 48)
-        half_fov = math.radians(pc.TOF_FOV / 2)
-        pts = pc.tof_points(d, ht)
-        frame = [p for p in pts if p is not None] + [(view, view * math.tan(half_fov), 0.0), (-0.22, 0.09, 0.0),
-                                                       (0.0, 0.0, ht)]
-        seen_uv = [pc.chase_view(p)[:2] for p in frame]       # frame the floor out to `view`, the rover and every return
-        fit = (max(abs(u) for u, _ in seen_uv), min(v for _, v in seen_uv), max(v for _, v in seen_uv))
-        if self.depth_fit is not None:                        # eased, so the picture does not jump about
-            fit = tuple(a + 0.12 * (b - a) for a, b in zip(self.depth_fit, fit))
-        self.depth_fit = fit
-        umax, vmin, vmax = fit
-        k = min((area.w / 2 - 8) / max(umax, 0.05), (area.h - 12) / max(vmax - vmin, 0.05))   # pixels per metre
-        ox, oy = area.centerx, area.bottom - 6 + vmin * k
+        said, what = calm.said, calm.what
+        if said is None:
+            self.card(x, y, w, h, "ToF DEPTH", "OPEN", GOOD)
+        else:
+            self.card(x, y, w, h, "ToF DEPTH", f"{'DROP ' if what == 'drop' else ''}{said:.2f} m", BAD if what == "drop" else INK)
+        self.drive_scene(self.pg.Rect(x + 8, y + 40, w - 16, h - 48), calm, False)
 
-        def at(p: tuple) -> tuple:
-            u, v, _ = pc.chase_view(p)
-            return (ox + u * k, oy - v * k)
+    def draw_tof_big(self, calm, fix: dict, hot, rad, any_data: bool, now: float, foot: str) -> None:
+        """The ToF card opened out between the two caution tapes: the drive view on the left, the plan on the right."""
+        pg, s = self.pg, self.screen
+        x, y, w, h = BIG_RECT
+        pg.draw.rect(s, BLK, BIG_RECT, border_radius=12)
+        r = self.text("ToF DEPTH", 34, YEL, x + 16, y + 6)
+        self.text("TAP TO CLOSE", 24, FAINT, (r.right if r else x + 190) + 18, y + 16)
+        self.status_chip()
+        view = pg.Rect(x + 8, y + 52, 652, h - 60)
+        if calm is None:
+            self.text(self.link.senses.why_not("tof", now), 34, FAINT, view.centerx, view.centery, "center")
+        else:
+            self.drive_scene(view, calm, True)
+        pg.draw.rect(s, CHIP, view, 1, border_radius=6)
+        self.draw_plan(pg.Rect(view.right + 8, view.y, x + w - 16 - view.right, view.h), calm, fix, hot, rad, any_data,
+                       now, foot)
+        pg.draw.rect(s, YEL_DIM, BIG_RECT, 2, border_radius=12)
+
+    def drive_scene(self, area, calm, big: bool) -> None:
+        """The ToF's frame as the driver would see it from a seat raised just behind the rover, in perspective: the
+        floor runs away to a horizon with a line across every half metre, and each zone's return stands on it where
+        it is, as a block one zone wide. Near things are big and far things small; a little dimmer with distance, in
+        one colour. Solid blocks are in the way. Hollow ones are overhead. Green floor has been seen, a red patch is a
+        drop. The two white lines are the path the rover sweeps if it drives straight on; the red bar is where it
+        ends, with the distance. Returns from the rover's own nose are left out.
+        calm is the frame steadied and eased (perception.Steady): a block slides to where it is read, rises out of the
+        floor when it comes and sinks back when it goes; floor and drops fade in and out."""
+        pg, s = self.pg, self.screen
+        ahead, what, said = calm.ahead, calm.what, calm.said
+        f_px = area.h / 1.48                                  # focal length: the view runs 0.70 below centre, 0.78 above
+        cx, cy = area.centerx, area.y + 0.78 * f_px
+        th = math.tan(math.radians(pc.TOF_FOV / 2))
+        far = pc.TOF_NONE_MM / 1000.0
+
+        def at(x: float, y: float, z: float = 0.0) -> tuple:
+            v = pc.drive_view((x, y, z))
+            return (cx + v[0] * f_px, cy - v[1] * f_px) if v else (cx, area.bottom + 999.0)
+
+        def face(col, pts: list, edge=None, width: int = 1) -> None:
+            pg.draw.polygon(s, col, pts)
+            if edge:
+                pg.draw.polygon(s, edge, pts, width)
 
         s.set_clip(area)
-        step = 0.25 if view < 1.5 else 0.5                    # the floor: a line every step, whole metres labelled
-        n = int(view / step + 1e-6)
-        for i in range(1, n + 1):
-            fx = i * step
-            span = fx * math.tan(half_fov)
-            major = abs(fx - round(fx)) < 1e-6
-            pg.draw.line(s, YEL_DIM if major else CHIP, at((fx, -span, 0.0)), at((fx, span, 0.0)), 1)
-            if major:
-                lx, ly = at((fx, -span, 0.0))
-                self.text(f"{fx:.0f} m", 20, FAINT, max(lx, area.x + 2) + 2, ly - 1, "bottomleft")
-        for side in (-1, 1):                                  # the beam's edges along the floor
-            pg.draw.line(s, CHIP, at((0.0, 0.0, 0.0)), at((view, side * view * math.tan(half_fov), 0.0)), 1)
-
-        quads, edges = pc.tof_mesh(d)
-        for q in quads:                                       # the surface's shadow on the floor, under it
-            pg.draw.polygon(s, (30, 28, 22), [at((pts[i][0], pts[i][1], 0.0)) for i in q])
-        light = (-0.55, -0.45, 0.70)                          # from behind, left and above
-        shapes = []                                           # (depth, kind, data), drawn furthest first
-        for q in quads:
-            a, b, c, e = (pts[i] for i in q)
-            u = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
-            v = (e[0] - b[0], e[1] - b[1], e[2] - b[2])
-            nx, ny, nz = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
-            mag = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
-            lit = 0.30 + 0.70 * abs(nx * light[0] + ny * light[1] + nz * light[2]) / mag
-            shapes.append((sum(pc.chase_view(pts[i])[2] for i in q) / 4, 0, (q, lit)))
-        inq = {frozenset(pair) for q in quads for pair in zip(q, q[1:] + q[:1])}
-        for a, b in edges:
-            if frozenset((a, b)) not in inq:                  # strips and lone joins the quads do not cover
-                shapes.append(((pc.chase_view(pts[a])[2] + pc.chase_view(pts[b])[2]) / 2, 1, (a, b)))
-        for i, p in enumerate(pts):
-            if p is not None:
-                shapes.append((pc.chase_view(p)[2] - 0.03, 2, i))
-        for _, kind, data in sorted(shapes, key=lambda t: -t[0]):
-            if kind == 0:
-                q, lit = data
-                poly = [at(pts[i]) for i in q]
-                pg.draw.polygon(s, tuple(int(c * lit) for c in YEL), poly)
-                pg.draw.polygon(s, BLK, poly, 1)
-            elif kind == 1:
-                pg.draw.line(s, YEL, at(pts[data[0]]), at(pts[data[1]]), 2)
+        hy = cy - math.tan(math.radians(pc.VIEW_CAM[2])) * f_px   # the horizon
+        pg.draw.rect(s, VIEW_DARK, (area.x, hy, area.w, area.bottom - hy))
+        pg.draw.polygon(s, VIEW_FLOOR, [at(0, 0), at(far * 4, -far * 4 * th), at(far * 4, far * 4 * th)])
+        pg.draw.line(s, CHIP, (area.x, hy), (area.right, hy), 1)
+        last = None
+        for i in range(1, 9):                                 # a line across the floor every half metre
+            m, whole = i * 0.5, i % 2 == 0
+            a, b = at(m, -m * th), at(m, m * th)
+            pg.draw.line(s, YEL_DIM if whole else CHIP, a, b, 2 if (whole and big) else 1)
+            if (whole or big) and (last is None or last - a[1] >= (24 if big else 15)):
+                self.text(f"{m:g} m", 24 if big else 18, MUTED if whole else FAINT, a[0] - 6, a[1], "midright")
+                last = a[1]
+        drop_at = None
+        for z, lv in calm.drawn:                              # the floor it has seen, and where there is none
+            if z.kind not in ("floor", "drop"):
+                continue
+            a, b, n = z.y0 / z.x, z.y1 / z.x, z.near
+            f = min(z.far, far) if (z.kind == "drop" or z.far < far) else min(far, max(z.x, n * 1.15))
+            pts = [at(n, n * a), at(n, n * b), at(f, f * b), at(f, f * a)]
+            if z.kind == "floor":
+                face(mix(VIEW_FLOOR, SEEN, lv), pts, mix(VIEW_FLOOR, SEEN_EDGE, lv))
             else:
-                px, py = at(pts[data])
-                pg.draw.circle(s, BLK, (int(px), int(py)), 3)
-                pg.draw.circle(s, INK, (int(px), int(py)), 2)
+                face(mix(VIEW_FLOOR, HOLE, lv), pts, mix(VIEW_FLOOR, BAD, lv), 2)
+                if lv >= 0.5 and (drop_at is None or n < drop_at[0]):
+                    drop_at = (n, at((n + f) / 2, (n + f) / 2 * (a + b) / 2))
+        hw = pc.PATH_HALF_M
+        xe = far if ahead is None else ahead
+        for side in (-1, 1):                                  # the rover's own path
+            pg.draw.line(s, INK, at(0, side * hw), at(xe, side * hw), 3 if big else 2)
+        blocks = [(z, lv) for z, lv in calm.drawn if z.kind in ("wall", "over")]
+        for z, lv in sorted(blocks, key=lambda b: (-b[0].x, -b[0].z1)):
+            lit = 0.32 + 0.68 * math.exp(-z.x / 1.3)          # furthest first; dimmer with distance
+            if z.kind == "wall":                              # a wall stands on the floor (and rises out of it)
+                top = z.z1 * lv
+                pts = [at(z.x, z.y0), at(z.x, z.y1), at(z.x, z.y1, top), at(z.x, z.y0, top)]
+                face(tuple(int(c * lit) for c in YEL), pts, BLK)
+                pg.draw.line(s, INK, pts[0], pts[1], 3 if big else 2)   # where it meets the floor
+            else:                                             # overhead hangs (and fades in)
+                pts = [at(z.x, z.y0, z.z0), at(z.x, z.y1, z.z0), at(z.x, z.y1, z.z1), at(z.x, z.y0, z.z1)]
+                face(tuple(int(c * lit * 0.22 * lv) for c in YEL), pts, tuple(int(c * lit * 0.75 * lv) for c in YEL))
+        if ahead is not None:                                 # where the path ends
+            a, b = at(ahead, -hw), at(ahead, hw)
+            pg.draw.line(s, BAD, a, b, 8 if big else 5)
+            for dx, dy, col in ((1, 2, BLK), (0, 0, INK)):
+                self.text("" if said is None else f"{said:.2f} m", 44 if big else 26, col,
+                          b[0] + (14 if big else 8) + dx, b[1] + dy, "midleft")
+        if drop_at and big:
+            self.text("DROP", 30, INK, drop_at[1][0], drop_at[1][1], "center")
 
-        body = [(-0.22, -0.09), (0.0, -0.09), (0.0, 0.09), (-0.22, 0.09)]   # the rover from behind, its nose at the ToF
-        pg.draw.polygon(s, YEL_DIM, [at((-0.22, -0.09, 0.0)), at((-0.22, 0.09, 0.0)),
-                                     at((-0.22, 0.09, 0.09)), at((-0.22, -0.09, 0.09))])
-        pg.draw.polygon(s, YEL, [at((bx, by, 0.09)) for bx, by in body])
-        pg.draw.polygon(s, BLK, [at((bx, by, 0.09)) for bx, by in body], 1)
-        sx, sy = at((0.0, 0.0, ht))
-        pg.draw.circle(s, INK, (int(sx), int(sy)), 3)
+        for x0, x1 in ((0.0, -0.08), (-0.10, -0.18)):         # the rover from behind: front tyres, rear tyres, body
+            for side in (-1, 1):
+                y0, y1 = side * 0.063, side * 0.085
+                face((44, 43, 39), [at(x0, y0, 0.08), at(x0, y1, 0.08), at(x1, y1, 0.08), at(x1, y0, 0.08)], BLK)
+                face((28, 27, 25), [at(x1, y0, 0.0), at(x1, y1, 0.0), at(x1, y1, 0.08), at(x1, y0, 0.08)], BLK)
+        face(YEL_DIM, [at(-0.18, -0.06, 0.03), at(-0.18, 0.06, 0.03), at(-0.18, 0.06, 0.10), at(-0.18, -0.06, 0.10)], BLK)
+        face(YEL, [at(-0.18, -0.06, 0.10), at(-0.18, 0.06, 0.10), at(0.0, 0.06, 0.10), at(0.0, -0.06, 0.10)], BLK)
+        face(BLK, [at(-0.075, -0.06, 0.10), at(-0.075, 0.06, 0.10), at(-0.045, 0.06, 0.10), at(-0.045, -0.06, 0.10)])
+        sx, sy = at(0.0, 0.0, self.tof_height())
+        pg.draw.circle(s, INK, (int(sx), int(sy)), 5 if big else 3)
         s.set_clip(None)
+        if not big:
+            return
+        if said is None:
+            cap, val, col = "PATH", "OPEN", GOOD
+        else:
+            cap, val, col = ("DROP AHEAD", f"{said:.2f} m", BAD) if what == "drop" else ("AHEAD", f"{said:.2f} m", INK)
+        self.text(cap, 28, MUTED, area.x + 16, area.bottom - 112)
+        self.text(val, 84, col, area.x + 14, area.bottom - 92)
+        key = ((YEL, BLK, "IN THE WAY"), (tuple(int(c * 0.22) for c in YEL), YEL_DIM, "OVERHEAD"),
+               (SEEN, SEEN_EDGE, "FLOOR SEEN"), (HOLE, BAD, "DROP"))
+        for i, (fill, edge, label) in enumerate(key):
+            ky = area.bottom - 100 + i * 24
+            pg.draw.rect(s, fill, (area.right - 150, ky, 22, 16))
+            pg.draw.rect(s, edge, (area.right - 150, ky, 22, 16), 1)
+            self.text(label, 20, MUTED, area.right - 122, ky + 8, "midleft")
 
     def draw_light(self, x: int, y: int, w: int, h: int, sp, now: float) -> None:
         """The AS7341 as a stacked histogram: the eight colour bands stacked in one column in their own colours, each
@@ -1768,6 +2013,8 @@ class App:
         sx, sw = x + 14, 84
         pg.draw.rect(s, (28, 27, 23), (sx, sy, sw, tall), border_radius=4)
         shares = pc.spectrum_shares(sp)
+        if shares is not None:                                # (a reading a second: the stack slides between them)
+            shares = [self.glide(f"light{i}", v, now, 0.3) for i, v in enumerate(shares)]
         if shares is None:
             self.text("DARK", 26, FAINT, sx + sw // 2, sy + tall // 2, "center")
         else:
@@ -1789,7 +2036,7 @@ class App:
         for i, (key, label, col) in enumerate(pc.CHANNELS[8:]):   # clear and NIR: how bright, against full scale
             bx = x + w - 62 + i * 32
             pg.draw.rect(s, (28, 27, 23), (bx, sy, 18, tall), border_radius=3)
-            bar = max(3, round(tall * min(1.0, num(key) / full)))
+            bar = max(3, round(tall * self.glide(f"light-{key}", min(1.0, num(key) / full), now, 0.3)))
             pg.draw.rect(s, col, (bx, sy + tall - bar, 18, bar), border_radius=3)
             self.text(label, 20, FAINT, bx + 9, sy + tall + 6, "midtop")
         self.text("nm, SHARE OF COLOUR", 20, FAINT, sx, sy + tall + 6)
@@ -1798,21 +2045,30 @@ class App:
         """What the sensors add up to: how many agree, the range, and each sensor's own word."""
         pg, s = self.pg, self.screen
         sn = self.link.senses
-        n = fix["agree"]
+        n = fix.get("hold", fix["agree"])                     # the level is held HOLD_S, so it does not flicker
         col = (FAINT, YEL, OD_COL, GOOD)[n]
-        self.card(x, y, w, h, "CONTACT", f"{n} OF 3 AGREE", col if n else MUTED)
+        self.card(x, y, w, h, "CONTACT", f"{fix['agree']} OF 3 AGREE", col if n else MUTED)
         self.lamp(x + 32, y + 68, col if n else MUTED, n > 0, r=11)
         self.text(fix["level"], 40, col, x + 62, y + 69, "midleft")
         if fix["range"] is not None:
-            self.text(f"{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
+            approx = "~" if fix.get("range_src") == "size" else ""   # from the warm blob's width: rough
+            self.text(f"{approx}{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
+            self.text(fix.get("range_src", "").upper(), 22, FAINT, x + w - 12, y + 118, "midright")
+        elif fix.get("last_range") is not None and fix.get("seen_s") is not None:
+            self.text(f"{fix['last_range']:.1f} m", 64, FAINT, x + 14, y + 96)
         else:
             self.text("-- m", 64, FAINT, x + 14, y + 96)
-        self.text(fix["what"], 28, col, x + 14, y + 148)
+        people = fix.get("people", 0)
+        self.text(fix["what"] + (f"  ({people} WARM)" if people > 1 else ""), 28, col, x + 14, y + 148)
         self.text(fix["motion"], 26, INK, x + 14, y + 174)
+        if fix.get("note"):
+            self.text(fix["note"], 20, FAINT, x + 14, y + 196)
         if rad is None:
             radar = sn.why_not("rad", now)
+        elif not fix.get("parked", True):
+            radar = "PAUSED"
         elif rad.get("mode") == 1:
-            radar = f"{rad['range']:.2f} m" if (fix["radar"] and isinstance(rad.get("range"), (int, float))) else "CLEAR"
+            radar = f"{fix['radar_m']:.2f} m" if (fix["radar"] and fix.get("radar_m") is not None) else "CLEAR"
         else:
             radar = "PRESENT" if fix["radar"] else "NOBODY"
         if t is None:
@@ -1928,7 +2184,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -2030,6 +2286,12 @@ def main() -> None:
             if args.shot and frames == 5:
                 if args.scenario in ("data", "scope"):
                     app.mode = args.scenario
+                elif args.scenario in ("tof", "scan"):     # the SCOPE page with its ToF card opened out
+                    app.mode, app.tof_big = "scope", True
+            if args.shot and args.scenario == "scan" and frames == 140:   # ... after a scan spin of the demo room
+                app.scan, app.scan_from = pc.Scan(), link.turned
+                for off in range(0, 366, 8):
+                    app.scan.add(app.zones_of(pc.demo_scene(time.monotonic(), 1, 30.0 + off)["tof"]), off)
                 if args.scenario == "settings":
                     app.open_settings()
                 elif args.scenario == "stopped":
@@ -2043,7 +2305,7 @@ def main() -> None:
             app.draw()
             pygame.display.flip()
             frames += 1
-            if args.shot and frames >= (150 if args.scenario == "scope" else 40):   # the scope waits for its readings
+            if args.shot and frames >= (150 if args.scenario in ("scope", "tof", "scan") else 40):   # the scope waits for its readings
                 pygame.image.save(screen, args.shot)
                 print(f"saved {args.shot} status={app.status!r} link_ok={link.ok} err={link.err!r} drive={app.drive}")
                 break

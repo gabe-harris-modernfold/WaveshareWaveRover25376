@@ -40,6 +40,10 @@
 // {"T":1012,"tof":200,"amg":200,"as":0,"rad":100,"fb":1,"fbms":0,"present":["tof","amg","as","rad"],...}
 #define FEEDBACK_SENSOR_STREAM 1012
 
+// Wall-clock time status (project addition, see ntp_time.h)
+// {"T":1014,"ok":1,"on":1,"run":1,"sta":1,"valid":1,"src":"ntp","epoch":1766234567.250,"local":"2026-12-20 09:42:47",...}
+#define FEEDBACK_NTP 1014
+
 
 
 // ---===< EoAT type settings. >===---
@@ -409,7 +413,7 @@
 #define CMD_C4001_READ 150
 
 // AMG8833 8x8 thermal frame (project addition, see amg8833.h)
-// {"T":151}
+// {"T":151}  or  {"T":151,"ave":1|0}  (the sensor's twice-moving-average output on / off)
 #define CMD_AMG8833_READ 151
 
 // Background sensor poller: read interval in ms per sensor, 0 = off (project addition, see sensor_poll.h)
@@ -419,6 +423,14 @@
 // JD eyes custom frame or animation from the client (project addition, see tof_eyes.h)
 // {"T":153,"p":"<27 or 54 octal digits>"}  {"T":153,"a":["...","..."],"ms":120,"n":0}
 #define CMD_EYES_CUSTOM 153
+
+// JD eyes emote engine: 20 animated emotes, auto emote on or off (project addition, see eyes_emote_ctrl.h)
+// {"T":154}  {"T":154,"auto":0}  {"T":154,"e":2,"ms":6000}  {"T":154,"name":"happy"}  {"T":154,"on":0}  {"T":154,"br":60}
+#define CMD_EYES_ENGINE 154
+
+// Wall-clock time: SNTP over the STA link or set by the host (project addition, see ntp_time.h)
+// {"T":155}  {"T":155,"srv":"pool.ntp.org"}  {"T":155,"tz":"UTC0"}  {"T":155,"on":0}  {"T":155,"epoch":1766234567.25}  {"T":155,"sync":1}
+#define CMD_NTP_TIME 155
 
 
 // append a new step at the end of the mission, using the step input.

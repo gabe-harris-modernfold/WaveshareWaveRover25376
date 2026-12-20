@@ -2,20 +2,30 @@
 //
 // Command: {"T":149}          one reading at the current gain
 //          {"T":149,"g":n}    set gain first: n = 0..10 -> 0.5x 1x 2x 4x 8x 16x 32x 64x 128x 256x 512x
+//          {"T":149,"led":mA} light the board's white LEDs for this reading (4..20 mA, even), off again after.
+//                             The reply then carries "led":mA.
 // Reply:   {"T":1009,"ok":1,"g":8,"ms":50,"max":18000,"F1":..,"F2":..,...,"F8":..,"clr":..,"nir":..,"sat":0}
 //          F1 415, F2 445, F3 480, F4 515, F5 555, F6 590, F7 630, F8 680 nm; raw ADC counts.
 //          "sat":1 if any channel hit "max" (lower the gain).
 // Integration: ATIME 29, ASTEP 599 -> (29+1)*(599+1)*2.78 us = 50 ms per pass, two passes (F1-F4, then F5-F8).
 // Background reads: as7341Step() (used by sensor_poll.h) runs the same two passes without blocking.
-// The white LED driver is switched off at init (CONFIG 0x70 bit 3 and LED 0x74 bit 7 cleared), never on here.
+// White LEDs: the chip's LDR current sink. Off at init (CONFIG 0x70 bit 3 and LED 0x74 bit 7 cleared). asLedSet()
+// lights them: for a "led" reading, and for the emote light flashes (eyes_emote_ctrl.h). Readings without "led"
+// are always taken with the LEDs off: a flash switches off for a T:149 and the poller waits for a flash to end.
 // Register map and SMUX tables from Adafruit_AS7341 (BSD, Copyright 2020 Bryan Siepert for Adafruit Industries).
 
 #define AS7341_ADDR 0x39
 #define AS7341_ATIME_VAL 29
 #define AS7341_ASTEP_VAL 599
 
+#define AS_LED_MAX_MA 20  // project limit until the board's LED wiring and the 3.3 V rail are measured (sensors README)
+
 bool as7341Ready = false;
 uint8_t as7341Gain = 8;   // 128x
+uint8_t asCfg0 = 0;       // CFG0 (0xA9) with the register-bank bit clear, read at init
+uint8_t asLedMa = 0;      // LED current last written: 0 = off, 0xFF = not known (a write failed)
+bool asLedArmed = false;  // CONFIG.LED_SEL set since the last init
+bool asLedBusy = false;   // a light pattern is playing: the poller does not start a reading (sensor_poll.h)
 
 bool asWrite(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(AS7341_ADDR);
@@ -56,13 +66,33 @@ int as7341Init() {
   if ((id & 0xFC) != (0x09 << 2)) { return -2; }
   if (!asSetBits(0x80, 0x01, true)) { return -1; }   // ENABLE.PON
   // LED off: bank 0x60-0x74 on (CFG0 bit 4), clear CONFIG.LED_SEL and LED.LED_ACT, bank off.
-  bool ok = asSetBits(0xA9, 0x10, true) && asSetBits(0x70, 0x08, false) && asSetBits(0x74, 0x80, false) &&
-            asSetBits(0xA9, 0x10, false);
+  int cfg0 = asRead(0xA9);
+  if (cfg0 < 0) { return -1; }
+  asCfg0 = cfg0 & ~0x10;
+  bool ok = asWrite(0xA9, asCfg0 | 0x10) && asSetBits(0x70, 0x08, false) && asSetBits(0x74, 0x80, false);
+  ok = asWrite(0xA9, asCfg0) && ok;                  // the bank goes back whatever happened
+  asLedArmed = false; asLedMa = ok ? 0 : 0xFF;
   ok = ok && asWrite(0x81, AS7341_ATIME_VAL) && asWrite(0xCA, AS7341_ASTEP_VAL & 0xFF) &&
        asWrite(0xCB, AS7341_ASTEP_VAL >> 8) && asWrite(0xAA, as7341Gain);
   if (!ok) { return -1; }
   as7341Ready = true;
   return 0;
+}
+
+// White LEDs: mA 0 = off, else 4..AS_LED_MAX_MA (the chip steps in 2 mA: LED register 0x74 bit 7 = on, bits 6:0 =
+// (mA - 4) / 2; CONFIG 0x70 bit 3 hands the LDR pin to that register. Both sit in the 0x60-0x74 bank, behind CFG0
+// bit 4. Datasheet register tables, hardware/datasheets/AS7341_amsOSRAM.pdf). Three short writes, about 1 ms.
+bool asLedSet(uint8_t mA) {
+  if (mA > AS_LED_MAX_MA) { mA = AS_LED_MAX_MA; }
+  if (mA && mA < 4) { mA = 4; }
+  if (!as7341Ready && as7341Init() != 0) { asLedMa = 0xFF; return false; }
+  bool ok = asWrite(0xA9, asCfg0 | 0x10);
+  if (ok && mA && !asLedArmed) { ok = asSetBits(0x70, 0x08, true); asLedArmed = ok; }
+  ok = ok && asWrite(0x74, mA ? (0x80 | ((mA - 4) / 2)) : 0x00);
+  bool back = asWrite(0xA9, asCfg0);                 // the bank goes back whatever happened
+  if (!back) { as7341Ready = false; }                // registers 0x80 and up may be out of reach: start over next time
+  asLedMa = (ok && back) ? mA : 0xFF;
+  return ok && back;
 }
 
 // One pass = route a channel set through the SMUX, then integrate once and read six counts (ADC0..ADC5).
@@ -198,10 +228,13 @@ void as7341Quiesce() {
   if (asState != AS_IDLE) { asSetBits(0x80, 0x02, false); asState = AS_IDLE; }
 }
 
-void as7341Feedback(int gain) {
+void as7341Feedback(int gain, int led) {
   as7341Quiesce();
   int err = 0;
   if (!as7341Ready) { err = as7341Init(); }
+  if (err == 0 && asLedMa && led <= 0) { asLedSet(0); }       // a light flash is on: read in the dark
+  if (err == 0 && led > 0 && !asLedSet(led)) { err = -1; }
+  uint8_t lit = (err == 0 && led > 0) ? asLedMa : 0;
   if (err == 0 && gain >= 0) {
     if (gain > 10) { gain = 10; }
     as7341Gain = gain;
@@ -211,6 +244,7 @@ void as7341Feedback(int gain) {
   if (err == 0) { err = as7341Pass(SMUX_F1F4, lo); }
   if (err == 0) { err = as7341Pass(SMUX_F5F8, hi); }
   asSetBits(0x80, 0x02, false);                               // stop integrating
+  if (led > 0) { asLedSet(0); }
   if (err != 0) {
     if (err == -1) { as7341Ready = false; }                   // bus error: re-init next time
     projReply("{\"T\":1009,\"ok\":0,\"err\":" + String(err) + "}");
@@ -223,5 +257,6 @@ void as7341Feedback(int gain) {
   doc["T"] = 1009;
   doc["ok"] = 1;
   as7341Fill(doc.as<JsonObject>());
+  if (lit) { doc["led"] = lit; }
   projReply(doc);
 }

@@ -373,6 +373,7 @@ void setBaseInfoFeedbackMode(bool inputCmd) {
 
 // project: defined in sensor_poll.h (included later); adds new P1 sensor readings to T:1001.
 void sensorStreamAppend(JsonDocument& doc);
+void ntpAppend(JsonDocument& doc);   // project: "utc" in T:1001 once the clock is valid (ntp_time.h)
 
 // baseInfoFeedback.
 void baseInfoFeedback() {
@@ -424,6 +425,7 @@ void baseInfoFeedback() {
 	}
 
 	sensorStreamAppend(jsonInfoHttp);
+	ntpAppend(jsonInfoHttp);
 
 	String getInfoJsonString;
 	serializeJson(jsonInfoHttp, getInfoJsonString);

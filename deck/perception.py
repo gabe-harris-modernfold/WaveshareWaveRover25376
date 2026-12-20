@@ -10,11 +10,11 @@ next T:1001 (firmware/wave_rover/sensor_poll.h):
 No pygame here: the page draws from these functions and the tests call them directly.
 
 Not checked on the rover ⚠️: left-right of the two 8x8 arrays once mounted (TOF_FLIP and AMG_FLIP below are the
-defaults; deck.json "tof_flip" and "amg_flip" override them), which ToF rows see the floor ("tof_rows"), and the
-warm-body thresholds below, which are first guesses.
+defaults; deck.json "tof_flip" and "amg_flip" override them), the ToF's height and what it takes for floor, a drop
+or the rover itself (TOF_HEIGHT_M and the constants after it), and the warm-body thresholds, which are first guesses.
 """
 import math
-from typing import Optional
+from typing import NamedTuple, Optional
 
 KEYS = ("tof", "amg", "as", "rad")
 STREAM_MS = {"tof": 200, "amg": 200, "as7341": 1000, "rad": 200}   # read intervals while the page is up
@@ -30,12 +30,40 @@ AMG_FLIP = "v"                # the AMG8833's default turn (deck.json "amg_flip"
 RAD_FOV = 100.0               # SEN0610 horizontal beam
 TOF_NONE_MM = 4000            # the module's "no target" value (seen on the unit)
 TOF_MIN_MM = 20
-TOF_HEIGHT_M = 0.12           # ToF window above the floor, for drawing only ⚠️ not measured (deck.json "tof_height_m")
+TOF_HEIGHT_M = 0.096          # the VL53L7CX above the floor (deck.json "tof_height_m"): the hood model puts the board's
+                              # probe edge 94.0 mm up and the chip 2.3 mm above it (cad/wave_rover_cad/params.py tof_z,
+                              # tof_probe_b). Two frames off the rover agree: its bottom row read 0.196 and 0.200 m
+                              # over a floor, which is 0.097 and 0.099 m of height (2026-12-20) ⚠️ not measured
 TOF_SAME_M = 0.25             # neighbouring zones this close are one surface; further apart than this
-TOF_SAME_K = 0.15            # ... and this share of the nearer one, they are two things, one in front of the other
-DEPTH_PITCH = 30.0            # the ToF DEPTH view looks down at this many degrees from behind the rover
-SCOPE_MAX_M = 12.0            # the scope's outer ring: the SEN0610's range
-SCOPE_K = 0.35                # the scope's scale bends at about this many metres (smaller: more room close in)
+TOF_SAME_K = 0.15             # ... and this share of the nearer one, they are two things, one in front of the other
+TOF_SELF_M = 0.10             # a return nearer than this is the rover itself ⚠️: the same zones read 0.02 to 0.09 m in
+                              # two different rooms (2026-12-20), so it is the hood's window edge and the nose
+TOF_SPILL_M = 0.20            # ... and so is a return nearer than this right beside one: a zone half blocked by the
+                              # rover reads a mix of it and what is behind ⚠️ (both frames: 0.10 to 0.17 m round the block)
+TOF_OVER_M = 0.25             # a thing whose underside is higher than this is overhead ⚠️ a guess at what the rover
+                              # passes under (hood knee 123 mm, cad params): drawn hollow, never counted as in the way
+TOF_FLOOR_K = (0.8, 1.25)     # a zone that looks at the floor reads between its nearest and furthest floor; nearer
+                              # than 0.8 of the nearest is a thing standing on it, past 1.25 of the furthest a drop ⚠️
+TOF_MEDIAN = 3                # the views take the middle one of this many readings a zone (5 a second, so a
+                              # change shows 0.2 to 0.4 s after it happens): one stray reading changes nothing
+TOF_HOLD_S = 0.6              # ... and what a zone showed stays this long after the zone stops reading it, unless
+                              # something nearer the driver's worry takes its place (a wall, then a drop, then the rest)
+TOF_TURN_DPS = 20.0           # turning faster than this the picture changes anyway: readings are taken as they come
+TOF_EASE_S = (0.12, 0.35)     # what is drawn closes on what is read with these time constants: coming nearer, going away
+TOF_FADE_S = 0.25             # a thing rises into the picture, and sinks out of it, over this long
+TOF_SAY_M = 0.02              # a printed distance changes only once it is this far out; a zone's own distance once
+TOF_SAME_PART = 0.02          # ... it is this far out or this share of itself, whichever is more (the rest is jitter)
+PATH_HALF_M = 0.115           # half the path the rover sweeps: 0.170 m over the tyres (track 0.1267 + tyre 0.0433,
+                              # robot-spec) and 30 mm to spare each side
+VIEW_CAM = (0.35, 0.45, 35.0)  # the ToF DEPTH view's camera: metres behind the ToF, metres up, degrees looking down
+PLAN_NEAR_M, PLAN_FAR_M = 2.0, 4.0   # the top-down plan shows this far ahead: the near view once a wall is close
+SCAN_DPS = 40.0               # the scan spin's turn rate: the ToF reads 5 times a second, so 8 degrees between frames
+SCAN_TURN = 365.0             # ... and how far it turns before it stops by itself, degrees
+SCAN_BIN = 5.0                # the scan keeps the nearest thing in each 5 degrees of bearing
+SCAN_OPEN_M = 3.9             # an opening: nothing in the way as far as the ToF sees (4 m at best; a dark or far wall
+                              # that sends nothing back looks the same ⚠️)
+SCAN_LAG_S = 0.15             # a ToF frame is about this old when it arrives ⚠️ a guess: its bearing is put back by it
+SCAN_KEEP_M = 0.5             # the scan's map is dropped once the rover has driven about this far from where it spun
 HOT_DELTA_C = 2.5             # a pixel this far above the scene's median is a hot spot ⚠️ first guess
 HUMAN_MAX_C = 40.0            # ... and a person if it is no hotter than this (a mug or a lamp reads hotter) ⚠️
 STILL_MS = 0.05               # radar speeds below this are "still", m/s
@@ -78,18 +106,6 @@ def orient(vals, flip: str = "") -> Optional[list]:
     return [v for row in rows for v in row]
 
 
-def tof_columns(d, rows=(0, 8)) -> Optional[list]:
-    """Nearest target in each of the 8 columns, metres, None where the column sees nothing. rows = (first, end) picks
-    the rows looked at, so rows that see the floor can be left out."""
-    if d is None:
-        return None
-    out = []
-    for col in range(8):
-        near = [d[r * 8 + col] for r in range(rows[0], rows[1]) if TOF_MIN_MM <= d[r * 8 + col] < TOF_NONE_MM]
-        out.append(min(near) / 1000.0 if near else None)
-    return out
-
-
 def bearing_of(col: float, fov: float) -> float:
     """Degrees right of the nose (left is negative) for a column position 0..7 (fractions allowed)."""
     return ((col + 0.5) / 8.0 - 0.5) * fov
@@ -99,10 +115,42 @@ def tof_ok(mm) -> bool:
     return TOF_MIN_MM <= mm < TOF_NONE_MM
 
 
-def tof_points(d, height: float = TOF_HEIGHT_M) -> Optional[list]:
-    """Each zone's return as a point around the rover, metres: (ahead, right, up from the floor), or None where the zone
-    saw nothing. Zone centres are 7.5 degrees apart; row 0 looks up, column 0 left (after orient()). The reading is
-    taken as the distance along the zone's own line of sight ⚠️ (not checked against the module)."""
+class Zone(NamedTuple):
+    """One ToF zone's return, placed around the rover. Metres; x ahead of the ToF, y to the right, z up from the floor."""
+    kind: str       # "wall" in the way, "over" overhead, "floor", "drop" (the floor is missing), "self" (the rover)
+    x: float        # how far ahead it is
+    y0: float       # its left and right edges there
+    y1: float
+    z0: float       # its bottom and top there
+    z1: float
+    near: float     # where the zone's view meets the floor, nearest and furthest (0, 0: it looks level or up;
+    far: float      # math.inf: it reaches the horizon)
+
+
+def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M) -> Zone:
+    """Zone i of the oriented frame (row 0 looks up, column 0 left) with a return x metres straight ahead."""
+    step = math.radians(TOF_FOV / 8.0)
+    half = math.radians(TOF_FOV / 2.0)
+    a0 = -half + (i % 8) * step                       # the zone's left edge, radians right of the nose
+    hi = half - (i // 8) * step                       # its top edge, radians above level
+    lo = hi - step
+    near = height / math.tan(-lo) if lo < -1e-9 and height > 0 else 0.0
+    far = 0.0 if not near else height / math.tan(-hi) if hi < -1e-9 else math.inf
+    return Zone(kind, x, x * math.tan(a0), x * math.tan(a0 + step), max(0.0, height + x * math.tan(lo)),
+                height + x * math.tan(hi), near, far)
+
+
+def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M) -> Optional[list]:
+    """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing.
+
+    Each zone is 7.5 degrees square. The reading is taken as the distance straight ahead ⚠️ (the VL53L7CX reports it
+    that way, not along the line of sight; not checked on this module, and the two differ by 10 % at most).
+    What a return is follows from where the zone looks:
+      nearer than `own`                the rover itself (and a return under TOF_SPILL_M right beside one)
+      a zone looking level or up       a wall, or overhead if all of it is above TOF_OVER_M and nothing stands under it
+      a zone looking down at the floor floor if the reading is where the floor should be, a wall if it is nearer
+                                       (something stands on the floor), a drop if it is further (no floor there)
+    The row at the horizon cannot tell a low thing from the floor behind it: that is the sensor, not this code."""
     if d is None:
         return None
     out = []
@@ -110,56 +158,257 @@ def tof_points(d, height: float = TOF_HEIGHT_M) -> Optional[list]:
         if not tof_ok(mm):
             out.append(None)
             continue
-        az, el = math.radians(bearing_of(i % 8, TOF_FOV)), -math.radians(bearing_of(i // 8, TOF_FOV))
-        m = mm / 1000.0
-        out.append((m * math.cos(el) * math.cos(az), m * math.cos(el) * math.sin(az), height + m * math.sin(el)))
+        z = zone_at(i, "", mm / 1000.0, height)
+        if z.x < own:
+            kind = "self"
+        elif not z.near:                              # looking level or up (z0 is its underside there)
+            kind = "over" if z.z0 > TOF_OVER_M else "wall"
+        elif z.x < TOF_FLOOR_K[0] * z.near:
+            kind = "wall"
+        elif z.x > TOF_FLOOR_K[1] * z.far:
+            kind = "drop"
+        else:
+            kind = "floor"
+        out.append(z._replace(kind=kind))
+    for i in range(55, -1, -1):                       # bottom row upward: overhead with a wall right under it at the
+        z, under = out[i], out[i + 8]                 # same distance is that wall carrying on up
+        if z and under and z.kind == "over" and under.kind == "wall" and abs(z.x - under.x) <= max(0.15, 0.15 * z.x):
+            out[i] = z._replace(kind="wall")
+    own_at = [i for i, z in enumerate(out) if z and z.kind == "self"]
+    for i in own_at:                                  # zones round a blocked one, reading close: the rover too
+        for j in (i - 9, i - 8, i - 7, i - 1, i + 1, i + 7, i + 8, i + 9):
+            if 0 <= j < 64 and abs(j % 8 - i % 8) <= 1 and out[j] and out[j].kind == "wall" and out[j].x < TOF_SPILL_M:
+                out[j] = out[j]._replace(kind="self")
     return out
 
 
-def tof_same(a, b) -> bool:
-    """Two neighbouring zones' readings (mm) land on one surface: both returned and they are close together."""
-    if not (tof_ok(a) and tof_ok(b)):
-        return False
-    gap = abs(a - b) / 1000.0
-    return gap <= TOF_SAME_M or gap <= TOF_SAME_K * min(a, b) / 1000.0
+def tof_nearest(zones, kinds: tuple = ("wall",)) -> Optional[list]:
+    """The nearest Zone of these kinds in each of the 8 columns, None where the column has none."""
+    if zones is None:
+        return None
+    return [min((z for z in zones[c::8] if z and z.kind in kinds), key=lambda z: z.x, default=None) for c in range(8)]
 
 
-def tof_mesh(d) -> tuple:
-    """The ToF frame as a surface: (quads, edges). A quad is four zone indices (clockwise from top left) whose corners
-    all sit on one surface; an edge joins two neighbouring zones on one surface. Where something stands in front of
-    something else the mesh tears, so the two do not join up."""
-    quads, edges = [], []
-    if d is None:
-        return quads, edges
-    for r in range(8):
+def tof_columns(d, rows=(0, 8)) -> Optional[list]:
+    """Nearest solid thing in each of the 8 columns of an oriented frame, as the sensor read it (metres), None where
+    the column sees none. The floor, drops and the rover itself are not things (tof_zones), so a person is not hidden
+    behind the floor in front of them. rows = (first, end) narrows the rows looked at."""
+    zones = tof_zones(d)
+    if zones is None:
+        return None
+    out = []
+    for col in range(8):
+        near = [d[r * 8 + col] for r in range(rows[0], rows[1])
+                if zones[r * 8 + col] is not None and zones[r * 8 + col].kind in ("wall", "over")]
+        out.append(min(near) / 1000.0 if near else None)
+    return out
+
+
+def tof_ranges(zones) -> Optional[list]:
+    """How far the nearest solid thing is in each of the 8 columns, metres from the ToF, None where the column sees
+    none. The floor, drops and the rover itself are not things."""
+    near = tof_nearest(zones, ("wall", "over"))
+    return near and [None if z is None else math.hypot(z.x, (z.y0 + z.y1) / 2.0) for z in near]
+
+
+def tof_ahead(zones, half: float = PATH_HALF_M) -> tuple:
+    """What stops the rover if it drives straight on: (metres ahead of the ToF, "wall" or "drop"), or (None, "") when
+    its path is open as far as the ToF sees. A drop counts from where its floor should have begun."""
+    best = (None, "")
+    for z in zones or ():
+        if z is None or z.kind not in ("wall", "drop"):
+            continue
+        at = z.x if z.kind == "wall" else z.near
+        if z.y0 * at / z.x <= half and z.y1 * at / z.x >= -half and (best[0] is None or at < best[0]):
+            best = (at, z.kind)
+    return best
+
+
+def ease(shown: Optional[float], goal: float, dt: float, tau=TOF_EASE_S) -> float:
+    """`shown` moved toward `goal` over dt seconds: an exponential glide, quicker when the goal is the nearer one.
+    tau = (seconds when coming nearer, seconds when going away), or one number for both."""
+    if shown is None:
+        return goal
+    fast, slow = tau if isinstance(tau, tuple) else (tau, tau)
+    out = goal + (shown - goal) * math.exp(-max(0.0, dt) / (fast if goal < shown else slow))
+    return goal if abs(out - goal) < 0.002 else out
+
+
+TOF_RANK = {"wall": 3, "drop": 2, "floor": 1, "over": 1}     # what the driver has to know about first
+
+
+class Calm(NamedTuple):
+    """The ToF frame as the views draw it at one moment (Steady.view)."""
+    zones: list             # the 64 steadied Zones (None where a zone sees nothing): what is there
+    drawn: list             # (Zone, 0..1) for everything in the picture: a Zone on its way in, out or along
+    walls: list             # per column, (metres to the nearest wall as drawn, 0..1 how much of a wall is there)
+    ahead: Optional[float]  # where the rover's path ends as drawn, metres; None once it is open as far as the ToF sees
+    what: str               # ... and what ends it: "wall", "drop", or "" when the path is open
+    said: Optional[float]   # ... and the distance to print; None when the path is open
+
+
+class Steady:
+    """The ToF frames made calm enough to drive by. As they come, five a second, each zone's reading jitters, and a
+    zone at the edge of something flips between floor, wall and nothing, so a picture drawn straight from them
+    flashes. This keeps two things apart:
+      what is there   each zone's middle reading of the last TOF_MEDIAN, sorted by tof_zones, and then held: a zone
+                      takes up a wall at once, a drop unless it holds a wall, and gives either up only after
+                      TOF_HOLD_S without it. While the rover turns the readings are taken as they come.
+      what is drawn   every frame of the screen moves a little toward what is there (ease), and a thing rises into
+                      the picture or sinks out of it over TOF_FADE_S. Nothing jumps.
+    The price is time ⚠️: a wall shows 0.2 to 0.4 s after the sensor first sees it (0.2 s more than unsteadied), and one
+    that has gone stays TOF_HOLD_S longer. Distances coming nearer are followed faster than ones going away."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self.stamp = None
+        self.past: list = []                 # the last TOF_MEDIAN frames, oldest first
+        self.zones: Optional[list] = None
+        self.since = [0.0] * 64              # when each zone last read what it is showing
+        self.height = TOF_HEIGHT_M
+        self.shown: dict = {}                # (zone, kind) -> [0..1 how far it is in the picture, metres as drawn]
+        self.cols: list = [[None, 0.0] for _ in range(8)]   # per column: [metres as drawn, 0..1]
+        self.end: Optional[float] = None     # the path's end as drawn
+        self.said: Optional[float] = None
+        self.at: Optional[float] = None      # when view() last ran
+        self.fed = 0.0                       # ... and when push() last took a frame
+
+    def push(self, stamp, d, now: float, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M,
+             turning: bool = False) -> None:
+        """Take in the newest oriented frame (each stamp once). None empties it: the sensor has gone quiet."""
+        if d is None:
+            self.reset()
+            return
+        if stamp == self.stamp and self.zones is not None:
+            return
+        if now - self.fed > 1.0:             # the page was away: what it knew is old
+            self.reset()
+        self.stamp, self.height, self.fed = stamp, height, now
+        self.past = ([] if turning else self.past[-(TOF_MEDIAN - 1):]) + [list(d)]
+        mid = []
+        for i in range(64):
+            ok = sorted(f[i] for f in self.past if tof_ok(f[i]))
+            mid.append(ok[(len(ok) - 1) // 2] if 2 * len(ok) > len(self.past) else TOF_NONE_MM)
+        new = tof_zones(mid, height, own)
+        if self.zones is None or turning:
+            self.zones, self.since = new, [now] * 64
+            return
+        for i, z in enumerate(new):
+            was = self.zones[i]
+            kind, held = z.kind if z else "", was.kind if was else ""
+            if kind == held:                             # the same thing: follow it once it has really moved
+                self.since[i] = now
+                if z and abs(z.x - was.x) > max(TOF_SAY_M, TOF_SAME_PART * was.x):
+                    self.zones[i] = z
+            elif TOF_RANK.get(kind, 0) >= TOF_RANK.get(held, 0) or now - self.since[i] >= TOF_HOLD_S:
+                self.zones[i], self.since[i] = z, now
+
+    def view(self, now: float) -> Optional[Calm]:
+        """What to draw at `now`: call it once a screen frame. None until a frame has come."""
+        if self.zones is None:
+            return None
+        dt = 0.0 if self.at is None else min(0.25, max(0.0, now - self.at))
+        self.at = now
+        fade = dt / TOF_FADE_S
+        want = {(i, z.kind): z.x for i, z in enumerate(self.zones) if z and z.kind != "self"}
+        for key, x in want.items():
+            cur = self.shown.get(key)
+            if cur is None:                              # new: it starts flat, where it was read
+                self.shown[key] = [0.0, x]
+            else:
+                cur[0], cur[1] = min(1.0, cur[0] + fade), ease(cur[1], x, dt)
+        for key in [k for k in self.shown if k not in want]:
+            self.shown[key][0] -= fade
+            if self.shown[key][0] <= 0.0:
+                del self.shown[key]
+        drawn = [(zone_at(i, kind, x, self.height), lv) for (i, kind), (lv, x) in self.shown.items()]
+        reach = TOF_NONE_MM / 1000.0
+        for c, z in enumerate(tof_nearest(self.zones)):
+            col = self.cols[c]
+            col[0] = ease(col[0], z.x if z else reach, dt)
+            col[1] = min(1.0, col[1] + fade) if z else max(0.0, col[1] - fade)
+        ahead, what = tof_ahead(self.zones)
+        self.end = ease(self.end, reach if ahead is None else ahead, dt)
+        if ahead is None:
+            self.said = None
+        elif self.said is None or abs(ahead - self.said) > TOF_SAY_M:
+            self.said = ahead
+        return Calm(list(self.zones), drawn, [tuple(c) for c in self.cols],
+                    self.end if self.end < reach - 0.05 else None, what, self.said)
+
+
+class Scan:
+    """What a scan spin has seen all round: the nearest thing in the way in each SCAN_BIN degrees of bearing, clockwise
+    from where the nose pointed when the spin began. A rough map: it is drawn from the ToF's own position, which
+    swings round a 0.1 m circle as the rover turns, and nothing in it is measured against a real room ⚠️."""
+
+    def __init__(self):
+        self.bins: list = [None] * int(360 / SCAN_BIN)   # metres; TOF_NONE_MM / 1000 = nothing seen that way; None = not looked
+        self.turned = 0.0                                # how far the spin has gone, degrees
+
+    def add(self, zones, heading: float) -> None:
+        """One ToF frame, taken with the nose `heading` degrees clockwise of where the spin began."""
+        if zones is None:
+            return
+        step = TOF_FOV / 8.0
         for c in range(8):
-            i = r * 8 + c
-            if c < 7 and tof_same(d[i], d[i + 1]):
-                edges.append((i, i + 1))
-            if r < 7 and tof_same(d[i], d[i + 8]):
-                edges.append((i, i + 8))
-            if r < 7 and c < 7:
-                q = (i, i + 1, i + 9, i + 8)
-                if all(tof_same(d[a], d[b]) for a, b in zip(q, q[1:] + q[:1])) and tof_same(d[i], d[i + 9]) \
-                        and tof_same(d[i + 1], d[i + 8]):
-                    quads.append(q)
-    return quads, edges
+            reach = TOF_NONE_MM / 1000.0
+            for z in zones[c::8]:                        # walls and drops stop the rover; overhead and floor do not
+                if z and z.kind in ("wall", "drop"):
+                    x = z.x if z.kind == "wall" else z.near
+                    reach = min(reach, math.hypot(x, x * (z.y0 + z.y1) / (2.0 * z.x)))
+            lo = heading + (c - 4) * step
+            i = math.ceil((lo - SCAN_BIN / 2) / SCAN_BIN - 1e-9)
+            while i * SCAN_BIN + SCAN_BIN / 2 < lo + step:        # every bin whose middle this column covers
+                k = i % len(self.bins)
+                self.bins[k] = reach if self.bins[k] is None else min(self.bins[k], reach)
+                i += 1
+
+    def openings(self, width: float = 2 * PATH_HALF_M) -> list:
+        """The ways out: runs of bearings with nothing in the way within SCAN_OPEN_M, wide enough for the rover.
+        Each is (bearing of its middle, clockwise from the start; degrees across; metres across between the things
+        either side, or None when it is open all round). Widest first."""
+        n = len(self.bins)
+        free = [b is not None and b >= SCAN_OPEN_M for b in self.bins]
+        if all(free):
+            return [(0.0, 360.0, None)]
+        first = free.index(False)
+        out, run = [], 0
+        for j in range(1, n + 1):
+            i = (first + j) % n
+            if free[i]:
+                run += 1
+                continue
+            if run:                                      # the run ended just before i
+                posts = [b for b in (self.bins[(i - run - 1) % n], self.bins[i]) if b is not None]
+                across = 2.0 * min(posts, default=SCAN_OPEN_M) * math.sin(math.radians(run * SCAN_BIN / 2.0))
+                if across >= width:
+                    out.append((((i - run / 2.0) * SCAN_BIN) % 360.0, run * SCAN_BIN, across))
+            run = 0
+        return sorted(out, key=lambda o: -o[2])
 
 
-def chase_view(p: tuple, pitch: float = DEPTH_PITCH) -> tuple:
-    """A point around the rover (ahead, right, up) as seen by the ToF DEPTH view: a camera raised behind the rover,
-    looking forward and down at `pitch` degrees, drawn without perspective (isometric, so sizes do not shrink with
-    distance and depth reads as height up the card). Returns (across, up the card, depth into the picture)."""
+def drive_view(p: tuple, cam: tuple = VIEW_CAM) -> Optional[tuple]:
+    """A point around the rover (ahead, right, up) as the ToF DEPTH view's camera sees it: raised behind the rover,
+    looking forward and a little down, in true perspective, so near things are big and the floor runs to a horizon.
+    Returns (across, up, depth) with across and up in focal lengths from the picture's centre, or None behind it."""
+    back, up, pitch = cam
     a = math.radians(pitch)
-    x, y, z = p
-    return y, x * math.sin(a) + z * math.cos(a), x * math.cos(a) - z * math.sin(a)
+    rx, rz = p[0] + back, p[2] - up
+    depth = rx * math.cos(a) - rz * math.sin(a)
+    if depth < 0.05:
+        return None
+    return p[1] / depth, (rx * math.sin(a) + rz * math.cos(a)) / depth, depth
 
 
-def depth_zoom(d) -> float:
-    """How far ahead the ToF DEPTH view should show, metres: the furthest return plus a little, in half metres, at
-    least 1 m. Nothing seen at all: the module's full 4 m."""
-    far = max((mm for mm in (d or ()) if tof_ok(mm)), default=None)
-    return TOF_NONE_MM / 1000.0 if far is None else max(1.0, math.ceil(far * 1.05 / 500.0) * 0.5)
+def plan_range(near: Optional[float], was: float = PLAN_FAR_M) -> float:
+    """How far ahead the top-down plan should show: PLAN_NEAR_M once the nearest wall is inside 1.5 m, PLAN_FAR_M
+    again once it is past 1.8 m (or there is none), and no change in between so it does not flip back and forth."""
+    if near is None or near > 1.8:
+        return PLAN_FAR_M
+    return PLAN_NEAR_M if near < 1.5 else was
 
 
 def hot_spot(t, cols: int = 8) -> Optional[dict]:
@@ -180,9 +429,10 @@ def hot_spot(t, cols: int = 8) -> Optional[dict]:
 
 
 def assess(cols, hot, rad) -> dict:
-    """What the radar, the thermal array and the ToF add up to.
+    """What the radar, the thermal array and the ToF add up to, from one reading of each. The Deck uses
+    person_track.Tracker, which follows the person over time; this stays as the one-moment rule.
 
-    cols: tof_columns() or None. hot: hot_spot() or None. rad: the radar reading or None.
+    cols: tof_ranges() (or tof_columns()) or None. hot: hot_spot() or None. rad: the radar reading or None.
     Votes: the radar sees a target, the thermal array sees a body-warm blob, and the ToF sees something solid where
     they say it is. The ToF never votes alone (a wall is not a person).
     """
@@ -224,12 +474,6 @@ def assess(cols, hot, rad) -> dict:
             "range": dist, "speed": speed, "motion": motion, "bearing": bearing, "tof_m": tof_m, "mode": mode}
 
 
-def scope_frac(m: float) -> float:
-    """Where a distance sits between the scope's centre (0) and its outer ring (1). Logarithmic, so the ToF's first
-    metre and the radar's 12 m both have room: 1 m is at 0.38, 2 m at 0.53, 4 m at 0.71, 8 m at 0.89."""
-    return max(0.0, min(1.0, math.log(1.0 + max(0.0, m) / SCOPE_K) / math.log(1.0 + SCOPE_MAX_M / SCOPE_K)))
-
-
 def heat_colour(x: float) -> tuple:
     x = max(0.0, min(1.0, x))
     for (x0, c0), (x1, c1) in zip(HEAT_STOPS, HEAT_STOPS[1:]):
@@ -237,20 +481,6 @@ def heat_colour(x: float) -> tuple:
             k = (x - x0) / (x1 - x0)
             return tuple(int(a + (b - a) * k) for a, b in zip(c0, c1))
     return HEAT_STOPS[-1][1]
-
-
-NEAR_STOPS = ((0.25, (235, 60, 50)), (0.7, (255, 140, 0)), (1.5, (225, 215, 50)), (3.0, (70, 210, 110)))
-
-
-def near_colour(m: float) -> tuple:
-    """Red when it is about to be hit, through amber and yellow, to green from 3 m out."""
-    if m <= NEAR_STOPS[0][0]:
-        return NEAR_STOPS[0][1]
-    for (m0, c0), (m1, c1) in zip(NEAR_STOPS, NEAR_STOPS[1:]):
-        if m <= m1:
-            k = (m - m0) / (m1 - m0)
-            return tuple(int(a + (b - a) * k) for a, b in zip(c0, c1))
-    return NEAR_STOPS[-1][1]
 
 
 def spectrum_rgb(sp: dict) -> Optional[tuple]:
@@ -329,22 +559,56 @@ def _wobble(*seed: float) -> float:
     return math.sin(sum(s * k for s, k in zip(seed, (12.9898, 78.233, 37.719))) * 43758.5453 % (2 * math.pi))
 
 
-def demo_scene(t: float, mode: int = 1) -> dict:
-    """A made-up room for --demo and the tests: a wall about 3.2 m ahead and one person pacing between 0.9 and 2.8 m,
-    walking from side to side (up to 17 deg/s, about half a thermal cell per 200 ms frame, so the thermal card's
-    in-between frames have something to show). Returns one reading per sensor key."""
+DEMO_ROOM = (3.2, 1.4, 1.8, 2.2)     # the demo room's walls: metres ahead of, behind, left and right of the rover
+DEMO_DOORS = {"right": (0.2, 1.1), "back": (-0.5, 0.4)}   # a doorway in the right wall (metres ahead), a gap behind
+
+
+def demo_wall(bearing: float) -> Optional[float]:
+    """How far the demo room's wall is at a bearing (degrees clockwise from the way the demo rover first faces), or
+    None where the bearing goes out through a doorway."""
+    a = math.radians(bearing)
+    u, r = math.cos(a), math.sin(a)
+    ahead, behind, left, right = DEMO_ROOM
+    hits = []                                           # (range, doorway?)
+    if u > 1e-9:
+        hits.append((ahead / u, False))
+    if u < -1e-9:
+        t = behind / -u
+        hits.append((t, DEMO_DOORS["back"][0] <= r * t <= DEMO_DOORS["back"][1]))
+    if r < -1e-9:
+        hits.append((left / -r, False))
+    if r > 1e-9:
+        t = right / r
+        hits.append((t, DEMO_DOORS["right"][0] <= u * t <= DEMO_DOORS["right"][1]))
+    t, door = min(hits)
+    return None if door else t
+
+
+def demo_scene(t: float, mode: int = 1, yaw: float = 30.0) -> dict:
+    """A made-up room for --demo and the tests: a floor, four walls (demo_wall: 3.2 m ahead at the start, a doorway
+    on the right, a gap behind) and one person pacing between 0.9 and 2.8 m in front of where the rover first
+    faces, walking from side to side (up to 17 deg/s, about half a thermal cell per 200 ms frame, so the thermal
+    card's in-between frames have something to show). yaw is the rover's heading, degrees clockwise (30 at the start):
+    the room stays where it is as the rover turns. Returns one reading per sensor key."""
     rng = 1.85 + 0.95 * math.sin(t * 0.5)
     speed = 0.95 * 0.5 * math.cos(t * 0.5)                  # d(range)/dt: negative while approaching
-    bearing = 20.0 * math.sin(t * 0.85)
+    turned = (yaw - 30.0 + 180.0) % 360.0 - 180.0           # how far the rover has turned from its first heading
+    bearing = 20.0 * math.sin(t * 0.85) - turned
+    seen = abs(bearing) <= RAD_FOV / 2                      # the person is in the radar's beam
     col_c = (bearing / TOF_FOV + 0.5) * 8.0 - 0.5
     half = max(0.6, math.degrees(math.atan(0.25 / rng)) / (TOF_FOV / 8.0))   # half a body, in columns
     top = 0 if rng < 1.4 else 1 if rng < 2.2 else 2         # the head drops down the frame with distance
     d, temps = [], []
     for r in range(8):
         for col in range(8):
-            wall = 3200 + 20 * (col - 3.5) ** 2 + 12 * _wobble(r, col, round(t * 5))
+            off = bearing_of(col, TOF_FOV)
+            far = demo_wall(turned + off)                   # along the line of sight; the ToF reads straight ahead
+            wall = TOF_NONE_MM if far is None else far * math.cos(math.radians(off)) * 1000 + 12 * _wobble(r, col, round(t * 5))
             on = abs(col - col_c) <= half and r >= top
-            d.append(int(rng * 1000 + 15 * _wobble(col, r, round(t * 5))) if on else int(wall))
+            mm = rng * 1000 + 15 * _wobble(col, r, round(t * 5)) if on else wall
+            if r >= 4:                                          # the four rows that look down meet the floor first
+                mm = min(mm, 1000 * TOF_HEIGHT_M / math.tan(math.radians((r - 3.5) * TOF_FOV / 8)) + 3 * _wobble(r, col))
+            d.append(min(TOF_NONE_MM, int(mm)))
             blob = math.exp(-((col - col_c) / (half + 0.4)) ** 2 - ((r - (top + 2.5)) / 3.0) ** 2)
             temps.append(round(21.5 + 0.3 * _wobble(r, col, round(t * 5), 3) + (9.5 / (0.55 + 0.45 * rng)) * blob, 2))
     lamp = 1.0 + 0.06 * math.sin(t * 0.7)
@@ -352,10 +616,10 @@ def demo_scene(t: float, mode: int = 1) -> dict:
     spec = {"g": 8, "ms": 50, "max": 18000, "clr": int(9800 * lamp), "nir": int(1500 * lamp), "sat": 0}
     spec.update({f"F{i + 1}": v for i, v in enumerate(counts)})
     if mode == 1:
-        rad = {"mode": 1, "run": 1, "init": 1, "n": 1, "range": round(rng, 2), "speed": round(speed, 2),
-               "energy": int(4000 / rng)}
+        rad = {"mode": 1, "run": 1, "init": 1, "n": int(seen), "range": round(rng, 2) if seen else 0.0,
+               "speed": round(speed, 2) if seen else 0.0, "energy": int(4000 / rng) if seen else 0}
     else:
-        rad = {"mode": 0, "run": 1, "init": 1, "pres": 1}
+        rad = {"mode": 0, "run": 1, "init": 1, "pres": int(seen)}
     temps = [v for r in range(7, -1, -1) for v in temps[r * 8:r * 8 + 8]]   # in the sensor's order: bottom row first
     d = d[::-1]                                             # the ToF's order: upside down, a half turn (TOF_FLIP)
     return {"tof": {"d": d}, "amg": {"th": 24.3, "t": temps}, "as": spec, "rad": rad}

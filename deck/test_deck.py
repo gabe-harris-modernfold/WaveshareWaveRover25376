@@ -14,6 +14,7 @@ import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
 import perception as pc  # noqa: E402
 import heat_flow as hf  # noqa: E402
+import preview  # noqa: E402
 import numpy as np  # noqa: E402
 
 rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no test ever writes the real config
@@ -860,13 +861,13 @@ def test_scope_switches_the_radar_only_at_a_standstill_and_puts_it_back():
 def test_perception_adds_up_the_sensors():
     scene = pc.demo_scene(0.0)                                       # a person 1.85 m ahead, dead centre
     d, t = pc.orient(scene["tof"]["d"], pc.TOF_FLIP), pc.orient(scene["amg"]["t"], pc.AMG_FLIP)
-    cols, hot = pc.tof_columns(d), pc.hot_spot(t)
+    cols, hot = pc.tof_ranges(pc.tof_zones(d)), pc.hot_spot(t)
     assert abs(cols[3] - 1.85) < 0.05 and cols[0] > 3.0              # the person, and the wall beside them
     assert hot and hot["human"] and abs(pc.bearing_of(hot["col"], pc.AMG_FOV)) < 5
     assert pc.orient(list(range(64)), pc.AMG_FLIP)[56] == 0          # pixel 1 (the first read) drawn bottom left
     assert pc.orient(list(range(64)), pc.TOF_FLIP)[63] == 0          # the ToF upside down: its first zone bottom right
     late = pc.demo_scene(3.0)                                        # the demo walker off to one side: both arrays,
-    tc = pc.tof_columns(pc.orient(late["tof"]["d"], pc.TOF_FLIP))
+    tc = pc.tof_ranges(pc.tof_zones(pc.orient(late["tof"]["d"], pc.TOF_FLIP)))
     hs = pc.hot_spot(pc.orient(late["amg"]["t"], pc.AMG_FLIP))
     near = min(range(8), key=lambda i: tc[i] if tc[i] is not None else 99)
     assert abs(near - hs["col"]) <= 1.0                              # each turned its own way, agree where they are
@@ -875,9 +876,9 @@ def test_perception_adds_up_the_sensors():
     assert abs(fix["range"] - 1.85) < 0.01 and fix["motion"].startswith("LEAVING")
     empty = [21.0 + 0.2 * (i % 3) for i in range(64)]
     wall = [900] * 64
-    none = pc.assess(pc.tof_columns(wall), pc.hot_spot(empty), {"mode": 1, "n": 0})
+    none = pc.assess(pc.tof_ranges(pc.tof_zones(wall)), pc.hot_spot(empty), {"mode": 1, "n": 0})
     assert none["agree"] == 0 and none["level"] == "NO CONTACT" and none["range"] is None   # a wall is not a person
-    radar = pc.assess(pc.tof_columns([pc.TOF_NONE_MM] * 64), pc.hot_spot(empty), {"mode": 1, "n": 1, "range": 6.0, "speed": -0.4})
+    radar = pc.assess(pc.tof_ranges(pc.tof_zones([pc.TOF_NONE_MM] * 64)), pc.hot_spot(empty), {"mode": 1, "n": 1, "range": 6.0, "speed": -0.4})
     assert radar["agree"] == 1 and radar["what"] == "MOVEMENT" and radar["motion"] == "APPROACHING 0.4 m/s"
     assert radar["bearing"] is None and radar["tof_m"] is None       # the radar has no bearing
     pres = pc.assess(None, pc.hot_spot(t), {"mode": 0, "pres": 1})
@@ -890,9 +891,9 @@ def test_perception_adds_up_the_sensors():
     g = list(range(64))
     assert pc.orient(g, "h")[:8] == [7, 6, 5, 4, 3, 2, 1, 0] and pc.orient(g, "v")[0] == 56
     assert pc.orient(g, "t")[1] == 8 and pc.orient(g[:10]) is None and pc.orient("x") is None
-    assert pc.tof_columns([500] * 56 + [120] * 8, rows=(0, 7))[0] == 0.5   # the floor row left out
-    fr = [pc.scope_frac(m) for m in (0.0, 0.3, 1.0, 3.5, 12.0, 50.0)]
-    assert fr == sorted(fr) and fr[0] == 0.0 and fr[-2] == fr[-1] == 1.0
+    assert pc.tof_columns([500] * 56 + [195] * 8) == [0.5] * 8     # as read; the floor in the bottom row is not a thing
+    assert pc.tof_columns([4000] * 32 + [1464] * 8 + [483] * 8 + [283] * 8 + [195] * 8) == [None] * 8   # an empty floor
+    assert pc.tof_columns([500] * 8 + [4000] * 56, rows=(1, 8)) == [None] * 8 and pc.tof_columns(None) is None
     assert round(pc.c_to_f(37.0), 1) == 98.6
     shares = pc.spectrum_shares(scene["as"])                         # the stacked histogram's segments
     assert abs(sum(shares) - 1.0) < 1e-9 and shares.index(max(shares)) == 5 and 0.03 < shares[0] < 0.05
@@ -904,30 +905,218 @@ def test_perception_adds_up_the_sensors():
     assert s.why_not("amg", 10.5) == "NOT FOUND" and s.why_not("tof", 20.0) == "NO DATA"
 
 
-def test_tof_depth_is_a_mesh_seen_from_behind_the_rover():
-    flat = [1000] * 64                                               # a wall 1 m out, square on
-    pts = pc.tof_points(flat, 0.1)
-    assert all(p[0] > 0.75 for p in pts)                             # everything ahead (corners 26 degrees off)
-    assert pts[0][1] < 0 < pts[7][1] and pts[0][2] > 0.1 > pts[56][2]   # column 0 left, row 0 up, row 7 down
-    assert all(abs(math.hypot(p[0], p[1], p[2] - 0.1) - 1.0) < 1e-9 for p in pts)   # 1 m along each line of sight
-    holes = list(flat)
-    holes[9], holes[10] = pc.TOF_NONE_MM, 0
-    assert pc.tof_points(holes)[9] is None and pc.tof_points(holes)[10] is None and pc.tof_points(None) is None
-    quads, edges = pc.tof_mesh(flat)
-    assert len(quads) == 49 and len(edges) == 112                    # one whole surface
-    assert len(pc.tof_mesh(holes)[0]) == 49 - 6                      # each missing zone takes out the quads round it
-    box = [3200] * 64                                                # a box 1 m out in front of a wall 3.2 m out
-    for r in range(3, 8):
-        for c in (3, 4):
-            box[r * 8 + c] = 1000
-    quads, edges = pc.tof_mesh(box)
-    assert not any(box[q[0]] != box[q[2]] for q in quads)            # the mesh tears round the box...
-    assert (3 * 8 + 3, 3 * 8 + 4) in edges and (3 * 8 + 2, 3 * 8 + 3) not in edges   # ...but holds it together
-    assert pc.tof_same(300, 420) and pc.tof_same(2760 - 300, 2760) and not pc.tof_same(2760, 3200)
-    near, far, high = pc.chase_view((1.0, 0, 0)), pc.chase_view((2.0, 0, 0)), pc.chase_view((1.0, 0, 0.5))
-    assert far[1] > near[1] and high[1] > near[1] and far[2] > near[2] and pc.chase_view((1.0, 0.4, 0))[0] == 0.4
-    assert pc.depth_zoom([1086] + [pc.TOF_NONE_MM] * 63) == 1.5 and pc.depth_zoom([300] * 64) == 1.0
-    assert pc.depth_zoom([pc.TOF_NONE_MM] * 64) == 4.0 and pc.depth_zoom(None) == 4.0
+def test_tof_zones_tell_floor_walls_drops_and_the_rover_apart():
+    h = pc.TOF_HEIGHT_M
+    floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]   # where each row meets it
+    room = [pc.TOF_NONE_MM] * 32 + [floor[r] for r in range(4) for _ in range(8)]   # an empty floor, nothing ahead
+    z = pc.tof_zones(room)
+    assert all(v is None for v in z[:32]) and all(v.kind == "floor" for v in z[32:])
+    assert pc.tof_ahead(z) == (None, "") and pc.tof_ranges(z) == [None] * 8      # the floor is not in the way
+    assert z[56].y0 < z[56].y1 < 0 < z[63].y0 and z[56].near < z[56].x < z[56].far   # column 0 is on the left
+    assert z[32].far == math.inf and z[40].far < z[32].near + 0.01                 # the horizon row; rows join up
+    wall = [min(v, 1000) for v in room]                              # a wall 1 m out, square on
+    z = pc.tof_zones(wall)
+    assert [z[r * 8].kind for r in range(8)] == ["wall"] * 4 + ["floor"] * 4       # it stands on the floor, to the top
+    assert pc.tof_ahead(z) == (1.0, "wall") and abs(pc.tof_ranges(z)[3] - 1.0) < 0.01
+    assert z[0].z0 > pc.TOF_OVER_M and z[24].z0 < h < z[24].z1       # its top is high up; row 3 looks level
+    table = [1000] * 16 + room[16:]                                  # only overhead: the two rows that look up most
+    z = pc.tof_zones(table)
+    assert {v.kind for v in z[:16]} == {"over"} and pc.tof_ahead(z) == (None, "")  # the rover drives under it
+    assert abs(pc.tof_ranges(z)[3] - 1.0) < 0.01                     # but it is still a solid thing (the ToF's vote)
+    box = list(room)
+    box[60] = 100                                                    # a low thing 0.10 m ahead, nearer than the floor
+    assert pc.tof_zones(box)[60].kind == "wall" and pc.tof_ahead(pc.tof_zones(box)) == (0.1, "wall")
+    assert pc.tof_ahead(pc.tof_zones(box, own=0.2)) == (None, "")    # "tof_self_m" 0.2: that near is the rover itself
+    box[60], box[3] = 90, 0                                          # the default: nearer than 0.10 m is the rover
+    z = pc.tof_zones(box)
+    assert z[60].kind == "self" and z[3] is None and pc.tof_ahead(z) == (None, "")
+    edge = list(room)
+    edge[51], edge[52] = 800, 800                                    # no floor where row 6 should meet it: a drop
+    z = pc.tof_zones(edge)
+    at, what = pc.tof_ahead(z)
+    assert z[51].kind == "drop" and what == "drop" and abs(at - h / math.tan(math.radians(22.5))) < 1e-6
+    side = list(room)
+    side[24] = 500                                                   # a post 0.5 m out, far to the left: not in the path
+    z = pc.tof_zones(side)
+    assert z[24].kind == "wall" and pc.tof_ahead(z) == (None, "") and pc.tof_nearest(z)[0].x == 0.5
+    assert pc.tof_zones(None) is None and pc.tof_ranges(None) is None and pc.tof_nearest(None) is None
+    assert pc.tof_ahead(None) == (None, "") and len(pc.tof_zones(room, 0.0)) == 64
+    real = [pc.tof_zones(pc.orient(preview.FRAMES[k], pc.TOF_FLIP)) for k in ("real1", "real2")]   # off the rover
+    kinds = [[v.kind for v in zs if v] for zs in real]
+    assert kinds[0].count("floor") >= 8 and kinds[0].count("self") >= 4 and kinds[1].count("drop") >= 1
+    assert 0.3 < pc.tof_nearest(real[0])[0].x < 0.4                  # the thing on the left of the morning's frame
+    assert pc.tof_ahead(real[0])[0] > 0.3 and pc.tof_ahead(real[1])[0] > 0.2   # the rover's own nose is not in the way
+    own = [4000] * 64
+    own[52], own[53], own[60], own[50] = 50, 150, 120, 150           # a zone the rover blocks, two beside it, one apart
+    z = pc.tof_zones(own)
+    assert [z[i].kind for i in (52, 53, 60, 50)] == ["self", "self", "self", "wall"]   # half blocked: the rover too
+    own[44] = 260
+    assert pc.tof_zones(own)[44].kind == "wall"                      # but not a thing further off than TOF_SPILL_M
+    near, far = pc.drive_view((1.0, 0.2, 0.0)), pc.drive_view((2.0, 0.2, 0.0))     # the drive view: in perspective
+    assert far[1] > near[1] and far[2] > near[2] and 0 < far[0] < near[0]          # further: higher up, and smaller
+    assert pc.drive_view((1.0, 0.0, 0.5))[1] > near[1] and pc.drive_view((-1.0, 0.0, 0.0)) is None
+    assert pc.drive_view((400.0, 0.0, 0.0))[1] < math.tan(math.radians(pc.VIEW_CAM[2]))   # the floor ends at a horizon
+    assert pc.plan_range(None) == 4.0 and pc.plan_range(1.0) == 2.0 and pc.plan_range(2.5, 2.0) == 4.0
+    assert pc.plan_range(1.6, 2.0) == 2.0 and pc.plan_range(1.6, 4.0) == 4.0       # in between: it stays as it was
+
+
+def test_tof_views_are_steadied_and_eased_so_they_do_not_flash():
+    h = pc.TOF_HEIGHT_M
+    floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]
+    room = [pc.TOF_NONE_MM] * 32 + [floor[r] for r in range(4) for _ in range(8)]   # an empty floor, nothing ahead
+    wall = [min(v, 1000) for v in room]                              # a wall 1 m out, square on
+    st, clock = pc.Steady(), [0.0, 0]
+
+    def run(frames, turning: bool = False) -> list:
+        """The rover sends these frames 0.2 s apart; the screen draws 60 times a second. Every view drawn."""
+        out = []
+        for d in frames:
+            clock[1] += 1
+            st.push(clock[1], d, clock[0], turning=turning)
+            for _ in range(12):
+                out.append(st.view(clock[0]))
+                clock[0] += 1 / 60
+        return out
+
+    assert st.view(0.0) is None                                      # nothing has come yet
+    views = run([room] * 3)
+    v = views[0]
+    assert v.said is None and v.ahead is None and v.what == "" and all(lv == 0.0 for _, lv in v.drawn)
+    assert {z.kind for z, _ in views[5].drawn} == {"floor"} and all(0.0 < lv < 1.0 for _, lv in views[5].drawn)
+    assert all(lv == 1.0 for _, lv in views[-1].drawn)               # the floor fades in, it does not pop
+    blip = list(room)                                                # one stray reading changes nothing
+    blip[27] = 600
+    assert all(v.zones[27] is None and v.said is None for v in run([blip, room, room]))
+    # A wall that stays is taken up on its second frame, and the picture moves to it without a jump.
+    assert all(v.said is None for v in run([wall]))                  # the first frame: it could be a stray one
+    views = run([wall] * 5)
+    v = views[0]
+    assert v.zones[27].kind == "wall" and v.said == 1.0 and v.what == "wall"
+    assert all(lv == 0.0 for z, lv in v.drawn if z.kind == "wall")   # the blocks start flat on the floor ...
+    levels = [min(lv for z, lv in v.drawn if z.kind == "wall") for v in views]
+    assert levels == sorted(levels) and 0.0 < levels[4] < 1.0 and levels[-1] == 1.0   # ... and rise out of it
+    ends = [v.ahead for v in views]
+    assert ends == sorted(ends, reverse=True) and ends[0] > 2.0 and abs(ends[-1] - 1.0) < 0.01   # the bar slides in
+    assert max(a - b for a, b in zip(ends, ends[1:])) < 0.5          # ... a little each screen frame
+    assert abs(views[-1].walls[3][0] - 1.0) < 0.01 and views[-1].walls[3][1] == 1.0   # the plan's bar does the same
+    # The printed distance keeps still under jitter, and follows a real change at once.
+    jitter = [[min(v0, 1000 + (7, -6, 3, -8, 5)[n % 5]) for v0 in room] for n in range(20)]
+    assert {v.said for v in run(jitter)} == {1.0}
+    views = run([[min(v0, 700) for v0 in room]] * 5)
+    first = next(v for v in views if v.said == 0.7)
+    assert 0.7 < first.ahead <= 1.01 and abs(views[-1].ahead - 0.7) < 0.01   # said at once; drawn on its way there
+    # A wall that flickers in and out stays shown; one that has really gone goes after the hold, by sinking.
+    assert all(v.zones[27].kind == "wall" for v in run([wall if n % 2 else room for n in range(10)]))
+    views = run([room] * 12)
+    left = next(i for i, v in enumerate(views) if v.zones[27] is None)
+    assert pc.TOF_HOLD_S - 0.01 <= (left + 12) / 60 <= pc.TOF_HOLD_S + 0.41, left   # (the last wall frame came 12 before)
+    assert any(z.kind == "wall" and 0.0 < lv < 1.0 for z, lv in views[left].drawn)   # sinking as the zone lets go
+    assert views[left].said is None and views[left].ahead is not None   # the words say OPEN, the bar slides away
+    assert not any(z.kind == "wall" for z, _ in views[-1].drawn) and views[-1].ahead is None
+    # A floor zone that reads far every other frame (no floor there) shows a drop steadily, not a flash of red.
+    edge = list(room)
+    edge[51] = 800
+    seen = [v.zones[51].kind for v in run([edge if n % 2 else room for n in range(12)])][::12]
+    assert seen[:3] == ["floor"] * 3 and set(seen[3:]) == {"drop"}, seen
+    # Turning, the picture changes anyway: readings are taken as they come, with no hold.
+    assert run([wall], turning=True)[0].zones[27].kind == "wall"
+    assert run([room], turning=True)[0].zones[27] is None
+    # The page was away: what it knew is old, so it starts again. The sensor gone quiet empties it.
+    assert run([wall, wall])[-1].zones[27].kind == "wall"
+    clock[0] += 60.0
+    assert run([room])[0].zones[27] is None
+    st.push(-1, None, clock[0])
+    assert st.view(clock[0]) is None
+    assert pc.ease(None, 2.0, 0.1) == 2.0 and pc.ease(2.0, 1.0, 0.0) == 2.0
+    assert 2.0 - pc.ease(2.0, 1.0, 0.1) > pc.ease(1.0, 2.0, 0.1) - 1.0   # coming nearer is followed faster
+
+
+def test_scan_spin_turns_only_while_a_is_held_and_maps_the_ways_out():
+    sc = pc.Scan()                                                   # the map by itself: a turn round the demo room
+    for off in range(0, 366, 8):
+        sc.add(pc.tof_zones(pc.orient(pc.demo_scene(100.0, 1, 30.0 + off)["tof"]["d"], pc.TOF_FLIP)), off)
+    assert all(b is not None for b in sc.bins)
+    ways = sc.openings()
+    mids = sorted(round(w[0]) for w in ways)
+    assert len(ways) == 2 and abs(mids[0] - 73) <= 8 and abs(mids[1] - 180) <= 8, ways   # the doorway, the gap behind
+    assert all(0.4 < w[2] < 1.0 for w in ways) and ways[0][2] >= ways[1][2]              # each under its true 0.9 m
+    assert abs(sc.bins[0] - 1.6) < 0.2 and abs(sc.bins[54] - 1.8) < 0.1                   # the person ahead, the left wall
+    assert pc.demo_wall(0.0) == 3.2 and pc.demo_wall(75.0) is None and abs(pc.demo_wall(270.0) - 1.8) < 1e-9
+    empty, clear = pc.Scan(), pc.Scan()
+    clear.add([None] * 64, 0.0)                                      # one frame that saw nothing: open, but only there
+    assert empty.openings() == [] and clear.openings()[0][1] == 60.0 and clear.bins.count(None) == 60
+    clear.bins = [4.0] * 72
+    assert clear.openings() == [(0.0, 360.0, None)]
+    app, link, pad, tr = make()
+    dps, lag = pc.SCAN_DPS, pc.SCAN_LAG_S
+    try:
+        pc.SCAN_DPS, pc.SCAN_LAG_S = 150.0, 0.0                      # a quick turn for the test; the sim has no lag
+        assert wait(lambda: link.ok)
+        moving = lambda: any(m.get("T") == 1 and m["L"] for m in tr.log[-6:])
+        app.on_button("a")                                           # not on the SCOPE page: nothing
+        step(app, 1)
+        assert not app.scanning and app.scan is None
+        app.mode = "scope"
+        app.on_button("a")                                           # a press that is not held: no spin
+        step(app, 1)
+        assert not app.scanning and app.status == "SQUEEZE TO GO" and app.drive == (0.0, 0.0)
+        pad.btn["a"] = True
+        app.on_button("a")
+        step(app, 1)
+        assert app.scanning and app.status == "SCANNING" and app.spin_dps == 150.0
+        assert wait(lambda: step(app, 1) or (link.gz or 0.0) > 100.0) and moving()       # it turns, held on the gyro
+        app.on_button("b")                                           # B: stopped at once, and A still down does nothing
+        assert wait(lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0), 0.5)
+        step(app, 30)
+        assert not app.scanning and app.status == "SQUEEZE TO GO" and app.drive == (0.0, 0.0)
+        app.on_button("a")
+        step(app, 1)
+        assert app.scanning
+        pad.btn["a"] = False                                         # let go: it ends, and stays ended
+        step(app, 1)
+        assert not app.scanning and wait(lambda: step(app, 1) or (not link.spin.active and last_drive(tr) == (0.0, 0.0)))
+        pad.btn["a"] = True
+        step(app, 5)
+        assert not app.scanning and app.drive == (0.0, 0.0)          # holding A again without a new press: nothing
+        for stop in ("trigger", "page", "focus", "link"):            # each of these ends a scan too
+            pad.btn["a"] = True
+            app.mode, app.focused, tr.fail = "scope", True, False
+            pad.ax["rt"] = 0.0
+            assert wait(lambda: step(app, 1) or link.ok)
+            app.on_button("a")
+            step(app, 1)
+            assert app.scanning, stop
+            if stop == "trigger":
+                pad.ax["rt"] = 1.0
+            elif stop == "page":
+                app.mode = "main"
+            elif stop == "focus":
+                app.focused = False
+            else:
+                tr.fail = True
+                assert wait(lambda: step(app, 1) or not link.ok, 6.0)
+            step(app, 1)
+            assert not app.scanning, stop
+        pad.ax["rt"], tr.fail, app.mode, app.focused = 0.0, False, "scope", True
+        assert wait(lambda: step(app, 1) or link.ok)
+        step(app, 30)
+        app.on_button("a")                                           # held all the way round: it stops by itself
+        assert wait(lambda: step(app, 1) or not app.scanning, 12.0) and app.scan.turned >= 360.0
+        assert wait(lambda: step(app, 1) or (not link.spin.active and last_drive(tr) == (0.0, 0.0)))
+        assert sum(b is not None for b in app.scan.bins) >= 68 and app.scan.openings(), app.scan.bins
+        shown = []
+        text = app.text
+        app.text = lambda txt, *a, **k: shown.append(txt) or text(txt, *a, **k)
+        for big in (False, True):                                    # the map draws, small and opened out
+            app.tof_big = big
+            app.draw()
+        assert any(w.startswith("SCAN: ") for w in shown) and "VIEW 4 m ALL ROUND" in shown, shown
+        pad.btn["a"] = False
+        squeeze(app, pad)                                            # driving off the spot drops the map
+        assert wait(lambda: step(app, 1) or app.scan is None, 6.0)
+    finally:
+        pc.SCAN_DPS, pc.SCAN_LAG_S = dps, lag
+        link.close()
 
 
 def blob(col, row=3.0, peak=30.0, base=21.0, cols=8, rows=8):
@@ -1056,6 +1245,8 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         assert wait(lambda: step(app, 1) or (all(link.senses.get(k, now()) for k in pc.KEYS)
                                              and link.senses.get("rad", now())["mode"] == 1
                                              and link.compass.heading is not None))
+        # the tracker believes the radar once the rover has stood still for person_track.RAD_SETTLE_S
+        assert wait(lambda: app.draw() or app.tracker.out["agree"] == 3, secs=3.0 + rd.pt.RAD_SETTLE_S)
         del shown[:]
         app.draw()
         joined = " | ".join(shown)
@@ -1066,10 +1257,39 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         assert "NO DATA" not in joined and "NO COMPASS" not in joined, joined
         app.cfg.update(tof_flip="hv", amg_flip="t", tof_rows=[0, 6])  # the mounting options draw too
         app.draw()
-        for ht in (0.3, -1, "x", True):                              # the ToF height, good and bad
-            app.cfg["tof_height_m"] = ht
+        for v in (0.3, -1, "x", True):                               # the ToF's height and its own-body limit, good and bad
+            app.cfg.update(tof_height_m=v, tof_self_m=v)
             app.draw()
-        assert app.tof_height() == pc.TOF_HEIGHT_M and app.depth_m is not None and app.depth_fit is not None
+        assert app.tof_height() == pc.TOF_HEIGHT_M and app.tof_own() == pc.TOF_SELF_M and app.plan_m is not None
+        for flip in ("", "hv"):                                      # the frames off the rover draw too, either way up
+            for frame in preview.FRAMES.values():
+                link.senses.add_frame(now(), {"tof": {"d": list(frame)}})
+                app.cfg["tof_flip"] = flip
+                app.draw()
+                app.tof_big = not app.tof_big
+                app.draw()
+        del app.cfg["tof_flip"]
+        # a tap on the ToF DEPTH card opens it out between the tapes; a tap on it there closes it; neither drives
+        assert not app.tof_big and app.tap(*centre(rd.TOF_RECT)) and app.tof_big
+        del shown[:]
+        app.draw()
+        joined = " | ".join(shown)
+        for word in ("ToF DEPTH", "TAP TO CLOSE", "IN THE WAY", "FLOOR SEEN", "VIEW", "HDG 0"):
+            assert word in joined, (word, joined)
+        assert "THERMAL" not in joined and "PERCEPTION" not in joined, joined    # it covers the page
+        assert any(w in joined for w in ("AHEAD", "PATH")), joined   # how far the rover's path is open
+        for x in range(0, rd.W, 80):
+            for y in range(0, rd.H, 80):
+                app.mode, app.estop, app.boost = "scope", False, False
+                app.tap(x, y)
+                step(app, 2)
+                assert app.drive == (0.0, 0.0), (x, y)
+        app.mode, app.tof_big = "scope", True
+        assert app.tap(*centre(rd.BIG_RECT)) and not app.tof_big
+        assert not app.tap(640, 400) and not app.tof_big             # the plan is not a button
+        app.tof_big = True
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main" and app.tof_big   # the header still works
+        app.mode = "scope"
         link.senses.clear()                                          # readings stop (sensor unplugged): they go stale
         link.senses.add_status({"present": ["tof"]})
         link.sense_on = False
@@ -1079,7 +1299,11 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         del shown[:]
         app.draw()
         joined = " | ".join(shown)
-        assert "NOT FOUND" in joined and "NO SENSOR DATA" in joined, joined
+        assert "NO DATA" in joined and "NO SENSOR DATA" in joined and "TAP TO CLOSE" in joined, joined
+        app.tof_big = False
+        del shown[:]
+        app.draw()
+        assert "NOT FOUND" in " | ".join(shown) and "NO SENSOR DATA" in " | ".join(shown), shown
     finally:
         link.close()
 
@@ -1339,6 +1563,36 @@ def test_session_log():
     assert len(states) == 2 and "status='NO LINK'" in states[1] and "page" not in states[1]
     assert text.count(" TICK ") == 1                # every 5 s, not every frame
     sys.excepthook = sys.__excepthook__
+
+
+def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        faces = lambda: [cmd for cmd in tr.log if cmd.get("T") == 154]
+        step(app, 2)
+        assert app.emote == 0 and wait(lambda: faces() == [{"T": 154, "auto": 1}])    # on link-up: AUTO, once
+        step(app, 30)
+        assert len(faces()) == 1
+        rows = {r[3]: i for i, r in enumerate(app.control_rows())}
+        assert app.control_rows()[rows["face"]][1] == "Face AUTO"
+        app.on_hat(1, 0)                                               # D-pad right: the first emote, held by hand
+        assert wait(lambda: faces()[-1] == {"T": 154, "e": 1, "auto": 0})
+        assert app.control_rows()[rows["face"]][1] == "CALM"
+        app.on_hat(-1, 0), app.on_hat(-1, 0)                           # left twice: AUTO, then round to the last one
+        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 20, "auto": 0}])
+        assert app.control_rows()[rows["face"]][1] == "DETERMINED"
+        assert app.tap(1000, rd.ROW_Y0 + rows["face"] * rd.ROW_DY + 20)    # a tap on the row: the next one, AUTO again
+        assert app.emote == 0 and wait(lambda: faces()[-1] == {"T": 154, "auto": 1})
+        assert len(rd.FACES) == 21 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
+        assert app.drive == (0.0, 0.0) and last_drive(tr) in (None, (0.0, 0.0))    # the face never drives
+        app.mode = "settings"
+        n = len(faces())
+        app.on_hat(1, 0)                                               # in settings the D-pad edits fields, not the face
+        step(app, 5)
+        assert len(faces()) == n and app.emote == 0
+    finally:
+        link.close()
 
 
 if __name__ == "__main__":
