@@ -9,8 +9,9 @@ next T:1001 (firmware/wave_rover/sensor_poll.h):
                              speed mode    {"mode":1,"n":0|1,"range":m,"speed":m/s,"energy":raw}
 No pygame here: the page draws from these functions and the tests call them directly.
 
-Not checked on the rover ⚠️: which way up the two 8x8 arrays sit once mounted (deck.json "tof_flip" and "amg_flip"
-turn them), which ToF rows see the floor ("tof_rows"), and the warm-body thresholds below, which are first guesses.
+Not checked on the rover ⚠️: left-right of the two 8x8 arrays once mounted (TOF_FLIP and AMG_FLIP below are the
+defaults; deck.json "tof_flip" and "amg_flip" override them), which ToF rows see the floor ("tof_rows"), and the
+warm-body thresholds below, which are first guesses.
 """
 import math
 from typing import Optional
@@ -20,6 +21,9 @@ STREAM_MS = {"tof": 200, "amg": 200, "as7341": 1000, "rad": 200}   # read interv
 STREAM_OFF = {"tof": 0, "amg": 0, "as7341": 0, "rad": 0}
 FRESH_S = {"tof": 1.5, "amg": 1.5, "as": 4.0, "rad": 1.5}          # a reading older than this is not shown
 TOF_FOV = AMG_FOV = 60.0      # degrees across the 8 columns (both arrays: 60 x 60, docs/subsystems/sensors)
+TOF_FLIP = "hv"               # the SEN0628's default turn (deck.json "tof_flip" overrides): it is mounted upside down
+                              # on the hood (probe edge at the bottom, cad/wave_rover_cad/hood_sensors.py), a half
+                              # turn, so its rows and its columns both come reversed (owner, 2026-12-20)
 AMG_FLIP = "v"                # the AMG8833's default turn (deck.json "amg_flip" overrides): its pixel 1, the first
                               # value read, sits in the BOTTOM row of the Grid-EYE spec's pixel map (section 4-7), so
                               # row 0 is drawn at the bottom. Left-right is not checked on the rover ⚠️
@@ -282,4 +286,5 @@ def demo_scene(t: float, mode: int = 1) -> dict:
     else:
         rad = {"mode": 0, "run": 1, "init": 1, "pres": 1}
     temps = [v for r in range(7, -1, -1) for v in temps[r * 8:r * 8 + 8]]   # in the sensor's order: bottom row first
+    d = d[::-1]                                             # the ToF's order: upside down, a half turn (TOF_FLIP)
     return {"tof": {"d": d}, "amg": {"th": 24.3, "t": temps}, "as": spec, "rad": rad}

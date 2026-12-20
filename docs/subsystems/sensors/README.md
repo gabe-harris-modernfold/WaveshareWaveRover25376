@@ -95,6 +95,12 @@ No register address and no checksum. The library's default address is 0x33; this
 | Reply | Read 1 byte until it is `0x53` (ok) or `0x63` (fail); `0xFF` means not ready, poll again (~27 ms in the library). Then `cmd` echo, `lenL`, `lenH`, then `len` payload bytes | Reads of at most 32 bytes, each a separate `requestFrom` with STOP; the module keeps its place between them. On fail, `payload[0]` is the error code |
 | Set 8×8 | `55 00 05 01 00 00 00 08` (4×4: last byte `04`) | After an ok reply the library waits **5 s** |
 | All zones | `55 00 01 02` → 128-byte payload = 64 × uint16 little-endian, row-major `Y0X0 … Y7X7` | |
+
+**Which way up (2026-12-20, owner):** on the hood the SEN0628 is mounted **upside down** (probe edge at the bottom,
+`cad/wave_rover_cad/hood_sensors.py`), a half turn in its own plane, so its rows and its columns both arrive reversed.
+Rover Deck turns the frame back by default (`TOF_FLIP = "hv"` in `deck/perception.py`; `deck.json` `"tof_flip"`
+overrides it). That assumes the module's own order draws upright when it is mounted the right way up, which is not
+checked; left-right on the rover is not checked either ⚠️.
 | One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
 
 ### First frames on the unit (2026-12-19)

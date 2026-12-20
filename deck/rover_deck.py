@@ -1422,7 +1422,7 @@ class App:
         now = time.monotonic()
         sn = self.link.senses
         tof, amg, spec, rad = (sn.get(k, now) for k in pc.KEYS)
-        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", ""))) if tof else None
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
         cols = pc.tof_columns(d, self.tof_rows())
         hot = pc.hot_spot(t)
