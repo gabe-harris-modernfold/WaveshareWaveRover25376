@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 import cadquery as cq
 
-from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, lidar, shroud, stack, wheel
+from . import (battery_holder, chassis, drivetrain, driver_plate, electronics, expansion_plate, hood_sensors, lidar, shroud,
+               stack, wheel)
 from .geom import mirror_x, mirror_y
 from .params import Params
 
@@ -85,10 +86,23 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
             parts.append(Part(f"{name}_slot_plug", k.translate((c[0], 0, 0)), shroud.SHROUD_COLOR, "drivetrain",
                               shroud.PETG_DENSITY))
 
-    board, info["driver_board_vendor_step"] = electronics.driver_board_parts(p)
+    on_plate = driver_plate.active(p)   # driver board moved up onto the printed driver plate (components down, as stock)
+    if on_plate:
+        board, info["driver_board_vendor_step"] = driver_plate.board_parts(p)
+    else:
+        board, info["driver_board_vendor_step"] = electronics.driver_board_parts(p)
     for name, (shape, color) in board.items():
         parts.append(Part(name, shape, color, "electronics"))
-    parts.append(Part("gpio_header", electronics.gpio_header(p), PLASTIC, "electronics"))
+    if on_plate:
+        if p.driver_plate.female_header:
+            parts.append(Part("gpio_header", driver_plate.female_header(p), PLASTIC, "electronics"))
+        parts.append(Part("driver_plate", driver_plate.plate(p), driver_plate.PLATE_C, "payload", driver_plate.PETG_DENSITY))
+        parts.append(Part("driver_plate_standoffs", driver_plate.standoffs(p), BRASS, "payload", 8.5))
+        parts.append(Part("driver_plate_screws", driver_plate.screws(p), STEEL, "payload"))
+        for name, (shape, color) in driver_plate.hub_parts(p).items():
+            parts.append(Part(name, shape, color, "payload"))
+    else:
+        parts.append(Part("gpio_header", electronics.gpio_header(p), PLASTIC, "electronics"))
     ups, info["ups_vendor_step"] = electronics.ups_parts(p)
     for name, (shape, color) in ups.items():
         parts.append(Part(name, shape, color, "electronics"))
@@ -97,11 +111,12 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
     for name, s in electronics.rear_items(p).items():
         parts.append(Part(name, s, PLASTIC if name != "dc_jack" else STEEL, "electronics"))
 
-    if p.payload.expansion_plate:
+    if p.payload.expansion_plate and not on_plate:   # the driver plate takes the expansion plate's standoff holes
         parts.append(Part("expansion_plate", expansion_plate.expansion_plate(p), ALU_LIGHT, "payload", al))
         parts.append(Part("ep_standoffs", expansion_plate.ep_standoffs(p), BRASS, "payload"))
-    if p.payload.pi_zero:
-        parts.append(Part("pi_zero_2w", electronics.pi_zero(p), PCB, "payload"))
+    if p.payload.pi_zero:   # upside down on the host header, wherever the board is
+        pi = driver_plate.pi_zero(p) if on_plate else electronics.pi_zero(p)
+        parts.append(Part("pi_zero_2w", pi, PCB, "payload"))
     if p.payload.dfr0969:
         carrier = stack.carrier_active(p)   # printed carrier: its posts replace the brass ones, no acrylic base
         for name, (shape, color, dens) in battery_holder.holder_parts(p).items():
@@ -113,6 +128,9 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
     if p.payload.d500:
         for name, (shape, color, dens) in lidar.lidar_parts(p).items():
             parts.append(Part(name, shape, color, "payload", dens))
+        if hood_sensors.active(p):   # the boards in the hood's front piece (the mounts are part of the hood)
+            for name, (shape, color) in hood_sensors.boards(p).items():
+                parts.append(Part(name, shape, color, "payload"))
     return parts, info
 
 

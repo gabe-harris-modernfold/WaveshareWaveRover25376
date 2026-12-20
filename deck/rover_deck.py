@@ -6,7 +6,7 @@ with the right), let go or press B to stop, View (Back) for settings, hold Start
   python deck/rover_deck.py                 # fullscreen, uses ~/.config/wave-rover/deck.json
   python deck/rover_deck.py --windowed      # window on a PC
   python deck/rover_deck.py --demo          # fake rover and fake pad, no hardware
-  python deck/rover_deck.py --demo --shot out.png --scenario settings   # render one frame headless
+  python deck/rover_deck.py --demo --shot out.png --scenario scope      # render one frame headless (settings, data, ...)
 """
 import argparse
 import json
@@ -30,9 +30,15 @@ from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPI
 from compass import MAG_CENTRE, Compass  # noqa: E402
 from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
+from session_log import SessionLog  # noqa: E402
+import perception as pc  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
+try:
+    import heat_flow  # noqa: E402  the thermal card's in-between frames; needs numpy
+except ImportError:
+    heat_flow = None
 
 W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
@@ -48,6 +54,13 @@ VG_EASE = 0.15               # each frame the view moves this fraction toward th
 IMU_POLL_S = 0.2             # the gyro is read this often when nothing is held on it, for the dash's turn rate
 DATA_IMU_POLL_S = 0.08       # ... and this often while the DATA page is up, for its 2 s graphs (HTTP manages ~20/s)
 DATA_POLL_S = 0.5            # T:130 (volts) this often on the DATA page, 1 s otherwise
+SCOPE_POLL_S = 0.2           # ... and this often on the SCOPE page: the P1 sensor readings ride in its T:1001 reply
+SCOPE_IMU_POLL_S = 0.15      # T:126 on the SCOPE page, for the compass ring
+SENSE_REFRESH_S = 5.0        # T:152 is sent again this often while the SCOPE page is up (the board may have rebooted)
+RADAR_RETRY_S = 6.0          # a radar mode change is asked for at most this often
+RADAR_SETTLE_S = 2.0         # ... and the change back, after the page closes, waits this long after the last one
+SWEEP_DPS = 120.0            # the scope's sweep line: one turn in 3 s
+PAGES = ("main", "data", "scope")   # Y (or the header button) steps through these; driving carries on in all three
 SPIN_PERIOD_S = 0.04         # a gyro-held spin reads gz and sets the power at most this often (HTTP manages about 20/s)
 FAILSAFE_MS = 1000          # firmware heartbeat (T:136), allowed range 200..3000 (c.heartbeat checks)
 LOW_V, WARN_V = 10.2, 10.8   # 3S pack, ~3.4 / 3.6 V per cell (rough)
@@ -98,6 +111,8 @@ DATA_RECT = (880, 22, 130, 52)  # header, above the CONTROLS panel: DATA page on
 BOOST_RECT = (735, 22, 130, 52) # header, left of DATA: BOOST on and off (tap only)
 BOOST_K = 1.7                   # BOOST: top speed x1.7 (0.30 -> 0.51 m/s at the default; x1.5 felt a little weak, 2026-12-18)
 ROW_Y0, ROW_DY = 170, 56       # controls panel rows
+SCOPE_AT, SCOPE_R, SCOPE_RP = (640, 450), 250, 196   # SCOPE page: centre, disc radius, plot radius (the rim is the compass)
+SCOPE_FLOOR = (9, 14, 10)      # the scope's plot: black with a little green in it
 
 
 # ---------------------------------------------------------------- config
@@ -159,6 +174,10 @@ class Link:
         self.compass = Compass()      # heading from the magnetometer and gyro in every T:1002
         self.v_hist: deque = deque(maxlen=int(VHIST_S / POLL_S) + 20)   # (time, volts) for the dash graph
         self.log = SensorLog()        # every reading, for the DATA page
+        self.senses = pc.Senses()     # the P1 sensors' newest readings, for the SCOPE page
+        self.sense_on = False         # the app sets this while the SCOPE page is up: background reads on (T:152)
+        self._sense_sent: Optional[bool] = False   # what the board was last told; None: unknown, tell it again
+        self._sense_at = 0.0
         self.wheels = (0.0, 0.0)      # the last T:1 sent, L and R (0.5 = full power)
         self.imu_poll_s, self.poll_s = IMU_POLL_S, POLL_S   # the app speeds these up on the DATA page
         self._spin_at = 0.0
@@ -205,9 +224,18 @@ class Link:
             self.feedback = {}
             self.v_hist.clear()
 
-    def close(self) -> None:
+    def close(self, final: tuple = ()) -> None:
+        """Stop the worker. final: commands sent last, each on a best effort (the radar's mode, put back at quit)."""
         self._alive = False
         self._thread.join(timeout=2.0)
+        if self._rover is not None:
+            if self._sense_sent is not False:
+                final = (c.sensor_stream(**pc.STREAM_OFF),) + tuple(final)
+            for cmd in final:
+                try:
+                    self._rover.send(cmd)
+                except Exception:  # noqa: BLE001  a dead link must not block shutdown
+                    pass
         self._close_rover()
 
     # ---- worker side
@@ -219,8 +247,14 @@ class Link:
             self.log.add_frame(now, msg)
         if msg.get("T") == 1001:
             self.feedback = msg
-            if isinstance(msg.get("v"), (int, float)):
+            self.senses.add_frame(now, msg)
+            # the SCOPE and DATA pages poll faster than the dash: keep the graph's 3 minutes at about one a second
+            if isinstance(msg.get("v"), (int, float)) and (not self.v_hist or now - self.v_hist[-1][0] >= POLL_S * 0.9):
                 self.v_hist.append((now, float(msg["v"])))
+        elif msg.get("T") == 1010:
+            self.senses.add_radar(now, msg)
+        elif msg.get("T") == 1012:
+            self.senses.add_status(msg)
         elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
             self.gz, self.gz_at = float(msg["gz"]), now
             self.compass.update(msg.get("mx"), msg.get("my"), self.gz, self.gz_at)
@@ -254,6 +288,8 @@ class Link:
                 if reset:
                     self._close_rover()
                     self._hb_done, self._sent, self._last_poll, self._stale = False, None, 0.0, False
+                    self._sense_sent = False if self._sense_sent is False else None
+                    self.senses.clear()
                 if self._rover is None:
                     t = factory()
                     self._reply_based = isinstance(t, SerialTransport)
@@ -272,7 +308,16 @@ class Link:
                     spin, hard, self._hard = self._spin_dps, self._hard, False
                     curve = self._curve_dps if drive != (0.0, 0.0) and not spin else 0.0
                 for cmd in once:
+                    if cmd.get("T") == 150 and "m" in cmd:
+                        self._send_slow(rover, cmd)
+                        continue
                     rover.send(cmd)
+                    self._mark_ok()
+                want = self.sense_on
+                if want != self._sense_sent or (want and time.monotonic() - self._sense_at >= SENSE_REFRESH_S):
+                    self._sense_at = time.monotonic()   # P1 background reads on for the SCOPE page, off after it
+                    rover.send(c.sensor_stream(**(pc.STREAM_MS if want else pc.STREAM_OFF)))
+                    self._sense_sent = want
                     self._mark_ok()
                 if hard or (not spin and drive != (0.0, 0.0)):
                     self.spin.reset()              # a hard stop, or the driver left the spin for a curve
@@ -316,8 +361,22 @@ class Link:
                 self._sent = None          # and resend the current drive command
                 self.spin.reset()          # a spin never resumes on its own after a dropout
                 self.curve.reset()
+                if self._sense_sent:
+                    self._sense_sent = None    # the board may have rebooted: turn the sensor reads on again
                 time.sleep(0.3)
             time.sleep(0.005 if (self.spin.active or self._curve_dps) else 0.02)
+
+    def _send_slow(self, rover, cmd: dict) -> None:
+        """A radar mode change: the board stops the motors and is deaf for about 1.5 s (c4001.h), longer than the
+        HTTP timeout. A reply that never comes is expected, so it is not an error; the worker just waits it out.
+        The app only asks for one while the rover stands still."""
+        t0 = time.monotonic()
+        try:
+            rover.send(cmd)
+            self._mark_ok()
+        except Exception:  # noqa: BLE001
+            time.sleep(max(0.0, 1.9 - (time.monotonic() - t0)))
+        self._sent = None                  # the board stopped the motors: send the drive command fresh
 
     def _mark_ok(self) -> None:
         self.ok_at = time.monotonic()
@@ -336,6 +395,8 @@ class Link:
             self.err = ""
             self._hb_done = False     # replies are back: the board may have rebooted, so set the heartbeat again
             self._sent = None
+            if self._sense_sent:
+                self._sense_sent = None
 
 
 def _short(e: Exception) -> str:
@@ -351,6 +412,9 @@ class DemoTransport:
         self.fail, self.v, self._h, self.log = fail, v, None, []
         self.right = 0.0              # last T:1 R, for a crude carpet spin in T:126 replies
         self.yaw, self._yaw_at = 30.0, None   # demo heading, deg clockwise from north, turned by the fake gz
+        self.stream = dict(pc.STREAM_OFF)     # T:152 intervals, ms: the made-up P1 sensors (perception.demo_scene)
+        self.radar_mode = 0                   # the fake radar starts in presence mode, so the Deck has to switch it
+        self._due = {}
 
     def send(self, cmd) -> None:
         if self.fail:
@@ -358,8 +422,25 @@ class DemoTransport:
         self.log.append(cmd)
         if cmd.get("T") == 1:
             self.right = float(cmd.get("R", 0.0)) if cmd.get("L", 0.0) == -cmd.get("R", 0.0) else 0.0
+        if cmd.get("T") == 152 and self._h:
+            for k, key in (("tof", "tof"), ("amg", "amg"), ("as7341", "as"), ("rad", "rad")):
+                if key in cmd:
+                    self.stream[k] = cmd[key]
+            self._h({"T": 1012, "tof": self.stream["tof"], "amg": self.stream["amg"], "as": self.stream["as7341"],
+                     "rad": self.stream["rad"], "fb": 0, "fbms": 0, "present": list(pc.KEYS)})
+        if cmd.get("T") == 150 and self._h:
+            self.radar_mode = cmd.get("m", self.radar_mode)
+            self._h(dict(pc.demo_scene(time.monotonic(), self.radar_mode)["rad"], T=1010, ok=1))
         if cmd.get("T") == 130 and self._h:
-            self._h({"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v})
+            msg = {"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v}
+            now = time.monotonic()
+            scene = None
+            for k, key in (("tof", "tof"), ("amg", "amg"), ("as7341", "as"), ("rad", "rad")):
+                if self.stream[k] and now >= self._due.get(k, 0.0):      # each new reading rides once
+                    scene = scene or pc.demo_scene(now, self.radar_mode)
+                    msg[key] = scene[key]
+                    self._due[k] = now + self.stream[k] / 1000.0
+            self._h(msg)
         if cmd.get("T") == 126 and self._h:          # still below 0.21, then about 580 deg/s per unit (spin sweeps)
             a = abs(self.right)
             gz = math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0
@@ -477,6 +558,16 @@ class App:
         self.vg_view: Optional[tuple] = None   # the voltage graph's (seconds, low V, high V), eased frame to frame
         self.data_views: dict = {}    # DATA page: each 2 s graph's (low, high), eased frame to frame
         self.long_cache: dict = {}    # DATA page: each 10 min graph, drawn once a second
+        self.radar_home: Optional[int] = None   # SCOPE page: the radar's mode when the page opened (0 presence, 1 range)
+        self.radar_switched = False   # ... and whether the Deck changed it, so it is put back afterwards
+        self.radar_asked = 0.0
+        self.heat_view: Optional[tuple] = None  # thermal camera: its (cold, hot) scale, eased frame to frame
+        self.heat_img: tuple = (None, None)     # ... the smooth picture of the newest frame (without numpy)
+        self.heat_flow = heat_flow.HeatFlow() if heat_flow else None   # ... and the frames in between readings
+        self.depth_m: Optional[float] = None    # ToF DEPTH: how far ahead the view reaches, metres, eased
+        self.depth_fit: Optional[tuple] = None  # ... and the picture's extent (across, bottom, top), metres, eased
+        self.scope_bg = None          # the scope's bezel, disc and range rings, drawn once
+        self.scope_fx = None          # the see-through layer for the sweep, the fan and the returns
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -527,6 +618,34 @@ class App:
             if not self.demo:
                 self.cfg["mag_centre"] = list(self.link.compass.centre)
                 save_config(self.cfg)
+
+    def still(self) -> bool:
+        return self.drive == (0.0, 0.0) and self.link.wheels == (0.0, 0.0) and not self.link.spin.active
+
+    def watch_radar(self) -> None:
+        """SCOPE page: the radar in speed-and-range mode while the page is up, and back as it was afterwards.
+        A mode change makes the board stop the motors and go deaf for 1.5 s (c4001.h), so one is only ever asked
+        for while the rover stands still; until then the page shows the radar in the mode it is in."""
+        now = time.monotonic()
+        if self.mode == "scope":
+            rad = self.link.senses.get("rad", now)
+            if rad is None or "mode" not in rad:
+                return
+            if self.radar_home is None:
+                self.radar_home = rad["mode"]
+            if (rad["mode"] != 1 or not rad.get("run", 1)) and self.still() and now - self.radar_asked >= RADAR_RETRY_S:
+                self.radar_asked, self.radar_switched = now, True
+                self.link.send_once(c.c4001_read(mode=1))
+        elif self.radar_home is not None and self.mode in PAGES:
+            if not (self.radar_switched and self.radar_home == 0):
+                self.radar_home, self.radar_switched = None, False
+            elif self.still() and now - self.radar_asked >= RADAR_SETTLE_S:     # put it back to presence mode
+                self.link.send_once(c.c4001_read(mode=0))
+                self.radar_home, self.radar_switched, self.radar_asked = None, False, now
+
+    def final_commands(self) -> tuple:
+        """Sent as the app quits: the radar back to presence mode if the Deck took it out of it."""
+        return (c.c4001_read(mode=0),) if (self.radar_switched and self.radar_home == 0) else ()
 
     def _edit_from_cfg(self) -> dict:
         try:
@@ -613,8 +732,8 @@ class App:
             self.lights = not self.lights
             v = 255 if self.lights else 0
             self.link.send_once(c.io_pwm(v, v))
-        elif name == "y":
-            self.mode = "main" if self.mode == "data" else "data"   # the DATA page (driving carries on)
+        elif name == "y":             # dash -> DATA -> SCOPE -> dash (driving carries on in all three)
+            self.mode = PAGES[(PAGES.index(self.mode) + 1) % len(PAGES)]
         elif name == "engine":        # a tap on the D-pad row: the next volume, round
             self.step_engine(1, wrap=True)
         elif name == "back":
@@ -623,7 +742,7 @@ class App:
             self.start_down = time.monotonic()
 
     def on_hat(self, x: int, y: int) -> None:
-        if self.mode in ("main", "data"):
+        if self.mode in PAGES:
             if y:
                 self.step_engine(y)            # D-pad up and down: engine sound volume (left and right kept for emotes)
             return
@@ -675,7 +794,7 @@ class App:
         bx, by = self.bee_at
         data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost()),
                 ((bx - 50, 4, 120, 84), lambda dx, w: self.toggle_fx())]
-        if self.mode == "data":
+        if self.mode != "main":
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
                        for i, (_, _, on, b) in enumerate(self.control_rows()) if on and b]
@@ -766,7 +885,7 @@ class App:
         driving = False
         if not self.pad:
             self.status = "NO CONTROLLER"
-        elif self.mode not in ("main", "data") or not self.focused:
+        elif self.mode not in PAGES or not self.focused:
             self.status = "PAUSED"
         elif not self.link.ok:
             self.status = "NO LINK"
@@ -810,8 +929,11 @@ class App:
         self.link.set_drive(*self.drive, spin_dps=spin, hard=not glide, curve_dps=curve)
         self.watch_floor()
         self.watch_compass()
-        on = self.mode == "data"                       # the DATA page reads the rover faster, for its 2 s graphs
-        self.link.imu_poll_s, self.link.poll_s = (DATA_IMU_POLL_S, DATA_POLL_S) if on else (IMU_POLL_S, POLL_S)
+        # the DATA page reads the rover faster, for its 2 s graphs; the SCOPE page for its sensors and compass ring
+        self.link.imu_poll_s, self.link.poll_s = {"data": (DATA_IMU_POLL_S, DATA_POLL_S),
+                                                  "scope": (SCOPE_IMU_POLL_S, SCOPE_POLL_S)}.get(self.mode, (IMU_POLL_S, POLL_S))
+        self.link.sense_on = self.mode == "scope"      # P1 sensors read in the background only while it is up
+        self.watch_radar()
 
     # ---- drawing
     def font(self, size: int):
@@ -914,7 +1036,8 @@ class App:
         self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")
         self.key(DATA_RECT, BLK)                             # DATA page button (Y does the same)
         x, y, w, h = DATA_RECT
-        self.text("DASH" if self.mode == "data" else "DATA", 34, YEL, x + w // 2, y + h // 2, "center")
+        label = {"main": "DATA", "data": "SCOPE"}.get(self.mode, "DASH")   # where a press goes next
+        self.text(label, 34, YEL, x + w // 2, y + h // 2, "center")
         link = self.link
         if link.ok:
             label, col, lit = "LINK OK", GOOD, True
@@ -954,6 +1077,8 @@ class App:
         self.draw_header()
         if self.mode == "data":
             self.draw_data()
+        elif self.mode == "scope":
+            self.draw_scope()
         else:
             self.draw_battery()
             self.draw_drive()
@@ -1194,15 +1319,19 @@ class App:
                 self.pg.draw.polygon(self.screen, YEL_DIM, [(1206, y + 11), (1216, y + 19), (1206, y + 27)])
 
     # ---- DATA page (Y or the header's DATA button; driving carries on underneath)
-    def draw_data(self) -> None:
-        """A card per sensor group: the last 2 s above, the last 10 min below. Every field the rover reports."""
-        self.panel(40, 110, 1200, 650, "DATA")
+    def status_chip(self) -> None:
+        """The drive status and speed in the page's title bar (the DATA and SCOPE pages hide the DRIVE panel)."""
         col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
         msg = f"{self.status}   {self.drive[0]:+.2f} m/s"
         tw = self.font(30).size(msg)[0]
         chip = self.pg.Rect(1096 - tw - 28, 115, tw + 28, 40)
         self.pg.draw.rect(self.screen, BLK, chip, border_radius=8)
         self.text(msg, 30, col, chip.centerx, chip.centery, "center")
+
+    def draw_data(self) -> None:
+        """A card per sensor group: the last 2 s above, the last 10 min below. Every field the rover reports."""
+        self.panel(40, 110, 1200, 650, "DATA")
+        self.status_chip()
         now = time.monotonic()
         for i, g in enumerate(GROUPS):
             self.draw_card(g, 56 + (i % 4) * 294, 166 + (i // 4) * 294, 284, 284, now)
@@ -1273,6 +1402,435 @@ class App:
         self.text(f"{lo:.{nd}f}", 22, MUTED, x + 4, py1 - 20)
         self.text(label, 22, FAINT, x + 4, (py0 + py1) // 2, "midleft")   # in the gutter, clear of the lines
 
+    # ---- SCOPE page: the rover's perception (Y twice, or the header button; driving carries on underneath)
+    def card(self, x: int, y: int, w: int, h: int, title: str, right: str = "", col=MUTED) -> None:
+        self.pg.draw.rect(self.screen, BLK, (x, y, w, h), border_radius=8)
+        self.text(title, 30, YEL, x + 10, y + 4)
+        if right:
+            self.text(right, 26, col, x + w - 10, y + 6, "topright")
+
+    def tof_rows(self) -> tuple:
+        """The ToF rows the scope looks at: deck.json "tof_rows": [first, end], so rows that see the floor can go."""
+        r = self.cfg.get("tof_rows")
+        if isinstance(r, list) and len(r) == 2 and all(isinstance(v, int) for v in r) and 0 <= r[0] < r[1] <= 8:
+            return (r[0], r[1])
+        return (0, 8)
+
+    def draw_scope(self) -> None:
+        """One scope with the rover in the middle and its nose up: the compass round the rim, the ToF's eight columns
+        as a fan ahead, the radar's range as an arc across its beam, the thermal hot spot as a bearing line. The
+        thermal camera, the ToF depth mesh, the light spectrum and the contact verdict sit in the corners."""
+        self.panel(40, 110, 1200, 650, "PERCEPTION")
+        self.status_chip()
+        now = time.monotonic()
+        sn = self.link.senses
+        tof, amg, spec, rad = (sn.get(k, now) for k in pc.KEYS)
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
+        cols = pc.tof_columns(d, self.tof_rows())
+        hot = pc.hot_spot(t)
+        fix = pc.assess(cols, hot, rad)
+        glide = self.heat_glide(t, now)
+        self.draw_thermal(60, 166, 276, 290, t, hot, glide, now)
+        self.draw_depth(60, 466, 276, 278, d, now)
+        self.draw_light(944, 166, 276, 290, spec, now)
+        self.draw_contact(944, 466, 276, 278, fix, rad, hot, d, t, now)
+        if hot and glide and glide.hot:                       # the bearing line glides with the thermal card
+            hot = dict(hot, col=glide.col, row=glide.row, c=glide.peak)
+            fix = dict(fix, bearing=pc.bearing_of(glide.col, pc.AMG_FOV))
+        self.draw_plot(fix, cols, hot, rad, any((tof, amg, spec, rad)), now)
+
+    def heat_glide(self, t, now: float):
+        """The thermal picture for this 60 Hz frame (heat_flow.View): between readings, the last one blended and slid
+        toward the newest. None without numpy or without a fresh frame."""
+        if self.heat_flow is None:
+            return None
+        if t is None:
+            self.heat_flow.reset()
+            return None
+        stamp = self.link.senses.last.get("amg", (None,))[0]
+        self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", pc.AMG_FLIP)))
+        return self.heat_flow.view(now)
+
+    def scope_base(self):
+        """The parts of the scope that never move: chrome bezel, black disc, range rings, beam edges."""
+        pg, R, RP = self.pg, SCOPE_R, SCOPE_RP
+        n = 2 * (R + 16)
+        m = n // 2
+        bg = pg.Surface((n, n), pg.SRCALPHA)
+        pg.draw.circle(bg, (0, 0, 0), (m + 3, m + 5), R + 11)
+        pg.draw.circle(bg, CHROME_DK, (m, m), R + 11)
+        pg.draw.circle(bg, CHROME, (m, m), R + 8)
+        pg.draw.arc(bg, (250, 250, 245), (m - R - 8, m - R - 8, 2 * R + 16, 2 * R + 16), math.radians(95), math.radians(175), 4)
+        pg.draw.circle(bg, CHROME_DK, (m, m), R + 2)
+        pg.draw.circle(bg, BLK, (m, m), R)
+        pg.draw.circle(bg, SCOPE_FLOOR, (m, m), RP)
+        for fov, reach in ((pc.TOF_FOV, pc.scope_frac(3.5)), (pc.RAD_FOV, 1.0)):      # beam edges: ToF, radar
+            for side in (-1, 1):
+                a = math.radians(side * fov / 2)
+                pg.draw.line(bg, CHIP, (m + 14 * math.sin(a), m - 14 * math.cos(a)),
+                             (m + RP * reach * math.sin(a), m - RP * reach * math.cos(a)), 1)
+        pg.draw.line(bg, CHIP, (m - RP, m), (m + RP, m), 1)
+        pg.draw.line(bg, CHIP, (m, m), (m, m + RP), 1)
+        s, self.screen = self.screen, bg
+        try:
+            for metres in (1, 2, 4, 8):
+                r = round(RP * pc.scope_frac(metres))
+                pg.draw.circle(bg, YEL_DIM, (m, m), r, 1)
+                self.text(f"{metres} m", 22, FAINT, m - r + 5, m - 2, "bottomleft")   # along the left beam, clear of the plot
+        finally:
+            self.screen = s
+        pg.draw.circle(bg, YEL_DIM, (m, m), RP, 2)
+        return bg
+
+    def draw_plot(self, fix: dict, cols, hot, rad, any_data: bool, now: float) -> None:
+        pg, s = self.pg, self.screen
+        (cx, cy), R, RP = SCOPE_AT, SCOPE_R, SCOPE_RP
+        if self.scope_bg is None:
+            self.scope_bg = self.scope_base()
+            self.scope_fx = pg.Surface((2 * RP + 2, 2 * RP + 2), pg.SRCALPHA)
+        s.blit(self.scope_bg, (cx - R - 16, cy - R - 16))
+        fx, o = self.scope_fx, RP + 1
+        fx.fill((0, 0, 0, 0))
+        sweep = (now * SWEEP_DPS) % 360.0
+
+        def at(b: float, r: float, ox: float = o, oy: float = o) -> tuple:
+            """A point at bearing b (degrees clockwise from the nose, which is up) and r pixels out."""
+            a = math.radians(b)
+            return (ox + r * math.sin(a), oy - r * math.cos(a))
+
+        def glow(b: float) -> float:
+            """1 just after the sweep has passed bearing b, fading until it comes round again."""
+            return 0.4 + 0.6 * (1.0 - ((sweep - b) % 360.0) / 360.0) ** 2
+
+        def sector(b0: float, b1: float, r0: float, r1: float, steps: int = 4) -> list:
+            arc = [b0 + (b1 - b0) * i / steps for i in range(steps + 1)]
+            return [at(b, r1) for b in arc] + [at(b, r0) for b in reversed(arc)]
+
+        for i in range(28):                                   # the sweep's fading trail
+            b = sweep - i * 2.0
+            pg.draw.polygon(fx, YEL + (int(70 * (1 - i / 28) ** 1.6),), sector(b - 2.0, b, 12, RP - 2, 2))
+        if cols:                                              # ToF: free space out to each column's nearest return
+            step = pc.TOF_FOV / 8
+            reach = RP * pc.scope_frac(3.5)
+            for i, m in enumerate(cols):
+                b0 = -pc.TOF_FOV / 2 + i * step
+                r = max(18.0, RP * pc.scope_frac(m)) if m is not None else reach
+                pg.draw.polygon(fx, GOOD + (38 if m is not None else 14,), sector(b0, b0 + step, 14, r))
+                if m is not None:
+                    pg.draw.polygon(fx, pc.near_colour(m) + (int(255 * glow(b0 + step / 2)),),
+                                    sector(b0 + 0.5, b0 + step - 0.5, r, min(RP - 2, r + 7)))
+        half = pc.RAD_FOV / 2
+        rng = rad.get("range") if (rad and fix["mode"] == 1 and fix["radar"]) else None
+        if isinstance(rng, (int, float)):                     # radar: range but no bearing, so an arc across the beam
+            r = max(20.0, RP * pc.scope_frac(rng))
+            pg.draw.polygon(fx, INK + (int(60 + 150 * glow(0.0)),), sector(-half, half, r - 2, r + 2, 24))
+        elif fix["mode"] == 0 and fix["radar"]:               # presence mode: someone is in the beam, somewhere
+            pulse = 0.5 + 0.5 * math.sin(now * 4.0)
+            pg.draw.polygon(fx, OD_COL + (int(24 + 40 * pulse),), sector(-half, half, 14, RP - 2, 24))
+        if hot:                                               # thermal: the hot spot's bearing, dashed
+            heat = pc.heat_colour(0.78)
+            for r0 in range(22, RP - 10, 14):
+                pg.draw.line(fx, heat + (210,), at(fix["bearing"], r0), at(fix["bearing"], r0 + 8), 3)
+        pg.draw.line(fx, YEL + (230,), at(sweep, 12), at(sweep, RP - 2), 2)
+        s.blit(fx, (cx - o, cy - o))
+
+        mark = None                                           # where the contact is, if both range and bearing are known
+        if fix["range"] is not None and fix["bearing"] is not None:
+            mark = at(fix["bearing"], max(20.0, RP * pc.scope_frac(fix["range"])), cx, cy)
+        elif isinstance(rng, (int, float)):
+            self.text(f"{rng:.1f} m", 26, INK, cx, cy - max(20.0, RP * pc.scope_frac(rng)) - 6, "midbottom")
+        if mark:
+            mx, my = int(mark[0]), int(mark[1])
+            col = (FAINT, YEL, OD_COL, GOOD)[fix["agree"]]
+            halo = pg.Surface((44, 44), pg.SRCALPHA)
+            for i in range(5):
+                pg.draw.circle(halo, INK + (26,), (22, 22), 22 - i * 4)
+            s.blit(halo, (mx - 22, my - 22))
+            pg.draw.circle(s, INK, (mx, my), 6)
+            if fix["agree"] >= 2:                             # two sensors agree: bracket it; three: locked on
+                k = 20 + (0 if fix["agree"] == 3 else int(3 * (1 + math.sin(now * 6.0))))
+                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    px, py = mx + sx * k, my + sy * k
+                    pg.draw.lines(s, col, False, [(px - sx * 10, py), (px, py), (px, py - sy * 10)], 3)
+            side = "midleft" if mx <= cx else "midright"
+            lx = mx + (30 if mx <= cx else -30)
+            self.text(f"{fix['range']:.1f} m", 28, INK, lx, my - 10, side)
+            if fix["agree"] == 3:
+                self.text("LOCK", 24, GOOD, lx, my + 12, side)
+        if hot:
+            hx, hy = at(fix["bearing"], RP - 20, cx, cy)
+            self.text(f"{pc.c_to_f(hot['c']):.0f}°F", 24, pc.heat_colour(0.85), hx + 8, hy, "midleft")
+
+        for wx in (-13, 9):                                   # the rover, seen from above, nose up
+            for wy in (-14, 4):
+                pg.draw.rect(s, CHROME_DK, (cx + wx, cy + wy, 5, 11), border_radius=2)
+        pg.draw.rect(s, YEL, (cx - 8, cy - 13, 16, 27), border_radius=4)
+        pg.draw.polygon(s, BLK, [(cx, cy - 10), (cx - 4, cy - 3), (cx + 4, cy - 3)])
+        if not any_data:
+            self.text("NO SENSOR DATA", 30, FAINT, cx, cy + 100, "center")
+        elif rad and rad.get("mode") == 0:
+            self.text("RADAR IN PRESENCE MODE" + ("" if self.still() else ": STOP FOR RANGE"), 22, FAINT, cx, cy + 146, "center")
+
+        cp = self.link.compass                                # compass card round the rim: it turns, the rover does not
+        hdg = cp.heading if (cp.heading is not None and now - cp.at < 2.0) else None
+        for deg in range(0, 360, 5):
+            a = deg - (hdg or 0.0)
+            major = deg % 30 == 0
+            ln = 14 if major else 8 if deg % 10 == 0 else 4
+            col = FAINT if hdg is None else INK if major else MUTED
+            pg.draw.line(s, col, at(a, R - 4 - ln, cx, cy), at(a, R - 4, cx, cy), 2)
+            if major:
+                lab = {0: "N", 90: "E", 180: "S", 270: "W"}.get(deg, str(deg // 10))
+                tx, ty = at(a, R - 35, cx, cy)
+                if lab.isalpha():
+                    self.text(lab, 34, FAINT if hdg is None else YEL, tx, ty, "center")
+                else:
+                    self.text(lab, 24, FAINT if hdg is None else INK, tx, ty, "center")
+        tip = [(cx - 12, cy - R - 13), (cx + 12, cy - R - 13), (cx, cy - R + 8)]   # the fixed lubber mark: the nose
+        pg.draw.polygon(s, YEL, tip)
+        pg.draw.polygon(s, BLK, tip, 2)
+        if hdg is None:
+            self.text("NO COMPASS", 30, FAINT, cx, cy + R + 17, "midtop")
+        else:
+            rose = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[int((hdg + 22.5) // 45) % 8]
+            note = "" if cp.fits or self.cfg.get("mag_centre") else "  SPIN TO CAL"
+            self.text(f"HDG {hdg:03.0f}° {rose}{note}", 34, INK, cx, cy + R + 17, "midtop")
+
+    def draw_thermal(self, x: int, y: int, w: int, h: int, t, hot, glide, now: float) -> None:
+        """The 8x8 thermal frame as a smooth picture, a crosshair on the warmest spot. Fahrenheit. glide: the frame
+        in between readings (heat_glide), or None to draw the newest reading as it is."""
+        pg, s = self.pg, self.screen
+        n = 240
+        ix, iy = x + (w - n) // 2, y + 40
+        if t is None:
+            self.card(x, y, w, h, "THERMAL")
+            self.heat_view = None
+            pg.draw.rect(s, (28, 27, 23), (ix, iy, n, n), border_radius=6)
+            self.text(self.link.senses.why_not("amg", now), 26, FAINT, ix + n // 2, iy + n // 2, "center")
+            return
+        lo, hi = min(t), max(max(t), min(t) + 4.0)             # at least 4 C across, so an empty room stays dark
+        if self.heat_view:
+            plo, phi = self.heat_view
+            lo, hi = min(plo + 0.15 * (lo - plo), lo), max(phi + 0.15 * (hi - phi), hi)
+        self.heat_view = (lo, hi)
+        self.card(x, y, w, h, "THERMAL", f"{pc.c_to_f(min(t)):.0f} to {pc.c_to_f(max(t)):.0f}°F")
+        if glide is not None:                                  # in between readings: a new picture every frame
+            px_rgb = heat_flow.rgb(glide.img, lo, hi)
+            pic = pg.image.frombuffer(px_rgb.tobytes(), (px_rgb.shape[1], px_rgb.shape[0]), "RGB")
+            s.blit(pg.transform.smoothscale(pic, (n, n)), (ix, iy))
+            col, row, peak, warm = glide.col, glide.row, glide.peak, glide.hot
+        else:
+            stamp = self.link.senses.last.get("amg", (None,))[0]
+            if self.heat_img[0] != stamp or self.heat_img[1] is None:
+                small = pg.Surface((8, 8))
+                for i, v in enumerate(t):
+                    small.set_at((i % 8, i // 8), pc.heat_colour((v - lo) / (hi - lo)))
+                self.heat_img = (stamp, pg.transform.smoothscale(small, (n, n)))
+            s.blit(self.heat_img[1], (ix, iy))
+            if hot:
+                col, row, peak, warm = hot["col"], hot["row"], hot["c"], True
+            else:
+                i = t.index(max(t))
+                col, row, peak, warm = i % 8, i // 8, t[i], False
+        pg.draw.rect(s, YEL_DIM, (ix - 1, iy - 1, n + 2, n + 2), 2)
+        px, py = int(ix + (col + 0.5) / 8 * n), int(iy + (row + 0.5) / 8 * n)
+        s.set_clip(pg.Rect(ix, iy, n, n))
+        mark = INK if warm else MUTED
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            pg.draw.line(s, BLK, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 5)
+            pg.draw.line(s, mark, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 2)
+        pg.draw.circle(s, mark, (px, py), 9, 2)
+        s.set_clip(None)
+        left = px > ix + n - 70                                # the label goes where there is room
+        lx, ly = (px - 14 if left else px + 14), (py + 30 if py < iy + 40 else py - 22)
+        for ox, oy, c2 in ((1, 2, BLK), (0, 0, INK)):
+            self.text(f"{pc.c_to_f(peak):.0f}°F", 28, c2, lx + ox, ly + oy, "midright" if left else "midleft")
+
+    def tof_height(self) -> float:
+        """The ToF window's height above the floor for the DEPTH view: deck.json "tof_height_m", else the default."""
+        v = self.cfg.get("tof_height_m")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_HEIGHT_M
+
+    def draw_depth(self, x: int, y: int, w: int, h: int, d, now: float) -> None:
+        """The ToF's 8x8 frame from a raised seat just behind the rover, looking out over its nose: each zone's return
+        placed in 3D where it is (its distance along its own line of sight), joined into a mesh that tears where one
+        thing stands in front of another, over a floor grid in metres, drawn isometric. Shape, not colour, shows
+        distance: the surface is shaded only by which way it faces."""
+        pg, s = self.pg, self.screen
+        if d is None:
+            self.card(x, y, w, h, "ToF DEPTH")
+            self.depth_m = self.depth_fit = None
+            self.text(self.link.senses.why_not("tof", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
+            return
+        seen = [v for v in d if pc.tof_ok(v)]
+        self.card(x, y, w, h, "ToF DEPTH", f"NEAR {min(seen) / 1000:.2f} m" if seen else "CLEAR")
+        goal = pc.depth_zoom(d)                               # 1, 2 or 4 m ahead, eased so the view does not jump
+        self.depth_m = goal if self.depth_m is None else self.depth_m + 0.12 * (goal - self.depth_m)
+        view, ht = self.depth_m, self.tof_height()
+        area = pg.Rect(x + 8, y + 40, w - 16, h - 48)
+        half_fov = math.radians(pc.TOF_FOV / 2)
+        pts = pc.tof_points(d, ht)
+        frame = [p for p in pts if p is not None] + [(view, view * math.tan(half_fov), 0.0), (-0.22, 0.09, 0.0),
+                                                       (0.0, 0.0, ht)]
+        seen_uv = [pc.chase_view(p)[:2] for p in frame]       # frame the floor out to `view`, the rover and every return
+        fit = (max(abs(u) for u, _ in seen_uv), min(v for _, v in seen_uv), max(v for _, v in seen_uv))
+        if self.depth_fit is not None:                        # eased, so the picture does not jump about
+            fit = tuple(a + 0.12 * (b - a) for a, b in zip(self.depth_fit, fit))
+        self.depth_fit = fit
+        umax, vmin, vmax = fit
+        k = min((area.w / 2 - 8) / max(umax, 0.05), (area.h - 12) / max(vmax - vmin, 0.05))   # pixels per metre
+        ox, oy = area.centerx, area.bottom - 6 + vmin * k
+
+        def at(p: tuple) -> tuple:
+            u, v, _ = pc.chase_view(p)
+            return (ox + u * k, oy - v * k)
+
+        s.set_clip(area)
+        step = 0.25 if view < 1.5 else 0.5                    # the floor: a line every step, whole metres labelled
+        n = int(view / step + 1e-6)
+        for i in range(1, n + 1):
+            fx = i * step
+            span = fx * math.tan(half_fov)
+            major = abs(fx - round(fx)) < 1e-6
+            pg.draw.line(s, YEL_DIM if major else CHIP, at((fx, -span, 0.0)), at((fx, span, 0.0)), 1)
+            if major:
+                lx, ly = at((fx, -span, 0.0))
+                self.text(f"{fx:.0f} m", 20, FAINT, max(lx, area.x + 2) + 2, ly - 1, "bottomleft")
+        for side in (-1, 1):                                  # the beam's edges along the floor
+            pg.draw.line(s, CHIP, at((0.0, 0.0, 0.0)), at((view, side * view * math.tan(half_fov), 0.0)), 1)
+
+        quads, edges = pc.tof_mesh(d)
+        for q in quads:                                       # the surface's shadow on the floor, under it
+            pg.draw.polygon(s, (30, 28, 22), [at((pts[i][0], pts[i][1], 0.0)) for i in q])
+        light = (-0.55, -0.45, 0.70)                          # from behind, left and above
+        shapes = []                                           # (depth, kind, data), drawn furthest first
+        for q in quads:
+            a, b, c, e = (pts[i] for i in q)
+            u = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+            v = (e[0] - b[0], e[1] - b[1], e[2] - b[2])
+            nx, ny, nz = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+            mag = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            lit = 0.30 + 0.70 * abs(nx * light[0] + ny * light[1] + nz * light[2]) / mag
+            shapes.append((sum(pc.chase_view(pts[i])[2] for i in q) / 4, 0, (q, lit)))
+        inq = {frozenset(pair) for q in quads for pair in zip(q, q[1:] + q[:1])}
+        for a, b in edges:
+            if frozenset((a, b)) not in inq:                  # strips and lone joins the quads do not cover
+                shapes.append(((pc.chase_view(pts[a])[2] + pc.chase_view(pts[b])[2]) / 2, 1, (a, b)))
+        for i, p in enumerate(pts):
+            if p is not None:
+                shapes.append((pc.chase_view(p)[2] - 0.03, 2, i))
+        for _, kind, data in sorted(shapes, key=lambda t: -t[0]):
+            if kind == 0:
+                q, lit = data
+                poly = [at(pts[i]) for i in q]
+                pg.draw.polygon(s, tuple(int(c * lit) for c in YEL), poly)
+                pg.draw.polygon(s, BLK, poly, 1)
+            elif kind == 1:
+                pg.draw.line(s, YEL, at(pts[data[0]]), at(pts[data[1]]), 2)
+            else:
+                px, py = at(pts[data])
+                pg.draw.circle(s, BLK, (int(px), int(py)), 3)
+                pg.draw.circle(s, INK, (int(px), int(py)), 2)
+
+        body = [(-0.22, -0.09), (0.0, -0.09), (0.0, 0.09), (-0.22, 0.09)]   # the rover from behind, its nose at the ToF
+        pg.draw.polygon(s, YEL_DIM, [at((-0.22, -0.09, 0.0)), at((-0.22, 0.09, 0.0)),
+                                     at((-0.22, 0.09, 0.09)), at((-0.22, -0.09, 0.09))])
+        pg.draw.polygon(s, YEL, [at((bx, by, 0.09)) for bx, by in body])
+        pg.draw.polygon(s, BLK, [at((bx, by, 0.09)) for bx, by in body], 1)
+        sx, sy = at((0.0, 0.0, ht))
+        pg.draw.circle(s, INK, (int(sx), int(sy)), 3)
+        s.set_clip(None)
+
+    def draw_light(self, x: int, y: int, w: int, h: int, sp, now: float) -> None:
+        """The AS7341 as a stacked histogram: the eight colour bands stacked in one column in their own colours, each
+        as tall as its share of the light (415 nm at the bottom, 680 nm at the top), the shares listed beside it, and
+        clear and near-infrared as two reference bars against full scale. A swatch shows the light's overall colour."""
+        pg, s = self.pg, self.screen
+        self.card(x, y, w, h, "LIGHT")
+        if sp is None:
+            self.text(self.link.senses.why_not("as", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
+            return
+        num = lambda k: sp.get(k) if isinstance(sp.get(k), (int, float)) else 0
+        rgb = pc.spectrum_rgb(sp)
+        if rgb:
+            pg.draw.rect(s, rgb, (x + w - 78, y + 8, 66, 24), border_radius=6)
+            pg.draw.rect(s, INK, (x + w - 78, y + 8, 66, 24), 2, border_radius=6)
+        g = sp.get("g")
+        gain = f"GAIN {0.5 * 2 ** g:g}x" if isinstance(g, int) else ""
+        full = num("max") or 18000
+        top = max(max(num(k) for k, _, _ in pc.CHANNELS), 1)
+        if sp.get("sat"):
+            self.text(f"{gain}   SATURATED", 24, BAD, x + 12, y + 42)
+        else:
+            self.text(f"{gain}   {100 * top / full:.0f}% OF FULL SCALE", 24, MUTED, x + 12, y + 42)
+        tall, sy = 184, y + 72                                # the stack and its legend share these 184 px
+        sx, sw = x + 14, 84
+        pg.draw.rect(s, (28, 27, 23), (sx, sy, sw, tall), border_radius=4)
+        shares = pc.spectrum_shares(sp)
+        if shares is None:
+            self.text("DARK", 26, FAINT, sx + sw // 2, sy + tall // 2, "center")
+        else:
+            edge = float(sy + tall)                           # stacked from the bottom: violet first, red on top
+            for (key, label, col), share in zip(pc.CHANNELS[:8], shares):
+                y1, edge = edge, edge - share * tall
+                seg = pg.Rect(sx, round(edge), sw, max(1, round(y1) - round(edge)))
+                pg.draw.rect(s, col, seg)
+                pg.draw.line(s, tuple(min(255, c2 + 90) for c2 in col), (sx + 3, seg.y + 1), (sx + sw - 4, seg.y + 1), 1)
+                pg.draw.line(s, BLK, (sx, seg.bottom - 1), (sx + sw - 1, seg.bottom - 1), 1)
+            pg.draw.rect(s, YEL_DIM, (sx - 1, sy - 1, sw + 2, tall + 2), 2)
+        lx, row = sx + sw + 12, tall / 8                      # legend, in the stack's order: 680 at the top
+        for i, (key, label, col) in enumerate(reversed(pc.CHANNELS[:8])):
+            yy = round(sy + (i + 0.5) * row)
+            pg.draw.rect(s, col, (lx, yy - 7, 12, 14), border_radius=3)
+            self.text(label, 22, MUTED, lx + 18, yy, "midleft")
+            if shares is not None:
+                self.text(f"{100 * shares[7 - i]:.0f}%", 22, INK, lx + 88, yy, "midright")
+        for i, (key, label, col) in enumerate(pc.CHANNELS[8:]):   # clear and NIR: how bright, against full scale
+            bx = x + w - 62 + i * 32
+            pg.draw.rect(s, (28, 27, 23), (bx, sy, 18, tall), border_radius=3)
+            bar = max(3, round(tall * min(1.0, num(key) / full)))
+            pg.draw.rect(s, col, (bx, sy + tall - bar, 18, bar), border_radius=3)
+            self.text(label, 20, FAINT, bx + 9, sy + tall + 6, "midtop")
+        self.text("nm, SHARE OF COLOUR", 20, FAINT, sx, sy + tall + 6)
+
+    def draw_contact(self, x: int, y: int, w: int, h: int, fix: dict, rad, hot, d, t, now: float) -> None:
+        """What the sensors add up to: how many agree, the range, and each sensor's own word."""
+        pg, s = self.pg, self.screen
+        sn = self.link.senses
+        n = fix["agree"]
+        col = (FAINT, YEL, OD_COL, GOOD)[n]
+        self.card(x, y, w, h, "CONTACT", f"{n} OF 3 AGREE", col if n else MUTED)
+        self.lamp(x + 32, y + 68, col if n else MUTED, n > 0, r=11)
+        self.text(fix["level"], 40, col, x + 62, y + 69, "midleft")
+        if fix["range"] is not None:
+            self.text(f"{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
+        else:
+            self.text("-- m", 64, FAINT, x + 14, y + 96)
+        self.text(fix["what"], 28, col, x + 14, y + 148)
+        self.text(fix["motion"], 26, INK, x + 14, y + 174)
+        if rad is None:
+            radar = sn.why_not("rad", now)
+        elif rad.get("mode") == 1:
+            radar = f"{rad['range']:.2f} m" if (fix["radar"] and isinstance(rad.get("range"), (int, float))) else "CLEAR"
+        else:
+            radar = "PRESENT" if fix["radar"] else "NOBODY"
+        if t is None:
+            thermal = sn.why_not("amg", now)
+        else:
+            thermal = f"{pc.c_to_f(hot['c']):.0f}°F  +{hot['delta'] * 1.8:.0f}" if hot else "NO HOT SPOT"
+        if d is None:
+            tof = sn.why_not("tof", now)
+        else:
+            tof = f"{fix['tof_m']:.2f} m" if fix["tof_m"] is not None else "CLEAR"
+        for i, (label, val, on) in enumerate((("RADAR", radar, fix["radar"]), ("THERMAL", thermal, fix["thermal"]),
+                                             ("ToF", tof, fix["tof"]))):
+            yy = y + 216 + i * 24
+            pg.draw.circle(s, BLK, (x + 22, yy), 9)
+            pg.draw.circle(s, GOOD if on else CHIP, (x + 22, yy), 7)
+            self.text(label, 24, MUTED, x + 40, yy, "midleft")
+            self.text(val, 24, INK if on else MUTED, x + w - 12, yy, "midright")
+
     def dim(self) -> None:
         shade = self.pg.Surface((W, H), self.pg.SRCALPHA)
         shade.fill((0, 0, 0, 180))
@@ -1339,15 +1897,56 @@ class App:
 
 
 # ---------------------------------------------------------------- main
+def lock_path() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "rover-deck.lock"
+
+
+def one_copy(path: Optional[Path] = None):
+    """Claim the right to drive: an open lock file to hold for the whole run, or None if another Rover Deck already
+    holds it. Two copies (a launcher clicked twice) would both talk to the rover, and the hidden one's stop, re-sent
+    after any Wi-Fi blip, would cut into the other's driving (seen in a diagnostics report, 2026-12-20). The kernel
+    lets go of the lock when the process ends, however it ends. No fcntl (Windows): no lock, always allowed."""
+    try:
+        import fcntl
+    except ImportError:
+        return True
+    f = open(path or lock_path(), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()}\n")
+    f.flush()
+    return f
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
+    if not (args.shot or args.demo):               # only one copy may drive the rover (pictures and demos may run)
+        try:
+            held = one_copy()
+        except OSError:
+            held = True                            # no lock file possible: run rather than refuse
+        if held is None:
+            print("Rover Deck is already running: this copy closes.", file=sys.stderr)
+            return
+    slog = None                                    # the session log (not for --shot pictures)
+    if not args.shot:
+        try:
+            slog = SessionLog()
+            slog.capture()
+        except OSError:
+            slog = None
 
     import pygame
     pygame.init()
@@ -1412,6 +2011,12 @@ def main() -> None:
             print(f"engine sound off: {why}")
     clock = pygame.time.Clock()
     frames = 0
+    if slog:
+        try:
+            slog.start(ROOT, cfg, pygame, [pygame.joystick.Joystick(i).get_name()
+                                           for i in range(pygame.joystick.get_count())], serial_ports())
+        except Exception as e:  # noqa: BLE001  logging must never stop the app
+            slog.line(f"start info failed: {e!r}")
     try:
         while app.running:
             for e in pygame.event.get():
@@ -1423,27 +2028,34 @@ def main() -> None:
                 else:
                     app.handle(e)
             if args.shot and frames == 5:
-                if args.scenario == "data":
-                    app.mode = "data"
+                if args.scenario in ("data", "scope"):
+                    app.mode = args.scenario
                 if args.scenario == "settings":
                     app.open_settings()
                 elif args.scenario == "stopped":
                     app.estop = True
             app.update()
+            if slog:
+                try:
+                    slog.watch(app, link, clock.get_fps())
+                except Exception:  # noqa: BLE001  logging must never stop the driving
+                    slog = None
             app.draw()
             pygame.display.flip()
             frames += 1
-            if args.shot and frames >= 40:
+            if args.shot and frames >= (150 if args.scenario == "scope" else 40):   # the scope waits for its readings
                 pygame.image.save(screen, args.shot)
                 print(f"saved {args.shot} status={app.status!r} link_ok={link.ok} err={link.err!r} drive={app.drive}")
                 break
             clock.tick(60)
     finally:
         link.set_drive(0.0, 0.0)
-        link.close()
+        link.close(final=app.final_commands())
         if app.sound:
             app.sound.close()
         pygame.quit()
+        if slog:
+            slog.close()
 
 
 if __name__ == "__main__":

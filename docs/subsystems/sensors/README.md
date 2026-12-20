@@ -11,11 +11,11 @@
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15); wired, first frames read on the ESP32 bus (2026-12-19), not yet mounted** | People/heat detection, hot-spot check | **ESP32 I²C (P1 header)**, was planned for Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
-| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
+| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 20 mm, Ø 3 mm hole, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
-| **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (needs a PH2.0 ↔ ZH1.5 4P cable, not in the kit) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
+| **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (female Dupont on this unit: needs a ZH1.5 4P ↔ male Dupont cable) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
 
@@ -95,6 +95,12 @@ No register address and no checksum. The library's default address is 0x33; this
 | Reply | Read 1 byte until it is `0x53` (ok) or `0x63` (fail); `0xFF` means not ready, poll again (~27 ms in the library). Then `cmd` echo, `lenL`, `lenH`, then `len` payload bytes | Reads of at most 32 bytes, each a separate `requestFrom` with STOP; the module keeps its place between them. On fail, `payload[0]` is the error code |
 | Set 8×8 | `55 00 05 01 00 00 00 08` (4×4: last byte `04`) | After an ok reply the library waits **5 s** |
 | All zones | `55 00 01 02` → 128-byte payload = 64 × uint16 little-endian, row-major `Y0X0 … Y7X7` | |
+
+**Which way up (2026-12-20, owner):** on the hood the SEN0628 is mounted **upside down** (probe edge at the bottom,
+`cad/wave_rover_cad/hood_sensors.py`), a half turn in its own plane, so its rows and its columns both arrive reversed.
+Rover Deck turns the frame back by default (`TOF_FLIP = "hv"` in `deck/perception.py`; `deck.json` `"tof_flip"`
+overrides it). That assumes the module's own order draws upright when it is mounted the right way up, which is not
+checked; left-right on the rover is not checked either ⚠️.
 | One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
 
 ### First frames on the unit (2026-12-19)
@@ -108,13 +114,19 @@ Board on USB power, sensor on the bench (not mounted, pose not recorded). Four f
   inferred, not documented.
 - **Units: assumed mm**, consistent with the near values, but not yet checked against a target at a known distance ⚠️.
   Also not checked yet: which side is X0 (wave a hand across), and the frame rate.
-- The first `{"T":146}` after boot sets 8×8 mode and blocks about 5 s. The time per later frame is not measured yet ⚠️. The
-  command stops the motors first, because the heartbeat does not run while it waits.
+- Setting 8×8 mode takes about 3.8 s in the module, then the library's 5 s settle: the first reading came 8.8 s after
+  `T:152` (2026-12-20). **The module keeps its mode while it stays powered**, so after an ESP32 reset or reflash it is
+  still in 8×8. Since 2026-12-20 the firmware asks for a frame first and sets the mode only if that frame is not
+  128 bytes, and it runs that check in the background right after boot. Measured after a reflash: first reading 0.17 s
+  after `T:152`, then one every 0.21 s at a 200 ms interval. After a full power cycle the 9 s mode change still happens
+  once, in the background from boot ⚠️ (that path is not yet seen on hardware). `{"T":146}` stops the motors first,
+  because the heartbeat does not run while it waits.
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
-Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board, **not** the Adafruit layout.
-[Listing photo](../../images/amg8833/owned-board-amazon-listing.webp) (from the user, 2026-12-15).
+Generic breakout bought on Amazon: a **"GY-AMG8833"-style** board (the owned one is black; the listing shows blue), **not** the Adafruit layout.
+[Listing photo](../../images/amg8833/owned-board-amazon-listing.webp) (from the user, 2026-12-15) ·
+owner photos 2026-12-19: [sensor face](../../images/amg8833/owned-board-front.jpg), [back](../../images/amg8833/owned-board-back.png).
 
 **Owned board (from the listing photo):**
 
@@ -123,7 +135,8 @@ Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board,
 | Header | **6 pins, 2.54 mm**, single row (loose header supplied): **VIN, GND, SCL, SDA, INT, AD0** (in that order along the edge) |
 | vs Adafruit | No 3Vo output pin. **AD0 (address select) is broken out** instead of a solder jumper |
 | Silkscreen | "AMG8831 ☐ / AMG8833 ☐" variant tick-boxes (neither visibly ticked). The sensor can marking reads "P 33…", consistent with AMG8833 ⚠️ |
-| Mounting | 2 × plated holes (diagonal corners), ~M3 ⚠️ measure |
+| Size | **18 × 17.5 mm** (18 along the header edge; owner measurement, 2026-12-19) |
+| Mounting | **2 holes, Ø 3 mm** (owner measurement, 2026-12-19): an M2.5 screw passes; an M3 needs Ø 3.2. Both on the **corners opposite the header** (owner back photo; the listing photo agrees, an earlier note said diagonal corners), the can centred between them. **1 mm of board between each hole and the side and top edges** (owner measurement, 2026-12-19), so hole centres 2.5 mm in and **13 mm apart** |
 | Brand / listing | **Teyleten Robot** "AMG8833 8*8 IR Infrared Temperature Thermal Imager Array … Module I2C 3-5V" (Amazon) |
 | Back side (listing photo) | **SOT-23-5 regulator** (marking not legible), **SOT-23-6 dual MOSFET** (I²C level shifter, BSS138/2N7002-type ⚠️), **"103" 4 × 10k resistor array** (I²C pull-ups, both sides), 2 × "103" 10k, 1 × "220" 22 Ω, ceramic caps. So it's regulated and level-shifted, **3–5 V supply**. Powering at 3.3 V keeps the host-side pull-ups at 3.3 V |
 | AD0 default | ⚠️ Unknown (floating or pulled). **Tie AD0 to 3.3 V → 0x69** (project choice), or to GND → 0x68. Don't leave it floating |
@@ -166,8 +179,10 @@ sign-magnitude, 0.0625 °C), pixels at 0x80–0xFF (12-bit two's complement, 0.2
   24.2–24.4 °C. A warm patch (24–28 °C) showed against a 19–22 °C background; what it was was not recorded.
 - **Noise:** per-pixel standard deviation over five frames about **0.2 °C** (max 0.46 °C).
 - **Speed:** about 50–60 ms per command on the serial link (about 13 ms of I²C, the rest is the 64-value JSON line).
-- Not checked yet: pixel orientation (which corner is pixel 0 when mounted), and absolute accuracy against a known
-  temperature ⚠️.
+- **Pixel orientation:** the Grid-EYE spec's pixel map (section 4-7) has pixel 1 (`t[0]`) in the bottom row and
+  pixel 64 in the top row, so drawing `t` row-major from the top shows the scene upside down. Rover Deck turns it
+  (`AMG_FLIP = "v"` in `deck/perception.py`). Not checked yet on the mounted sensor: left-right (whether pixel 1 is
+  the rover's left or right) ⚠️, and absolute accuracy against a known temperature ⚠️.
 
 ## AS7341 11-channel spectral sensor (owned)
 
@@ -182,9 +197,10 @@ Generic breakout bought on Amazon: a compact blue board, **not** the Adafruit la
 | Main header | **4 pins, 2.54 mm: SDA, SCL, VCC, GND** (in that order) |
 | Side header | **2 pins: GPIO, INT** (separate 2-pin strip supplied) |
 | Supply | **"Work Voltage DC 3.3–5 V"**, so an onboard regulator (1.8 V) and I²C level shifting are implied. Parts ⚠️ not visible |
-| Illumination | **2 × white LEDs** flanking the sensor (Adafruit has 1). Drive method (AS7341 LDR pin vs always-on) ⚠️ unverified |
-| Size | **15 × 19.7 mm** |
-| Mounting | **1 hole**, centred left-right (7.5 mm from the side edges), **11.2 mm from the header edge** (≈ 8.5 mm from the far edge, derived from the drawing). Diameter ⚠️ measure (≈ M2–M2.5 by eye) |
+| Illumination | **2 × white LEDs**, one each side of the AS7341 on the sensor edge (owner confirmed 2026-12-19 from the board: the two light rectangles beside the black chip). Adafruit's board has 1. Drive method (AS7341 LDR pin vs always-on) ⚠️ unverified |
+| Size | **15 × 20 mm** (owner measurement, 2026-12-19; the listing drawing says 15 × 19.7 mm) |
+| Mounting | **1 hole, Ø 3 mm** (owner measurement, 2026-12-19): an M2.5 screw passes; an M3 is too tight without reaming. Centred left-right (7.5 mm from the side edges), **11.2 mm from the header edge** (from the listing drawing; ≈ 8.8 mm from the far edge) |
+| Layout (owner photos, 2026-12-19) | Sensor face: AS7341 centred on the edge **opposite** the headers, one white LED each side of it, header labels **SDA SCL VCC GND** left to right along the bottom edge, and two more pins (GPIO/INT) stacked above SDA along the left edge. Back: two 4 × 10 k resistor arrays (marked 103, so the I²C pull-ups are 10 k), SOT-23 parts (regulator/level shifter ⚠️), and the header pins with the Dupont plug. [front](../../images/as7341/owned-board-front.webp) · [back](../../images/as7341/owned-board-back.jpg) |
 | Filter bands (listing) | F1 405–425, F2 435–455, F3 470–490, F4 505–525, F5 545–565, F6 580–600, F7 620–640, F8 670–690 nm, + Clear, NIR (~910 nm peak), Flicker |
 | Listing demo | A PC tool reading spectra over a serial port at 115200. That's a vendor demo through an MCU, **not** a UART on this board (the board is I²C only) |
 
@@ -240,8 +256,8 @@ light source ⚠️):
 | Bus load | AMG8833 full frame = 128 bytes, about 13 ms at the ESP32's 100 kHz; at 10 fps that is about 13 % of the bus on its own. Read it at ≤ 10 fps and not in the same `loop()` pass as a ToF frame or an OLED refresh ([controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)) |
 | Pull-ups | Each breakout adds its own pull-ups (the AMG8833 board has a 10 k array on both sides). Total on the ESP32 bus: see the controller doc |
 | Processing | ESP32 reads, the Zero forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
-| AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
-| AS7341 mount | Single centre hole (11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
+| AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion). CAD of the board for designing the mount: `python cad/amg8833.py` (STEP/STL in `cad/out/amg8833/`; [preview](../../../cad/docs/render_amg8833_iso.png)). Frame origin midway between the holes on the sensor face: x ±9, y −15.0..+2.5, can 4.3 proud of the sensor face, 18.1 behind it with the Dupont housings on; lens 2.2 below the hole line ⚠️ |
+| AS7341 mount | CAD of the board for designing the mount: `python cad/as7341.py` (STEP/STL in `cad/out/as7341/`; [preview](../../../cad/docs/render_as7341_iso.png)). Envelope from the hole: x ±7.5, y −11.2..+8.8, 1.0 proud of the sensor face, 18.1 behind it with the Dupont plug on (10.1 to the bare pin tips, 4.1 to the header bodies) ⚠️. Single centre hole (Ø3, 11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
 
 ## DFRobot C4001 24 GHz mmWave radars: SEN0609 / SEN0610 (available)
 
@@ -306,12 +322,70 @@ First readings (board on USB power, radar loose on the bench, someone moving in 
 - Not yet checked: range accuracy against a tape, the beam edges, and whether a mode change persists over a power
   cycle ⚠️.
 
+### SEN0610 settings and the noisy speed (2026-12-20, mounted in the hood)
+
+With the radar mounted, rover parked on the desk and the owner seated nearby, speed mode reported one target in
+97 % of readings at 10 Hz. Range 0.1–2.4 m (median 1.2–1.3 m), speed spread over −3.8…+3.8 m/s (median |v| 0.8–2.1 m/s).
+**The speed did not agree with how the range changed**: correlation between the range change per reading and the
+reported speed was +0.28 at 10 Hz and −0.15 at 1 Hz, so polling speed is not the cause. Earlier, on the bench with
+someone walking, speed and range did agree (above). Don't use the speed for tracking until it is checked against a
+known motion (open question 41).
+
+Detection settings (`{"T":150,"cfg":1}`, registers 0x20–0x26 in speed mode, from DFRobot_C4001 `setDetectThres` and
+`setFrettingDetection`):
+
+| Setting | As found | Meaning |
+|---|---|---|
+| `thr` (0x20–21) | 10 | CFAR threshold, raw, 0.1 units, so 1.0. Library allows 0–65535 |
+| `min` / `max` (0x22–25) | 0 / 1200 cm | Detection window; library max 2500 |
+| `micro` (0x26) | 1 | Micro-motion ("fretting") detection on |
+
+- Writing them without saving changes nothing: thresholds of 10, 100, 300 and 1000 with micro-motion off gave the same
+  97 % detection rate and the same speed spread, though the registers read back the new values.
+- A stop/start (`"restart":1`) reloads the module's saved settings (readback back to 10 / 0 / 1200 / 1), so the module
+  runs on what is in its own flash. Every DFRobot setter saves (0x02 ← 0x5C) after writing; the firmware does the same
+  with `"save":1`. **Saving is persistent**; the as-found values above are the ones to write back to undo it.
+
+Saved sweep, same scene (owner seated nearby, 8 s at 10 Hz per setting, each saved and restarted; readback confirmed
+after the restart):
+
+| `thr` | `micro` | Target reported | Median \|speed\| | Range (median) |
+|---|---|---|---|---|
+| 10 | 1 (as found) | 96 % | 1.65 m/s | 0.2–2.0 m (1.2) |
+| 100 / 300 / 1000 | 1 | 62–78 % | 2.8–3.3 m/s | up to 9.7 m (1.5–1.9) |
+| 10 / 30 / 45 | 0 | 84–87 % | 0.7–0.9 m/s | 1.1–10.2 m (1.7–3.4) |
+| 60 | 0 | 27 % | 1.5 m/s | 3.0–6.0 m (4.3) |
+| 80 | 0 | 5 % | 1.0 m/s | 3.0–4.3 m (3.8) |
+| 100 / 300 / 1000 / 3000 | 0 | 0 % | – | – |
+
+With micro-motion on, a higher threshold cuts the detections but makes the speeds worse. With it off, the near target
+at ~1.2 m goes first (by `thr` 60) and everything goes by 100.
+
+Walk tests (owner walking back and forth about 1–4 m in front of the rover, 10 Hz, micro-motion off; the walk path
+was not measured):
+
+| `thr` | Target reported | Median \|speed\| | Notes |
+|---|---|---|---|
+| 100 | 0 % (0 of 387, 40 s) | – | Deaf to a walker, although it gave 0 false targets in the still scene |
+| 80 | 3 % (5 of 193, 20 s) | 0.6 m/s | Two short glimpses at 3.5–4.1 m |
+| 60 | 20 % (39 of 193) | 1.5 m/s | Patchy; speeds up to ±3 m/s |
+| **40** | **75 % (146 of 194)** | **0.60 m/s** | Walking-pace speeds, only 6 of 146 above 2.5 m/s. The speed sign holds for runs of about 0.45 s on average (longest 21 readings), as when walking toward and then away. Range jumps 1–2 m between readings (median 3.0 m), so range change and speed still do not correlate (+0.08) |
+
+Compared with the as-found setting (`thr` 10, micro-motion on: median |speed| 1.65 m/s, spread evenly to ±3.8 m/s),
+**threshold 40 with micro-motion off is saved on the unit (2026-12-20, owner's go-ahead): `thr` 40 (4.0), `min` 0,
+`max` 1200 cm, `micro` 0** (confirmed by readback after the walk). It still reports a target most of the time when a
+person is nearby (85 % with the owner seated, at `thr` 45), so it does not tell walking from sitting. Speed is now
+plausible but range is noisy: smooth both on the server (for example over 0.5–1 s) before using them for tracking.
+Not checked: an empty room, range against a tape, the walk path.
+After a save, two `restart`s in a row left the module silent on I²C (`err` −1) for about 3–5 s; it then came
+back with the saved settings. Leave a few seconds after a save before the next radar command.
+
 ## P1 sensors in T:1001: background reads (project firmware, 2026-12-19)
 
 `firmware/wave_rover/sensor_poll.h`: `{"T":152,"tof":200,"amg":200,"as":1000,"rad":100}` sets a read interval per P1
 sensor (ms, 0 = off, the boot default). The ESP32 then reads them in the background, and each new reading rides once
 in the next `T:1001` under its key (`tof`, `amg`, `as`, `rad`) with the same fields as that sensor's own reply. Each
-sensor is a small state machine stepped once per `loop()` pass, so nothing blocks: the ToF's 5 s mode change, the
+sensor is a small state machine stepped once per `loop()` pass, so nothing blocks: the ToF's 9 s mode change, the
 AMG8833's 300 ms start-up and the AS7341's two 50 ms integrations all run while the loop carries on, and the motors are
 never stopped. The poller reads the radar in its current mode and never changes it.
 
@@ -320,7 +394,8 @@ every 104 ms, against intervals of 200 / 200 / 1000 / 100 ms. No read failed and
 124 to 55 frames/s because the link was full (longest frame 457 bytes), so a client streaming sensors should set an extra
 delay with `T:142` (open question 20). The per-sensor commands (`T:146`, `T:149`, `T:150`, `T:151`) still work while
 the poller runs. An 8×8 ToF frame took 86 ms round trip once the mode was set (the first `T:146` after boot took 8.7 s
-including the mode change).
+including the mode change; since 2026-12-20 that only happens after a power cycle, see the SEN0628 notes above).
+Over HTTP, `T:152` returns its `T:1012` reply as the body (2026-12-20).
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

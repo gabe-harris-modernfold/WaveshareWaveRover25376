@@ -108,13 +108,12 @@ void amg8833Feedback() {
   amgQuiesce();
   if ((!amgReady && !amgInit()) || !amgReadFrame()) {
     amgReady = false;
-    Serial.println("{\"T\":1011,\"ok\":0,\"err\":-1}");
+    projReply("{\"T\":1011,\"ok\":0,\"err\":-1}");
     return;
   }
   JsonDocument doc;
   doc["T"] = 1011;
   doc["ok"] = 1;
   amgFill(doc.as<JsonObject>());
-  serializeJson(doc, Serial);
-  Serial.println();
+  projReply(doc);
 }

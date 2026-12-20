@@ -6,6 +6,18 @@
 //          speed mode:    {"T":1010,"ok":1,"mode":1,"run":1,"n":1,"range":1.23,"speed":-0.40,"energy":1234}
 //          range in m, speed in m/s (signed; sign convention not checked), energy raw. "n" = targets seen; range/speed/energy
 //          are only filled when n == 1, as in the DFRobot library. "started":1 if this call had to start the sensor.
+//          {"T":150,"cfg":1}  also report the detection settings (read only), as "cfg":
+//            speed mode:    {"thr":raw CFAR threshold (0.1 units),"min":cm,"max":cm,"micro":0|1}
+//            presence mode: {"trig":0..9,"keep":0..9,"delay":0.01 s,"hold":0.5 s,"min":cm,"max":cm,"trange":cm}
+//          {"T":150,"thr":n,"min":cm,"max":cm}  speed mode: set the threshold and range window (any subset; the others
+//            are kept), {"T":150,"micro":0|1} micro-motion detection. Replies with "cfg". Without "save" they go to
+//            the radar's RAM only and, measured 2026-12-20, change nothing: the module runs on the settings in its
+//            own flash and reloads them on a restart.
+//          "save":1 (with a write) also saves them to the module's flash (0x02 <- 0x5C, 500 ms, stops the motors),
+//            as every DFRobot_C4001 setter does. PERSISTENT: survives power cycles. As found on this unit:
+//            thr 10, min 0, max 1200, micro 1; saved since 2026-12-20: thr 40, micro 0. Write the as-found values
+//            back with "save":1 to undo. Leave a few seconds after a save: the module went silent for 3-5 s.
+//          {"T":150,"restart":1}  stop and start the radar (0x33, 0x55; about 0.4 s, stops the motors). Not saved.
 // A mode change blocks about 1.5 s and a start about 0.2 s, so the motors are stopped first (stopMotorsForBlockingIO
 // in tof_eyes.h). The mode is the radar's own setting: it may persist in the module ⚠️.
 // Background reads: c4001Step() (used by sensor_poll.h) reads in the current mode and never changes it.
@@ -101,10 +113,66 @@ void c4001Quiesce() {
   }
 }
 
-void c4001Feedback(int wantMode) {
+// Detection settings: registers 0x20..0x26 (speed mode) or 0x20..0x2A (presence mode), from DFRobot_C4001.
+bool c4001FillCfg(JsonObject o, int mode) {
+  uint8_t b[11];
+  if (mode == 1) {
+    if (!c4001ReadBytes(0x20, b, 7)) { return false; }
+    o["thr"] = b[0] | (b[1] << 8);
+    o["min"] = b[2] | (b[3] << 8);
+    o["max"] = b[4] | (b[5] << 8);
+    o["micro"] = b[6];
+  } else {
+    if (!c4001ReadBytes(0x20, b, 11)) { return false; }
+    o["trig"] = b[0];
+    o["keep"] = b[1];
+    o["delay"] = b[2];
+    o["hold"] = b[3] | (b[4] << 8);
+    o["min"] = b[5] | (b[6] << 8);
+    o["max"] = b[7] | (b[8] << 8);
+    o["trange"] = b[9] | (b[10] << 8);
+  }
+  return true;
+}
+
+// Speed-mode settings to RAM (never saved). Returns 0 ok, -3 bad value, -4 not in speed mode, -1 bus error.
+int c4001WriteCfg(JsonDocument& cmd, int mode) {
+  bool setThr = cmd["thr"].is<int>() || cmd["min"].is<int>() || cmd["max"].is<int>();
+  bool setMicro = cmd["micro"].is<int>();
+  if (!setThr && !setMicro) { return 0; }
+  if (mode != 1) { return -4; }
+  if (setThr) {
+    uint8_t b[6];
+    if (!c4001ReadBytes(0x20, b, 6)) { return -1; }
+    long thr = cmd["thr"] | (long)(b[0] | (b[1] << 8));
+    long mn = cmd["min"] | (long)(b[2] | (b[3] << 8));
+    long mx = cmd["max"] | (long)(b[4] | (b[5] << 8));
+    if (thr < 0 || thr > 65535 || mn < 0 || mx > 2500 || mn > mx) { return -3; }   // library limits
+    Wire.beginTransmission(C4001_ADDR);
+    Wire.write(0x20);
+    Wire.write(thr & 0xFF); Wire.write(thr >> 8);
+    Wire.write(mn & 0xFF);  Wire.write(mn >> 8);
+    Wire.write(mx & 0xFF);  Wire.write(mx >> 8);
+    if (Wire.endTransmission() != 0) { return -1; }
+  }
+  if (setMicro) {
+    int m = cmd["micro"].as<int>();
+    if (m != 0 && m != 1) { return -3; }
+    if (!c4001Write(0x26, m)) { return -1; }
+  }
+  if (cmd["save"] | 0) {
+    stopMotorsForBlockingIO();
+    if (!c4001Write(0x02, 0x5C)) { return -1; }   // save config to the module's flash
+    delay(500);
+  }
+  return 0;
+}
+
+void c4001Feedback(JsonDocument& cmd) {
+  int wantMode = cmd["m"] | -1;
   c4001Quiesce();
   int st = c4001Status();
-  if (st < 0) { Serial.println("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }   // no ACK / bus error
+  if (st < 0) { projReply("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }   // no ACK / bus error
   if (wantMode == 0 || wantMode == 1) {
     if (((st >> 1) & 1) != wantMode) {
       stopMotorsForBlockingIO();
@@ -112,7 +180,7 @@ void c4001Feedback(int wantMode) {
       delay(1500);
       st = c4001Status();
       if (st < 0 || ((st >> 1) & 1) != wantMode) {
-        Serial.println("{\"T\":1010,\"ok\":0,\"err\":-2,\"status\":" + String(st) + "}");   // mode did not change
+        projReply("{\"T\":1010,\"ok\":0,\"err\":-2,\"status\":" + String(st) + "}");   // mode did not change
         return;
       }
     }
@@ -124,15 +192,30 @@ void c4001Feedback(int wantMode) {
     delay(200);
     st = c4001Status();
     started = true;
-    if (st < 0) { Serial.println("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }
+    if (st < 0) { projReply("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }
   }
   radSt = st;
   radStarted = started;
-  if (!c4001ReadResult()) { Serial.println("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }
+  int mode = (st >> 1) & 1;
+  int werr = c4001WriteCfg(cmd, mode);
+  if (werr) { projReply("{\"T\":1010,\"ok\":0,\"err\":" + String(werr) + "}"); return; }
+  if (cmd["restart"] | 0) {
+    stopMotorsForBlockingIO();
+    c4001Write(0x01, 0x33);   // stop
+    delay(200);
+    c4001Write(0x01, 0x55);   // start
+    delay(200);
+    st = c4001Status();
+    if (st < 0) { projReply("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }
+    radSt = st;
+  }
+  if (!c4001ReadResult()) { projReply("{\"T\":1010,\"ok\":0,\"err\":-1}"); return; }
   JsonDocument doc;
   doc["T"] = 1010;
   doc["ok"] = 1;
   c4001Fill(doc.as<JsonObject>());
-  serializeJson(doc, Serial);
-  Serial.println();
+  bool wantCfg = (cmd["cfg"] | 0) || cmd["thr"].is<int>() || cmd["min"].is<int>() || cmd["max"].is<int>() ||
+                 cmd["micro"].is<int>();
+  if (wantCfg && !c4001FillCfg(doc["cfg"].to<JsonObject>(), mode)) { doc["cfg"]["err"] = -1; }
+  projReply(doc);
 }

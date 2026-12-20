@@ -75,7 +75,7 @@ front and back, 8.53 mm toward −y. This was read from three drawing views and 
 ## 3. Wiring on the WAVE ROVER
 
 ```
-STL-19P ZH1.5T-4P ── PH2.0-4P ↔ ZH1.5-4P cable ──► driver H7 "LiDAR" ─► CP2102N U3 ─► driver USB-C #2 ─► Zero 2 W USB OTG
+STL-19P ZH1.5T-4P ── ZH1.5-4P ↔ male Dupont cable ──► driver H7 "LiDAR" (female Dupont on this unit) ─► CP2102N U3 ─► driver USB-C #2 ─► Zero 2 W USB OTG
    1 Tx  ─────────────────────────────────────────►  1 CP_RX (LiDAR TX in)
    2 PWM ─────────────────────────────────────────►  2 not connected (internal 10 Hz)
    3 GND ─────────────────────────────────────────►  3 GND
@@ -83,7 +83,8 @@ STL-19P ZH1.5T-4P ── PH2.0-4P ↔ ZH1.5-4P cable ──► driver H7 "LiDAR"
 ```
 
 - The pin order of the driver's H7 port ([schematic](../../../hardware/schematics/General_Driver_for_Robots.md)) matches the sensor's, so the cable is **straight through**.
-- **The kit has no PH2.0 ↔ ZH1.5 cable.** That cable comes with Waveshare's LD19, not with the D500. Buy or crimp a PH2.0-4P ↔ ZH1.5-4P cable, about 150 mm. Check pin 1 at both ends before powering up.
+- **This unit's H7 is on a female Dupont housing** (owner, 2026-12-19), not the stock PH2.0 socket ([controller](../controller/README.md#dupont-breakouts-on-this-unit-owner-2026-12-19)). So the cable is **ZH1.5-4P ↔ male Dupont**, about 250 mm, in H7's order (1 TX, 2 NC, 3 GND, 4 5 V). Check pin 1 at both ends and the 5 V pin on a meter before powering up: a Dupont plug can go on reversed.
+- *(Stock board only.)* **The kit has no PH2.0 ↔ ZH1.5 cable.** That cable comes with Waveshare's LD19, not with the D500.
 - **Alternative, without the driver board:** plug the sensor into the kit's own CP2102 adapter, and the adapter's micro-USB into the Zero's OTG port. This uses the same single USB port.
 - **Power.** 290 mA at 5 V fits the MP8759's 5 A easily ([Zero setup](../../guides/raspberry-pi-setup.md)).
 - **udev.** The driver's U3 and the kit adapter are both CP210x (`10c4:ea60`), the same as the ESP32 bridge. Use `ATTRS{serial}` or the port path ([host-computer](../host-computer/README.md)).
@@ -201,7 +202,7 @@ All dimensions are in `params.Stack`.
   - Shorter plate standoffs (the 30 mm is ⚠️ unmeasured; 20 mm is the least that clears the plate's front flange).
   - A lower lid (`stack.standoff`). It already sits 4 mm over the cells; measure the real holder first.
   - Shorter carrier posts (`stack.carrier_post_h`; the USB-C socket under the holder PCB needs about 4).
-- **The cable** leaves the connector through the cable slot at y −24.8. It runs down inside the hood to the driver board's H7 port through the top window's header slot. It needs about 250 mm of PH2.0 ↔ ZH1.5 cable ⚠️ (route not modelled).
+- **The cable** leaves the connector through the cable slot at y −24.8. It runs down inside the hood to the driver board's H7 port through the top window's header slot. It needs about 250 mm of ZH1.5 ↔ male Dupont cable ⚠️ (H7 is on female Dupont on this unit; route not modelled).
 - **Future sensors** must stay below 187.6 mm (the scan band) anywhere within the rover's outline, or go above the LiDAR. The plate's front flange is now inside the hood; the lens funnel in the front piece is where a camera in the flange window looks out (a HUSKYLENS 2 would need its own bracket there, below the band).
 
 ### 4.2 Single-payload mounts (no battery pack on the plate)

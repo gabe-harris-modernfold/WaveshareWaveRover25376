@@ -1,7 +1,10 @@
 // SEN0628 8x8 ToF and JD RGB Eyes on the ESP32 I2C bus (P1 header). Project addition, see CHANGES.md.
 //
 // ToF:   {"T":146}            -> {"T":1007,"ok":1,"d":[64 values, row-major Y0..Y7 x X0..X7]}
-//        First call sets 8x8 mode, which blocks about 5 s inside the module. The motors are stopped before any
+//        First call after an ESP32 boot asks for a frame: if the module is still in 8x8 mode (it keeps its mode
+//        while powered, so after an ESP32 reset or reflash it usually is) that frame is used straight away. Only
+//        if it is not (wrong length, failed status or timeout) is 8x8 mode set, which takes about 3.8 s in the
+//        module plus the library's 5 s settle. The motors are stopped before any
 //        blocking ToF transaction, because loop() (and so the heartbeat) does not run while it waits.
 //        The background poller (sensor_poll.h) uses tofStep() instead, which never blocks.
 //        Protocol from DFRobot_MatrixLidar (MIT, DFRobot 2024): send 55 <nH> <nL> <cmd> <args>, n = args + 1;
@@ -25,6 +28,7 @@
 #define TOF_SETTLE_MS 5000         // the library waits 5 s after a successful mode change
 
 bool tofModeSet = false;
+bool tofProbed = false;            // the first-frame check (is the module already in 8x8?) has run since boot
 uint16_t tofD[64];                 // latest frame (from either the command or the poller)
 
 void stopMotorsForBlockingIO() {
@@ -92,13 +96,18 @@ void tofStoreFrame(const uint8_t* p) {
 enum { TOF_IDLE, TOF_MODE_WAIT, TOF_SETTLE, TOF_FRAME_WAIT };
 uint8_t tofState = TOF_IDLE;
 uint32_t tofT0 = 0, tofLastPoll = 0;
+bool tofProbing = false;           // the frame in flight is the first-frame check: a bad reply is not an error
 
 int tofStep(bool due) {
   uint32_t now = millis();
   switch (tofState) {
   case TOF_IDLE: {
     if (!due) { return 0; }
-    if (!tofModeSet) {
+    if (!tofModeSet && !tofProbed) {   // already in 8x8 from before this boot? ask for a frame and see
+      tofProbed = tofProbing = true;
+      if (!tofSend(2, NULL, 0)) { tofProbing = false; return -5; }
+      tofState = TOF_FRAME_WAIT;
+    } else if (!tofModeSet) {
       const uint8_t args[4] = {0, 0, 0, 8};
       if (!tofSend(1, args, 4)) { return -5; }
       tofState = TOF_MODE_WAIT;
@@ -119,7 +128,11 @@ int tofStep(bool due) {
     uint8_t status;
     tofRead(&status, 1);
     if (status != 0x53 && status != 0x63) {
-      if (now - tofT0 > (modeWait ? TOF_MODE_TIMEOUT_MS : TOF_TIMEOUT_MS)) { tofState = TOF_IDLE; return -1; }
+      if (now - tofT0 > (modeWait ? TOF_MODE_TIMEOUT_MS : TOF_TIMEOUT_MS)) {
+        tofState = TOF_IDLE;
+        if (tofProbing) { tofProbing = false; return 0; }   // no frame: set the mode on the next cycle
+        return -1;
+      }
       return 0;
     }
     uint8_t p[128];
@@ -131,6 +144,13 @@ int tofStep(bool due) {
       return 0;
     }
     tofState = TOF_IDLE;
+    if (tofProbing) {                  // first-frame check: 128 bytes means 8x8 is already on
+      tofProbing = false;
+      if (len != 128) { return 0; }    // not in 8x8 (or not ready): set the mode on the next cycle
+      tofModeSet = true;
+      tofStoreFrame(p);
+      return 1;
+    }
     if (len < 0) { return len; }
     if (len != 128) { tofModeSet = false; return -7; }
     tofStoreFrame(p);
@@ -147,6 +167,8 @@ void tofQuiesce() {
     int r = tofReceive(modeWait ? 1 : 2, p, sizeof(p), modeWait ? TOF_MODE_TIMEOUT_MS : TOF_TIMEOUT_MS);
     tofState = TOF_IDLE;
     if (modeWait && r >= 0) { tofState = TOF_SETTLE; tofT0 = millis(); }
+    if (!modeWait && tofProbing && r == 128) { tofModeSet = true; tofStoreFrame(p); }
+    tofProbing = false;
   }
   if (tofState == TOF_SETTLE) {
     uint32_t el = millis() - tofT0;
@@ -177,10 +199,17 @@ void tofFrameFeedback() {
   stopMotorsForBlockingIO();
   tofQuiesce();
   int err = 0;
-  if (!tofModeSet) { err = tofSetMode8x8(); }
   uint8_t p[128];
   int len = -6;
-  if (err == 0) {
+  if (!tofModeSet && !tofProbed) {   // already in 8x8 from before this boot? ask for a frame and see
+    tofProbed = true;
+    if (tofSend(2, NULL, 0)) {
+      len = tofReceive(2, p, sizeof(p), TOF_TIMEOUT_MS);
+      if (len == 128) { tofModeSet = true; }
+    }
+  }
+  if (!tofModeSet) { err = tofSetMode8x8(); len = -6; }
+  if (err == 0 && len != 128) {
     if (!tofSend(2, NULL, 0)) { err = -5; }
     else {
       len = tofReceive(2, p, sizeof(p), TOF_TIMEOUT_MS);
@@ -188,7 +217,7 @@ void tofFrameFeedback() {
     }
   }
   if (err != 0) {
-    Serial.println("{\"T\":1007,\"ok\":0,\"err\":" + String(err) + "}");
+    projReply("{\"T\":1007,\"ok\":0,\"err\":" + String(err) + "}");
     return;
   }
   tofStoreFrame(p);
@@ -198,7 +227,7 @@ void tofFrameFeedback() {
     out += String(tofD[k]);
   }
   out += "]}";
-  Serial.println(out);
+  projReply(out);
 }
 
 // ---- JD RGB Eyes: per-LED write is two bytes, (index << 3) | r, then (g << 4) | b; levels 0..7.
@@ -271,7 +300,7 @@ int eyesParseFrame(const char* s, uint16_t* px) {
 }
 
 void eyesReplyError(const char* msg) {
-  Serial.println("{\"T\":1008,\"ok\":0,\"err\":\"" + String(msg) + "\"}");
+  projReply("{\"T\":1008,\"ok\":0,\"err\":\"" + String(msg) + "\"}");
 }
 
 void eyesCustom(JsonDocument& cmd) {
@@ -284,7 +313,7 @@ void eyesCustom(JsonDocument& cmd) {
     eyesAnimStop();
     int w = 0;
     int fails = eyesDrawFrame(px, force, &w);
-    Serial.println("{\"T\":1008,\"ok\":" + String(fails == 0 ? 1 : 0) + ",\"w\":" + String(w) +
+    projReply("{\"T\":1008,\"ok\":" + String(fails == 0 ? 1 : 0) + ",\"w\":" + String(w) +
                    ",\"nack\":" + String(fails) + "}");
     return;
   }
@@ -311,7 +340,7 @@ void eyesCustom(JsonDocument& cmd) {
     eyesAnimNext = millis();
     eyesAnimOn = true;
     eyesAnimTick();                           // first frame now
-    Serial.println("{\"T\":1008,\"ok\":1,\"frames\":" + String(n) + ",\"ms\":" + String(ms) +
+    projReply("{\"T\":1008,\"ok\":1,\"frames\":" + String(n) + ",\"ms\":" + String(ms) +
                    ",\"n\":" + String(loops) + "}");
     return;
   }
@@ -333,7 +362,7 @@ const uint8_t EMOTE_COUNT = sizeof(EMOTES) / sizeof(EMOTES[0]);
 
 void eyesEmote(int e) {
   if (e < 0 || e >= EMOTE_COUNT) {
-    Serial.println("{\"T\":1008,\"ok\":0,\"err\":\"emote 0.." + String(EMOTE_COUNT - 1) + "\"}");
+    projReply("{\"T\":1008,\"ok\":0,\"err\":\"emote 0.." + String(EMOTE_COUNT - 1) + "\"}");
     return;
   }
   eyesAnimStop();
@@ -348,12 +377,12 @@ void eyesEmote(int e) {
     }
   }
   int fails = eyesDrawFrame(px, true, NULL);  // emotes always rewrite every LED, as before
-  Serial.println("{\"T\":1008,\"ok\":" + String(fails == 0 ? 1 : 0) + ",\"e\":" + String(e) +
+  projReply("{\"T\":1008,\"ok\":" + String(fails == 0 ? 1 : 0) + ",\"e\":" + String(e) +
                  ",\"nack\":" + String(fails) + "}");
 }
 
 void eyesSingleLed(int i, int r, int g, int b) {
   eyesAnimStop();
   bool ok = (i >= 0 && i <= 17) && eyesLed((uint8_t)i, (uint8_t)r, (uint8_t)g, (uint8_t)b);
-  Serial.println("{\"T\":1008,\"ok\":" + String(ok ? 1 : 0) + ",\"i\":" + String(i) + "}");
+  projReply("{\"T\":1008,\"ok\":" + String(ok ? 1 : 0) + ",\"i\":" + String(i) + "}");
 }

@@ -27,7 +27,9 @@ COL = {"upper_shell": "#3a3a40", "top_window": "#6a6a78", "expansion_plate": "#a
        "pi_zero_2w": "#2e7d32", "gpio_header": "#222", "dfr0969_carrier": "#3b8fdc", "dfr0969_pcb": "#111",
        "dfr0969_cell": "#2b4f9e", "dfr0969_usb": "#bbb", "dfr0969_switches": "#666", "stack_deck": "#cdb276", "stack_hood_rear": "#b99f66", "stack_lidar_mount": "#e2c98c",
        "stack_gasket": "#777", "stack_plug": "#222", "stack_grommet": "#222", "stack_caps": "#222",
-       "d500_body": "#151515", "d500_head": "#151515", "d500_window": "#7a1f2a", "tub_web": "#555", "antenna": "#333"}
+       "d500_body": "#151515", "d500_head": "#151515", "d500_window": "#7a1f2a", "tub_web": "#555", "antenna": "#333",
+       "sensor_tof": "#1f5fbf", "sensor_amg8833": "#c0392b", "sensor_as7341": "#138d75",
+       "sensor_c4001": "#7d3c98", "sensor_jd_eyes": "#2e8b57", "sensor_oled": "#34495e", "sensor_screw": "#9aa0a6"}
 
 
 def colour(name: str) -> str | None:
@@ -142,9 +144,6 @@ def main(argv=None) -> int:
         za, xt = s.nose
         ax.axvline(xt, color="darkorange", lw=0.7, ls=":")
         ax.text(xt + 1, -74, f"nose: lid top ends x {xt:.0f},\nslopes down to the knee z {za:.0f}", fontsize=7, color="darkorange")
-        lx, ly, lz = s.lens
-        ax.plot([lx, stack.wrap_x1(p)], [ly, ly], color="teal", lw=2)
-        ax.text(stack.wrap_x1(p) + 1, ly - 14, f"lens funnel Ø{s.lens_hole:.0f}\n{s.lens_fov:.0f}° cone", fontsize=7, color="teal")
     ax.set_aspect("equal")
     ax.set_xlim(-95, 100)
     ax.set_ylim(-80, 82)
@@ -161,7 +160,7 @@ def main(argv=None) -> int:
     fig, (a1, a3, a2) = plt.subplots(1, 3, figsize=(24, 8.5), gridspec_kw={"width_ratios": [1.3, 1.3, 1]})
     for ax, origin, normal, axes, title, lim in (
             (a1, (0, 28, 0), (0, 1, 0), (0, 2), "A-A  at y = +28 (through the left roof screws), looking from the left", (-100, 100)),
-            (a3, (0, 0.01, 0), (0, 1, 0), (0, 2), "C-C  at y = 0 (LiDAR, nose, lens funnel), looking from the left", (-100, 100)),
+            (a3, (0, 0.01, 0), (0, 1, 0), (0, 2), "C-C  at y = 0 (LiDAR, nose), looking from the left", (-100, 100)),
             (a2, (-32, 0, 0), (1, 0, 0), (1, 2), "B-B  at x = −32 (through the charge window), looking forward", (-80, 80))):
         for n, m in meshes.items():
             g = loops(m, origin, normal, axes)
@@ -187,9 +186,6 @@ def main(argv=None) -> int:
     a1.annotate("Ø6.5 screwdriver hole\n(on the nose)", (61.7, kz), xytext=(66, kz + 30), fontsize=7,
                 arrowprops=dict(arrowstyle="->", lw=0.6))
     if stack.sealed(p):
-        lx, _, lz = s.lens
-        a3.annotate(f"lens funnel: concave cone,\nØ{s.lens_hole:.0f} at the lens, {s.lens_fov:.0f}° included",
-                    (lx + 5, lz), xytext=(60, 70), fontsize=7, arrowprops=dict(arrowstyle="->", lw=0.6))
         if stack.windows(p) and not stack.pod(p):
             a3.annotate("front window on the slope", (stack.nose_x(p, 140), 140), xytext=(62, 185), fontsize=7,
                         arrowprops=dict(arrowstyle="->", lw=0.6))

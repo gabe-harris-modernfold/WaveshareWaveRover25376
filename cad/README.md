@@ -50,13 +50,77 @@ carrier exists. Without it (`stack.carrier=false`) the PCB stands on posts strai
 (`payload.dfr0969_plate_post_h`, 12 mm ⚠️), and you have to drill four Ø3.2 holes. Two of those land on the edges of the
 plate's rear cut-outs.
 
-**Payload stack** (the chosen layout): expansion plate, the DFR0969 on a printed carrier that bolts through the plate's
+**Driver plate** (the owner's current build, 2026-12-19; `driver_plate` group, `DriverPlate`): a printed PETG plate on the
+four 13.21 mm brass standoffs in the deck's expansion-plate holes, in place of the expansion plate. It carries the General
+Driver components down (headers up, Pi Zero on the host header as stock) and the I²C expansion board right in front of it,
+1.1 mm ahead of the board's front-edge USB-C ports, slid right to keep the ESP32 USB-C (beside the TF slot) free. `python cad/driver_plate.py --config cad/config/driver_plate.yaml
+--render` exports the print-ready plate and checks the fit. See
+[driver-plate.md](../docs/subsystems/controller/driver-plate.md).
+
+**Payload stack** (the earlier layout, with the DFR0969 and the LiDAR): expansion plate, the DFR0969 on a printed carrier that bolts through the plate's
 existing holes (no drilling), and the D500 on top, over the rotation centre. All of it sits under a sealed printed hood
 whose ceiling is the LiDAR deck. The hood is in two pieces split at x 0; the LiDAR stays with the front piece, so the
 rear lifts off on its own. Each piece stands on a foam gasket on the roof and is held by two captive M3s in the roof's
 corner holes, with solid walls (wall windows optional, `stack.wrap_windows`). Everything is in the `stack` group (`Stack`), and
 `cad/config/payload_stack.yaml` turns it all on. `cad/lidar.py` exports the printed parts and reports the cell-to-lid gap,
 interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_drawing.py` draws the plan and two sections.
+
+**Hood sensors** (box hood only, `sensors` group, `HoodSensors`; `wave_rover_cad/hood_sensors.py`). Five of the six I²C boards
+mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece:
+
+- **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a flared probe window. Its plug and
+  cable go back through the flange's camera opening. Flip its zones in software.
+- **AMG8833:** on the rover's left, in card rails, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
+  holes into posts from the wall; the rails' back lips are counterbored for the heads.
+- **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 5.0 behind the wall, behind a
+  flared stadium window over the chip and its LEDs. Its hole is only 6.4 under the chip, so the window's lower side
+  leans out at about 20° instead of 35°, to clear the standoff.
+- **C4001 radar:** on the left, in a channel on the side wall, tilted up 20°, with no hole (it sees through the PETG).
+  Its bottom edge is at z 115.7, 9 lower than first placed (owner, 2026-12-20). That is for the driver-plate build: it
+  clears the I²C board's input plug by 2.6, but would clip the old expansion plate and the DFR0969 carrier, which are
+  no longer fitted. One M3 just above its top edge clamps that edge between its head and a boss off the side wall: the
+  SEN0610's own mounting holes are not known ⚠️.
+
+- **JD eyes:** under the shell, inside a hollow bump on the nose slope. The bump is part of the hood and its sides taper
+  at 45° (`eye_taper`) down into the slope and lid. The board goes in from inside, held by four M3 screws into bosses
+  under the face. The LEDs glow through 0.6 mm of PETG, with no holes (`eye_skin`; set `eye_led_hole` to cut holes).
+  Between the LEDs and the face the bump is solid, with a light tunnel up to each LED, so each lights its own square.
+- **OLED (stock 0.91"):** at the centre of the rear wall at z 145, landscape, facing back, its pixels in a flared window, on two
+  M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off.
+
+Every board is held only by screws and slots. `hood_sensors.screws()` models each screw (ISO 7045 pan heads), so the fit
+check covers the heads against each board's back-side parts. The screws are self-tapping into printed pilots
+(`sensors.screw_len`), each pilot running 0.3 past the tip and leaving 0.6 of wall (`screw_skin`). A board on wall bosses
+sits screw length − 1.9 behind the wall, which is where the `*_gap` values come from:
+
+| Mount | Screws | Thread in the PETG | What limits it |
+|---|---|---|---|
+| ToF | 4 × M3 × 6 | 4.4 | × 8 puts the upper heads into the plate flange behind |
+| AMG8833 | 2 × M2.5 × 8 | 6.4 | Ø6 posts, cut flat 0.3 off the Grid-EYE can |
+| AS7341 | 1 × M2.5 × 6 | 4.4 | Ø5 standoff, 5 deep (owner's choice), under the window |
+| C4001 | 1 × M3 × 8 | 6.4 | the board sits 3.5 further back so the boss stays inside the slope |
+| JD eyes, upper | 2 × M3 × 9 | 7.4 | the bump's face moved out to 9.9 from the board's back (M3 × 8 also fits: 6.4) |
+| JD eyes, lower | 2 × M3 × 5 | 3.4 | the front roof-screw driver paths: the board sits 22 up the slope (`eye_s`) to clear them |
+| OLED | 2 × M2.5 × 6 | 4.4 | × 8 puts the board 6.1 back and its 45° window then reaches the pilots |
+
+M3 × 8 and M2.5 × 8 give over 2 × the diameter of thread. The AMG8833 sits boxed in at y 41: its inboard edge is 0.28
+off the hood's front leg, and its outer post keeps 0.4 of wall where the front corner rounds off.
+
+Each window is cut to its sensor's field of view and no bigger (`Frame.flare`): it starts just round the part that looks
+out (the ToF's VL53L7CX, the Grid-EYE lens, the AS7341 chip and its LEDs, the OLED's pixels) and its sides lean out at
+the view's half-angle through the wall, so it reads as a bevelled frame. `sensors.win_margin` (0.5) is the edge past the
+view, for the part positions on the boards, which are ⚠️ from photos and drawings; grow it if a reading shows the shell.
+
+| Window | Shape | Inner face | Outer face | Half-angle |
+|---|---|---|---|---|
+| ToF | rounded rectangle | 10.7 × 7.3 | 12.4 × 9.0 | 35° (`tof_fov`, 90° diagonal) |
+| AMG8833 | round | Ø7.0 | Ø8.4 | 30° (`amg_fov`, 60° × 60°) |
+| AS7341 | stadium, flat-bottomed | 13.3 × 8.4 | 14.9 × 9.6 | 35° (`as_fov`) sideways and up, about 20° down |
+| OLED | rounded rectangle | 28.6 × 11.8 | 31.0 × 14.2 | 45° (`oled_view`), round the active area |
+
+The roof-screw driver paths stay clear. The measured AS7341, AMG8833 and OLED models below are placed in the assembly.
+`cad/tools/sensor_drawing.py` draws sections through each sensor and front and rear views of the windows
+(`cad/out/drawings/sensor_sections.png`).
 The hood is the straight-walled box (`stack.style: box`, the chosen prototype). An alternative shell, `stack.style: pod`, is traced from the owner's concept render (`cad/concept/pod_concept.webp`):
 `cad/tools/trace_concept.py` writes the outlines to `cad/concept/pod_trace.json`, `wave_rover_cad/pod_trace.py` lofts
 the hood from them, and `cad/tools/concept_compare.py` overlays the model on the concept, with IoU and edge gaps in mm.
@@ -195,6 +259,11 @@ derived.
 | Pi Zero 2 W | Upside down on the 40-pin header. ⚠️ header gap | `docs/guides/raspberry-pi-setup.md` |
 | D500 LiDAR (optional) | `payload.d500=true`. STL-19P body with 2° draft, three ears (Ø2.5 + Ø4.46 × 2 counterbore), ZH1.5 socket, rotating head with the 10 mm IR window band, and the PETG adapter (3 × M2 insert holes, 2 × M3 counterbored bolt holes, optional riser). 0° direction, ear thickness and connector height are ⚠️ | [STL-19P datasheet](https://files.waveshare.com/wiki/D500-LiDAR-Kit/LDROBOT_STL-19P_Datasheet_EN_v1.0(1).pdf), [LD19 drawing](../hardware/datasheets/LD19_LDROBOT.pdf) |
 | DFR0969 battery holder (optional, roof) | `payload.dfr0969=true`. 103.5 × 48 mm PCB with 4 mounting holes (95.5 × 33), acrylic base, 4 nut posts, cell tray and clips, USB-A, 2 slide switches, 2 × 5 pad rows, micro-USB, Type-C, power chips and level LEDs on the back, and two 18650 cells (`payload.dfr0969_cells=false` hides them). Placed with `dfr0969_x/y/yaw/standoff`. Height, post length and hole size are ⚠️ estimates | [DFRobot drawing](../geometry/dfr0969/DFR0969_dimension.png), [notes](../hardware/schematics/DFR0969_DFRobot.md) |
+
+| AS7341 spectral breakout (on its own, not on the rover yet) | `python cad/as7341.py --render`, params in the `as7341` group (`AS7341Board`). 15 × 20 mm PCB with the Ø3 hole, the AS7341 (3.1 × 2 × 1) between two white LEDs, the 4-pin row and the 2-pin GPIO/INT column with bodies and long pins on the back, solder cones on the sensor face, back-side parts, and the Dupont plug (`as7341.plug`). Frame: origin at the hole on the sensor face, +z out of it. Writes STEP, STL and `report.json` (envelope, pin and chip positions from the hole) to `cad/out/as7341/`. Size and hole are measured; part positions, PCB thickness and header heights are ⚠️ from the owner's photos and standard part sizes. Previews: [face](docs/render_as7341_face.png), [iso](docs/render_as7341_iso.png), [back](docs/render_as7341_back.png) | Owner calipers + photos 2026-12-19, AS7341 datasheet |
+| AMG8833 thermal IR breakout (on its own, not on the rover yet) | `python cad/amg8833.py --render`, params in the `amg8833` group (`AMG8833Board`). 18 × 17.5 mm PCB with the two Ø3 holes on the corners opposite the header, the Grid-EYE can (8.0 × 11.6 × 4.3, stepped cap, off-centre lens window from the Panasonic drawing), the 6-pin row (VIN GND SCL SDA INT AD0) with body and long pins on the back, solder cones on the sensor face, back-side parts, and single Dupont housings on the pins in `amg8833.plugged`. Frame: origin midway between the holes on the sensor face, +z out of it. Writes STEP, STL and `report.json` (envelope, hole, pin and lens positions from the origin) to `cad/out/amg8833/`. Size, hole Ø and hole positions (1 mm edge to hole) are measured; part positions, PCB thickness and header heights are ⚠️ from the owner's photos and standard part sizes. Previews: [face](docs/render_amg8833_face.png), [iso](docs/render_amg8833_iso.png), [back](docs/render_amg8833_back.png) | Owner calipers + photos 2026-12-19, Grid-EYE spec |
+| Waveshare 0.91" SSD1306 OLED module (on its own, BOM #9) | `python cad/oled.py --render`, params in the `oled` group (`OLEDBoard`). 46.28 × 14 mm PCB with two Ø3 holes on the long axis, the 30 × 12 glass on foam tape with the active area and the dark driver band marked, the flex bent down at the driver end, the PH2.0 4P socket on the back with the plug and straight wire stubs (`oled.plug`), and back-side parts. Frame: origin midway between the holes on the display face of the PCB, +z out of the display, +x along the long side. Writes STEP, STL and `report.json` (envelope, hole and socket-pin positions, active-area centre) to `cad/out/oled/`. Board size, glass size, hole Ø and hole position (1.7 mm board edge to hole edge, so centres 39.88 apart) are measured; PCB and glass thickness, active area, socket type and position, and part positions are ⚠️ from the owner's photos and typical 0.91" panel sizes. Previews: [face](docs/render_oled_face.png), [iso](docs/render_oled_iso.png), [back](docs/render_oled_back.png) | Owner calipers + photos 2026-12-19 |
+| I2C Expansion Board (the P1 splitter, on its own) | `python cad/i2c_hub.py --render`, params in the `i2c_hub` group (`I2CHubBoard`). 21.21 × 40 mm blue PCB with four Ø3 corner holes (centres 15.21 × 34.0 apart) and plated rings, ten rows of 4 straight pins (GND VCC SCL SDA on every row) as one header strip, the 1 × 4 right-angle input header with its pins 3.5 past the short edge, solder cones on the back, and 1 × 4 Dupont housings on the ports in `i2c_hub.plugged` (ports 1–6 from the input end: AMG8833, JD eyes, C4001, ToF, AS7341, OLED; ports 7–10 empty; `i2c_hub.port_devices`) and on the input (the P1 lead, `i2c_hub.input_plug`). Frame: origin at the board centre on the header face, +z out of it, +y away from the input header, GND at -x. Writes STEP, STL and `report.json` (envelope, hole and pin positions from the origin) to `cad/out/i2c_hub/`. Size, hole Ø, hole position (1.5 mm board edge to hole edge, read as edge to hole edge), pin order, port use and the P1 lead on the input are from the owner; row positions, PCB thickness and header heights are ⚠️ from the owner's photos and standard part sizes. Previews: [face](docs/render_i2c_hub_face.png), [iso](docs/render_i2c_hub_iso.png), [back](docs/render_i2c_hub_back.png) | Owner calipers + photos 2026-12-19 |
 
 ## Accuracy
 

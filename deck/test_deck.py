@@ -1,7 +1,9 @@
 """Safety drills for Rover Deck with a fake pad and fake transport. Needs pygame. Run: python deck/test_deck.py (or pytest)."""
+import math
 import os
 import sys
 import tempfile
+from pathlib import Path
 import time
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -10,6 +12,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import pygame  # noqa: E402
 import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
+import perception as pc  # noqa: E402
+import heat_flow as hf  # noqa: E402
+import numpy as np  # noqa: E402
 
 rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no test ever writes the real config
 
@@ -753,7 +758,8 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         assert app.mode == "data"
         step(app, 1)
         assert link.imu_poll_s == rd.DATA_IMU_POLL_S                   # reads faster for the 2 s graphs
-        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"   # the header button toggles back
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "scope"  # the header button steps on: SCOPE, then the dash
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"
         step(app, 1)
         assert link.imu_poll_s == rd.IMU_POLL_S
         assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "data"
@@ -770,7 +776,310 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         pad.ax["rt"] = 0.0
         step(app, 1)
         app.on_button("y")
+        app.on_button("y")
         assert app.mode == "main"
+    finally:
+        link.close()
+
+
+def sent(tr, t, **has):
+    """The commands of type t sent so far that carry these fields."""
+    return [m for m in tr.log if m.get("T") == t and all(m.get(k) == v for k, v in has.items())]
+
+
+def test_scope_page_is_the_second_press_and_reads_the_sensors_only_while_up():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        step(app, 1)
+        assert not link.sense_on and not sent(tr, 152)               # the P1 sensors are left alone on the dash
+        app.on_button("y")
+        step(app, 1)
+        assert app.mode == "data" and not link.sense_on
+        app.on_button("y")                                           # the second press: the perception screen
+        step(app, 1)
+        assert app.mode == "scope" and link.sense_on and link.poll_s == rd.SCOPE_POLL_S
+        assert wait(lambda: sent(tr, 152, tof=pc.STREAM_MS["tof"], rad=pc.STREAM_MS["rad"]))
+        now = time.monotonic
+        assert wait(lambda: all(link.senses.get(k, now()) for k in pc.KEYS))   # every sensor's reading arrives
+        assert link.senses.present == set(pc.KEYS)
+        squeeze(app, pad)                                            # driving carries on with the page up
+        assert app.status == "DRIVING" and app.drive == (app.cfg["linear"], 0.0)
+        for x in range(0, rd.W, 40):                                 # taps on the page never reach the controls
+            for y in range(110, rd.H, 40):
+                app.tap(x, y)
+        assert app.mode == "scope" and not app.lights and not app.estop
+        app.on_button("b")                                           # B still stops at once
+        step(app, 1)
+        assert app.drive == (0.0, 0.0)
+        app.on_button("y")                                           # the third press: back to the dash
+        step(app, 1)
+        assert app.mode == "main" and not link.sense_on and link.poll_s == rd.POLL_S
+        assert wait(lambda: sent(tr, 152, tof=0, amg=0, rad=0) and sent(tr, 152)[-1]["as"] == 0)   # reads off again
+    finally:
+        link.close()
+
+
+def test_scope_switches_the_radar_only_at_a_standstill_and_puts_it_back():
+    app, link, pad, tr = make()
+    settle, rd.RADAR_SETTLE_S = rd.RADAR_SETTLE_S, 0.0
+    try:
+        assert wait(lambda: link.ok)
+        assert tr.radar_mode == 0                                    # the fake radar starts in presence mode
+        squeeze(app, pad)
+        app.mode = "scope"
+        now = time.monotonic
+        assert wait(lambda: step(app, 1) or link.senses.get("rad", now()))
+        for _ in range(30):                                          # moving: a mode change would stop the motors,
+            step(app, 1)                                             # so none is asked for
+            time.sleep(0.01)
+        assert app.drive[0] > 0 and not sent(tr, 150) and app.radar_home == 0
+        assert link.senses.get("rad", now())["mode"] == 0
+        pad.ax["rt"] = 0.0                                           # let go: once it stands still the radar goes to
+        assert wait(lambda: step(app, 1) or sent(tr, 150, m=1))      # speed-and-range mode
+        assert wait(lambda: (link.senses.get("rad", now()) or {}).get("mode") == 1)
+        assert app.final_commands() == ({"T": 150, "m": 0},)         # quitting now would put it back
+        step(app, 5)
+        assert len(sent(tr, 150)) == 1                               # asked once, not every frame
+        app.mode = "main"                                            # page closed: back to presence mode
+        assert wait(lambda: step(app, 1) or sent(tr, 150, m=0))
+        assert tr.radar_mode == 0 and app.radar_home is None and app.final_commands() == ()
+        tr.radar_mode = 1                                            # a radar found in range mode is left in it
+        link.senses.clear()
+        app.mode = "scope"
+        assert wait(lambda: step(app, 1) or app.radar_home == 1)
+        app.mode = "main"
+        step(app, 5)
+        time.sleep(0.2)
+        assert len(sent(tr, 150)) == 2 and tr.radar_mode == 1
+    finally:
+        rd.RADAR_SETTLE_S = settle
+        link.close()
+
+
+def test_perception_adds_up_the_sensors():
+    scene = pc.demo_scene(0.0)                                       # a person 1.85 m ahead, dead centre
+    d, t = pc.orient(scene["tof"]["d"], pc.TOF_FLIP), pc.orient(scene["amg"]["t"], pc.AMG_FLIP)
+    cols, hot = pc.tof_columns(d), pc.hot_spot(t)
+    assert abs(cols[3] - 1.85) < 0.05 and cols[0] > 3.0              # the person, and the wall beside them
+    assert hot and hot["human"] and abs(pc.bearing_of(hot["col"], pc.AMG_FOV)) < 5
+    assert pc.orient(list(range(64)), pc.AMG_FLIP)[56] == 0          # pixel 1 (the first read) drawn bottom left
+    assert pc.orient(list(range(64)), pc.TOF_FLIP)[63] == 0          # the ToF upside down: its first zone bottom right
+    late = pc.demo_scene(3.0)                                        # the demo walker off to one side: both arrays,
+    tc = pc.tof_columns(pc.orient(late["tof"]["d"], pc.TOF_FLIP))
+    hs = pc.hot_spot(pc.orient(late["amg"]["t"], pc.AMG_FLIP))
+    near = min(range(8), key=lambda i: tc[i] if tc[i] is not None else 99)
+    assert abs(near - hs["col"]) <= 1.0                              # each turned its own way, agree where they are
+    fix = pc.assess(cols, hot, scene["rad"])
+    assert fix["agree"] == 3 and fix["level"] == "HUMAN LOCK" and fix["what"] == "HUMAN"
+    assert abs(fix["range"] - 1.85) < 0.01 and fix["motion"].startswith("LEAVING")
+    empty = [21.0 + 0.2 * (i % 3) for i in range(64)]
+    wall = [900] * 64
+    none = pc.assess(pc.tof_columns(wall), pc.hot_spot(empty), {"mode": 1, "n": 0})
+    assert none["agree"] == 0 and none["level"] == "NO CONTACT" and none["range"] is None   # a wall is not a person
+    radar = pc.assess(pc.tof_columns([pc.TOF_NONE_MM] * 64), pc.hot_spot(empty), {"mode": 1, "n": 1, "range": 6.0, "speed": -0.4})
+    assert radar["agree"] == 1 and radar["what"] == "MOVEMENT" and radar["motion"] == "APPROACHING 0.4 m/s"
+    assert radar["bearing"] is None and radar["tof_m"] is None       # the radar has no bearing
+    pres = pc.assess(None, pc.hot_spot(t), {"mode": 0, "pres": 1})
+    assert pres["agree"] == 2 and pres["level"] == "TRACKING" and pres["range"] is None
+    kettle = list(empty)
+    kettle[10] = 70.0                                                # too hot to be a person
+    hs = pc.hot_spot(kettle)
+    assert hs and not hs["human"] and pc.assess(None, hs, None)["what"] == "HOT SPOT"
+    assert pc.assess(None, None, None)["agree"] == 0
+    g = list(range(64))
+    assert pc.orient(g, "h")[:8] == [7, 6, 5, 4, 3, 2, 1, 0] and pc.orient(g, "v")[0] == 56
+    assert pc.orient(g, "t")[1] == 8 and pc.orient(g[:10]) is None and pc.orient("x") is None
+    assert pc.tof_columns([500] * 56 + [120] * 8, rows=(0, 7))[0] == 0.5   # the floor row left out
+    fr = [pc.scope_frac(m) for m in (0.0, 0.3, 1.0, 3.5, 12.0, 50.0)]
+    assert fr == sorted(fr) and fr[0] == 0.0 and fr[-2] == fr[-1] == 1.0
+    assert round(pc.c_to_f(37.0), 1) == 98.6
+    shares = pc.spectrum_shares(scene["as"])                         # the stacked histogram's segments
+    assert abs(sum(shares) - 1.0) < 1e-9 and shares.index(max(shares)) == 5 and 0.03 < shares[0] < 0.05
+    assert pc.spectrum_shares({"F1": 0}) is None                     # dark: nothing to stack
+    s = pc.Senses()
+    s.add_frame(10.0, {"T": 1001, "tof": {"err": -5}, "rad": {"mode": 0, "pres": 1}})
+    assert s.get("rad", 10.5) and s.get("rad", 20.0) is None and s.why_not("tof", 10.5) == "ERROR -5"
+    s.add_status({"T": 1012, "present": ["rad", "tof"]})
+    assert s.why_not("amg", 10.5) == "NOT FOUND" and s.why_not("tof", 20.0) == "NO DATA"
+
+
+def test_tof_depth_is_a_mesh_seen_from_behind_the_rover():
+    flat = [1000] * 64                                               # a wall 1 m out, square on
+    pts = pc.tof_points(flat, 0.1)
+    assert all(p[0] > 0.75 for p in pts)                             # everything ahead (corners 26 degrees off)
+    assert pts[0][1] < 0 < pts[7][1] and pts[0][2] > 0.1 > pts[56][2]   # column 0 left, row 0 up, row 7 down
+    assert all(abs(math.hypot(p[0], p[1], p[2] - 0.1) - 1.0) < 1e-9 for p in pts)   # 1 m along each line of sight
+    holes = list(flat)
+    holes[9], holes[10] = pc.TOF_NONE_MM, 0
+    assert pc.tof_points(holes)[9] is None and pc.tof_points(holes)[10] is None and pc.tof_points(None) is None
+    quads, edges = pc.tof_mesh(flat)
+    assert len(quads) == 49 and len(edges) == 112                    # one whole surface
+    assert len(pc.tof_mesh(holes)[0]) == 49 - 6                      # each missing zone takes out the quads round it
+    box = [3200] * 64                                                # a box 1 m out in front of a wall 3.2 m out
+    for r in range(3, 8):
+        for c in (3, 4):
+            box[r * 8 + c] = 1000
+    quads, edges = pc.tof_mesh(box)
+    assert not any(box[q[0]] != box[q[2]] for q in quads)            # the mesh tears round the box...
+    assert (3 * 8 + 3, 3 * 8 + 4) in edges and (3 * 8 + 2, 3 * 8 + 3) not in edges   # ...but holds it together
+    assert pc.tof_same(300, 420) and pc.tof_same(2760 - 300, 2760) and not pc.tof_same(2760, 3200)
+    near, far, high = pc.chase_view((1.0, 0, 0)), pc.chase_view((2.0, 0, 0)), pc.chase_view((1.0, 0, 0.5))
+    assert far[1] > near[1] and high[1] > near[1] and far[2] > near[2] and pc.chase_view((1.0, 0.4, 0))[0] == 0.4
+    assert pc.depth_zoom([1086] + [pc.TOF_NONE_MM] * 63) == 1.5 and pc.depth_zoom([300] * 64) == 1.0
+    assert pc.depth_zoom([pc.TOF_NONE_MM] * 64) == 4.0 and pc.depth_zoom(None) == 4.0
+
+
+def blob(col, row=3.0, peak=30.0, base=21.0, cols=8, rows=8):
+    """A thermal frame: a warm round blob centred on (col, row) over an even room."""
+    return [base + (peak - base) * 2.0 ** -(((c - col) ** 2 + (r - row) ** 2) / 1.2)
+            for r in range(rows) for c in range(cols)]
+
+
+def up(vals, cols=8):
+    """A frame as the flow draws it once it has settled: upsampled, nothing blended."""
+    f = hf.HeatFlow()
+    f.push(0.0, vals, cols)
+    return f.view(0.0).img
+
+
+def test_thermal_flow_blends_old_to_new_over_the_interval():
+    f = hf.HeatFlow()
+    assert f.view(0.0) is None                                       # nothing yet: nothing made up
+    cold, warm = [20.0] * 64, [22.0] * 64                            # an even room warming up: a plain cross-fade
+    f.push(10.0, cold)
+    v = f.view(10.0)
+    assert v.k == 1.0 and np.allclose(v.img, 20.0)                   # the first frame is shown as it is
+    f.push(10.2, warm)                                               # 200 ms later: the interval is measured
+    assert abs(f.dur - 0.2) < 1e-9
+    seen = [float(f.view(10.2 + i * 0.02).img.mean()) for i in range(11)]
+    assert abs(seen[0] - 20.0) < 1e-6 and abs(seen[5] - 21.0) < 1e-6 and abs(seen[-1] - 22.0) < 1e-6
+    assert all(b > a for a, b in zip(seen, seen[1:]))                # steadily from old to new
+    for later in (10.45, 11.0, 11.65):                               # settles on the newest frame: no extrapolation
+        v = f.view(later)
+        assert v.k == 1.0 and np.allclose(v.img, 22.0)
+    assert f.view(10.2 + pc.FRESH_S["amg"] + 0.01) is None           # and never shows it once it is stale
+    f.push(10.2, warm)                                               # the same frame again (every draw) changes nothing
+    assert f.stamp == 10.2 and len(f.gaps) == 1
+
+
+def test_thermal_flow_slides_a_moving_blob():
+    f = hf.HeatFlow()
+    f.push(0.0, blob(2.0))
+    f.push(0.2, blob(3.0))                                           # the person stepped one cell right
+    mid = f.view(0.3)
+    assert abs(mid.col - 2.5) < 0.02 and mid.hot and abs(mid.peak - 30.0) < 0.1   # the crosshair is half way
+    ys, xs = np.unravel_index(np.argmax(mid.img), mid.img.shape)
+    assert abs((xs + 0.5) / hf.SUB - 0.5 - 2.5) <= 0.3               # ... and so is the blob itself: it slides
+    fade = 0.5 * (up(blob(2.0)) + up(blob(3.0)))                     # a plain cross-fade would sag in the middle
+    assert mid.img.max() > fade.max() + 1.0
+    assert np.allclose(f.view(0.4).img, up(blob(3.0)))              # and it ends exactly on the new frame
+    f.push(0.4, blob(7.0, row=6.0))                                  # a jump across the frame is another spot: no slide
+    assert f.shift == (0.0, 0.0)
+    assert f.view(0.5).col == pc.hot_spot(blob(7.0, row=6.0))["col"]   # the crosshair jumps to it
+    early = hf.HeatFlow()                                            # a frame that arrives mid-blend does not jump
+    early.push(0.0, blob(2.0))
+    early.push(0.2, blob(3.0))
+    before = early.view(0.299).img
+    early.push(0.3, blob(4.0))
+    assert np.abs(early.view(0.3).img - before).max() < 0.1
+
+
+def test_thermal_flow_never_blends_stale_or_changed_frames():
+    f = hf.HeatFlow()
+    f.push(0.0, blob(2.0))
+    f.push(2.0, blob(5.0))                                           # 2 s gap: the old frame is past FRESH_S
+    v = f.view(2.0)
+    assert v.k == 1.0 and np.allclose(v.img, up(blob(5.0))) and not f.gaps
+    f.push(2.2, blob(5.0), flip="t")                                 # the mounting changed: start afresh
+    assert f.view(2.2).k == 1.0 and f.key == (8, 8, "t")
+    f.push(2.2, blob(1.0), flip="")                                  # ... even with the same stamp
+    assert f.view(2.2).k == 1.0 and f.view(2.2).col < 1.5
+    small = blob(1.0, row=1.0, cols=4, rows=4)                       # another frame size: start afresh at that size
+    f.push(2.4, small, cols=4)
+    v = f.view(2.4)
+    assert v.img.shape == (4 * hf.SUB, 4 * hf.SUB) and np.allclose(v.img, up(small, 4))
+    f.push(2.5, [1.0] * 10, cols=4)                                  # not a whole frame: ignored
+    assert f.stamp == 2.4
+    g = hf.HeatFlow(fresh_s=0.6)                                     # nothing older than fresh_s, even mid-chain:
+    t, gap, cut = 0.0, 0.2, False                                    # each frame earlier than the last, so no blend
+    for i in range(10):                                              # finishes and the old frames linger in the mix
+        g.push(t, blob(2.0 + 0.3 * (i % 2)))
+        for j in range(8):
+            now = t + gap * j / 8
+            v = g.view(now)
+            assert v.k == 1.0 or now - g.a.oldest <= 0.6             # older data is dropped, not shown
+            cut = cut or (v.k == 1.0 and now - g.stamp < g.dur)      # ... by ending the blend early
+        t, gap = t + gap, gap * 0.9
+    assert cut
+    g.reset()
+    assert g.view(t) is None
+
+
+def test_scope_thermal_card_glides_between_readings():
+    app, link, pad, tr = make()
+    try:
+        assert app.heat_flow is not None                             # numpy is there, so the card flows
+        app.mode = "scope"
+        sn = link.senses
+        now = time.monotonic()
+        sn.add_frame(now - 0.6, {"amg": {"th": 24.0, "t": blob(2.0)}})
+        app.draw()
+        sn.add_frame(now - 0.05, {"amg": {"th": 24.0, "t": blob(3.0)}})   # blends over the 0.55 s gap
+        app.draw()
+        v = app.heat_flow.view(time.monotonic())
+        assert v and 2.0 < v.col < 3.0 and 0.0 < v.k < 1.0           # mid-way between the two readings
+        app.cfg["amg_flip"] = "h"                                    # turned round: drawn at once, the new way up
+        app.draw()
+        v = app.heat_flow.view(time.monotonic())
+        assert app.heat_flow.key == (8, 8, "h") and v.k == 1.0 and abs(v.col - 4.0) < 1e-9   # 7 - 3, no blend
+        sn.clear()
+        app.draw()                                                   # the readings stopped: the flow forgets them
+        assert app.heat_flow.b is None
+    finally:
+        link.close()
+
+
+def test_scope_page_shows_every_sensor_and_says_what_is_missing():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        app.mode = "scope"
+        shown = []
+        text = app.text
+        app.text = lambda txt, *a, **k: shown.append(txt) or text(txt, *a, **k)
+        app.draw()                                                   # before any reading: nothing is made up
+        joined = " | ".join(shown)
+        assert "PERCEPTION" in joined and "NO SENSOR DATA" in joined and "NO CONTACT" in joined, joined
+        assert joined.count("NO DATA") >= 5, joined
+        now = time.monotonic
+        assert wait(lambda: step(app, 1) or (all(link.senses.get(k, now()) for k in pc.KEYS)
+                                             and link.senses.get("rad", now())["mode"] == 1
+                                             and link.compass.heading is not None))
+        del shown[:]
+        app.draw()
+        joined = " | ".join(shown)
+        for title in ("THERMAL", "ToF DEPTH", "LIGHT", "CONTACT", "HUMAN LOCK", "3 OF 3 AGREE", "GAIN 128x", "HDG 0", "680", "19%",
+                      "SHARE OF COLOUR"):
+            assert title in joined, (title, joined)
+        assert "°F" in joined and "°C" not in joined, joined         # this page is in Fahrenheit
+        assert "NO DATA" not in joined and "NO COMPASS" not in joined, joined
+        app.cfg.update(tof_flip="hv", amg_flip="t", tof_rows=[0, 6])  # the mounting options draw too
+        app.draw()
+        for ht in (0.3, -1, "x", True):                              # the ToF height, good and bad
+            app.cfg["tof_height_m"] = ht
+            app.draw()
+        assert app.tof_height() == pc.TOF_HEIGHT_M and app.depth_m is not None and app.depth_fit is not None
+        link.senses.clear()                                          # readings stop (sensor unplugged): they go stale
+        link.senses.add_status({"present": ["tof"]})
+        link.sense_on = False
+        time.sleep(0.3)
+        link.senses.clear()
+        link.senses.add_status({"present": ["tof"]})
+        del shown[:]
+        app.draw()
+        joined = " | ".join(shown)
+        assert "NOT FOUND" in joined and "NO SENSOR DATA" in joined, joined
     finally:
         link.close()
 
@@ -976,6 +1285,60 @@ def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
             os.remove(rd.CONFIG_PATH)
         except OSError:
             pass
+
+
+def test_only_one_copy_drives():
+    try:
+        import fcntl  # noqa: F401
+    except ImportError:
+        return                                                       # no flock here (Windows): nothing to check
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "rover-deck.lock"
+        first = rd.one_copy(lock)
+        assert first and rd.one_copy(lock) is None                   # a second copy is refused
+        env = dict(os.environ, XDG_RUNTIME_DIR=tmp, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", HOME=tmp)
+        t0 = time.monotonic()
+        run = subprocess.run([sys.executable, str(Path(rd.__file__))], env=env, capture_output=True, text=True,
+                             timeout=60)                             # the real app, launched while one is running
+        assert run.returncode == 0 and "already running" in run.stderr, run.stderr
+        assert time.monotonic() - t0 < 30 and not (Path(tmp) / ".local/state/rover-deck/logs").exists()
+        first.close()                                                # the first one quits: the next may start
+        again = rd.one_copy(lock)
+        assert again and lock.read_text().strip() == str(os.getpid())
+        again.close()
+
+
+def test_session_log():
+    """The session log: prints and crashes go in, changes are logged once, old sessions are pruned, never the new one."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    import session_log as sl
+    d = Path(tempfile.mkdtemp())
+    for i in range(3):
+        (d / f"rover-deck-2000010{i}-000000.log").write_text("old")
+    log = sl.SessionLog(d, keep=2)
+    assert log.path.exists() and len(list(d.glob("rover-deck-*.log"))) == 2
+    out, err = sys.stdout, sys.stderr
+    log.capture()
+    try:
+        print("hello from the app")
+        app = SimpleNamespace(pad=None, mode="main", status="SQUEEZE TO GO", estop=False, drive=(0.0, 0.0), focused=True)
+        link = SimpleNamespace(ok=True, err="", feedback={"v": 11.6}, wheels=(0.0, 0.0))
+        log.watch(app, link, 60.0)
+        log.watch(app, link, 60.0)                 # nothing changed: no second STATE line
+        app.status, link.ok, link.err = "NO LINK", False, "timed out"
+        log.watch(app, link, 60.0)
+        sys.excepthook(ValueError, ValueError("boom"), None)
+    finally:
+        log.close()
+    assert sys.stdout is out and sys.stderr is err
+    text = log.path.read_text()
+    assert "out hello from the app" in text and "CRASH" in text and "boom" in text and text.rstrip().endswith("END")
+    states = [ln for ln in text.splitlines() if " STATE " in ln]
+    assert len(states) == 2 and "status='NO LINK'" in states[1] and "page" not in states[1]
+    assert text.count(" TICK ") == 1                # every 5 s, not every frame
+    sys.excepthook = sys.__excepthook__
 
 
 if __name__ == "__main__":

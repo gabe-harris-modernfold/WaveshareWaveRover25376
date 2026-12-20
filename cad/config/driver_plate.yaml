@@ -1,0 +1,6 @@
+# Driver plate on the brass standoffs: General Driver (components down, headers up) + I2C board in front.
+# python cad/driver_plate.py --config cad/config/driver_plate.yaml --render
+driver_plate:
+  enabled: true
+payload:
+  pi_zero: true

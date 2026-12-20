@@ -87,7 +87,7 @@ Key ratings were read from those datasheets.
 | SEN0628 | D1 | **SS24** | various | USB VBUS Schottky | 40 V, 2 A | n/a |
 | SEN0628 | U7 | Unmarked 6-pin (D, C, VCC, RST, GND) | ? | 2-wire device on RP2040 IO6/IO7, likely an auth/ID chip ⚠️ | n/a | n/a |
 
-## Owned add-on: AMG8833 thermal IR breakout (generic GY-AMG8833-style; pins VIN/GND/SCL/SDA/INT/AD0)
+## Owned add-on: AMG8833 thermal IR breakout (generic GY-AMG8833-style 18 × 17.5 mm board, measured; two Ø3 mm holes; pins VIN/GND/SCL/SDA/INT/AD0)
 
 Brand: Teyleten Robot. The back-side photo shows a SOT-23-5 regulator, a SOT-23-6 dual N-MOSFET level shifter and a 4 × 10k pull-up array, matching the Adafruit topology. Exact part numbers ⚠️ not legible; the rows below are the Adafruit equivalents.
 
@@ -97,7 +97,7 @@ Brand: Teyleten Robot. The back-side photo shows a SOT-23-5 regulator, a SOT-23-
 | AMG8833 | U2 | MIC5225-3.3 (Adafruit ref.; clones vary ⚠️) | Microchip | 3.3 V LDO | n/a | n/a |
 | AMG8833 | Q1, Q2 | BSS138 (Adafruit ref.) | various | I²C level shift | n/a | n/a |
 
-## Owned add-on: AS7341 spectral breakout (generic 15 × 19.7 mm board; pins SDA/SCL/VCC/GND + GPIO/INT; 2 white LEDs)
+## Owned add-on: AS7341 spectral breakout (generic 15 × 20 mm board, measured; one Ø3 mm hole; pins SDA/SCL/VCC/GND + GPIO/INT; 2 white LEDs)
 
 Only the AS7341 and the 2 white LEDs are confirmed from the listing images. The regulator and level-shifter rows are from the Adafruit reference and are ⚠️ unverified on this board.
 

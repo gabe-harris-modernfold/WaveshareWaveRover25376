@@ -67,10 +67,72 @@ bash deck/install.sh
 4. Right-click it in the library, Properties, Controller: pick the **Gamepad** layout.
 5. Switch to Gaming Mode. It is in your library under Non-Steam. Artwork can be added by hand or from SteamGridDB.
 
-To update, `git pull` and run the installer again.
+To update, `git pull` and run the installer again, or push the update from the PC (next section).
 
 The installer also writes `~/.local/share/applications/rover-deck.desktop`. For an icon on the Desktop Mode desktop, copy
 it to `~/Desktop/` and make it executable (`chmod +x`); the first launch asks whether to run it.
+
+## Update from the PC (`deck/deploy.py`)
+
+One command on the PC updates the Deck:
+
+```bash
+python deck/deploy.py                  # committed files (HEAD)
+python deck/deploy.py --working-tree   # also uncommitted edits to tracked files
+python deck/deploy.py --shot scope.png # and bring back the Deck's own frame of the SCOPE page
+```
+
+It sends the files the app needs (`deck/`, `core/wave_rover`, `local/{_common,compass,gamepad_map}.py`,
+`local/requirements-gamepad.txt`) over SSH into the folder the Deck's launchers already run, reruns `install.sh`,
+points the Desktop launcher at that folder, compiles everything and renders one headless SCOPE frame from the demo rover
+(with a throwaway `HOME`, so `deck.json` is untouched). The Deck folder gets a `.deployed` file holding the commit. If
+Rover Deck is open, it says so: close it and start it again. Host defaults to `steamdeck` (`--host` or
+`ROVER_DECK_HOST` to change it). About 17 s on home Wi-Fi.
+
+Why it works this way: it only connects **outward** from the PC, so a PC whose firewall blocks incoming connections
+(a Public Wi-Fi profile without admin rights) is fine, and the Deck needs **no sudo** password.
+
+### One-time setup on the Deck: key-only SSH on port 2222
+
+`deck/setup_ssh.sh` runs the stock OpenSSH server as the `deck` user on port 2222 (ports below 1024 need root), as a
+systemd **user** service, so it comes back at every boot. Passwords are off; only the PC's key gets in.
+
+1. On the PC: `python deck/deploy.py --make-bootstrap setup.sh` writes `setup.sh` with this PC's public key inside.
+2. Get `setup.sh` onto the Deck. With no SSH yet, either a USB stick, or **LocalSend** (install it from Discover in
+   Desktop Mode, no sudo needed, and send the file to the Deck by its IP address; accept it on the Deck). It lands in
+   `~/Downloads`.
+3. On the Deck, in Konsole: `bash ~/Downloads/setup.sh`. It ends with `SSH on port 2222: active`.
+
+Verified on a Steam Deck on 2026-12-20. Undo with `systemctl --user disable --now sshd-user.service`. The server has no
+SFTP, so plain `scp` fails; `deploy.py` streams through `ssh` instead.
+
+## Diagnostics and logs
+
+**Session logs (always on).** Every run of Rover Deck writes
+`~/.local/state/rover-deck/logs/rover-deck-<date>-<time>.log` (the newest 20 are kept; `deck/session_log.py`). It holds
+what was installed and found at start (the deployed commit, Python, pygame, SDL, settings, controllers, serial ports),
+everything the app prints, any crash with its traceback (Python and native), each change of link, page, status, stop,
+controller or focus as it happens, and every 5 s the frame rate, battery volts, drive and wheel commands. Headless
+`--shot` renders and the tests write none.
+
+**One copy at a time.** Rover Deck holds a lock (`$XDG_RUNTIME_DIR/rover-deck.lock`) while it runs, and a second copy
+started meanwhile prints "Rover Deck is already running" and closes at once, before it opens a window or touches the
+rover. A diagnostics report on 2026-12-20 found two copies started in the same second from the desktop icon (a launcher
+clicked twice): both held a link to the rover, and the hidden, paused one re-sends a stop after any Wi-Fi blip, which
+would cut into the other's driving. `--demo` and `--shot` runs are not limited.
+
+**Rover Deck Diagnostics icon.** `install.sh` puts it on the Desktop Mode desktop and in the app menu
+(`deck/diagnose.sh`, opens in Konsole). It:
+
+1. restarts the PC's SSH (port 2222) if it is down, so the PC can always get in;
+2. writes `~/rover-deck-diag/report-<time>.txt` (`latest.txt` is the newest; 20 kept): SteamOS version, the install
+   and its launchers, whether the app is running, SSH, Wi-Fi and addresses, the rover's ping and its reply to the
+   feedback request `{"T":130}` (the only thing it sends), USB serial ports, the controllers pygame sees, `deck.json`,
+   the crash and error lines of the last three session logs plus the end of the newest, and recent system errors;
+3. prints a short summary and waits for Enter.
+
+It never needs sudo. From the PC, `python deck/deploy.py --diag` runs the same report over SSH and prints it, so the
+Deck does not even need to be touched.
 
 ## Use
 
@@ -87,7 +149,7 @@ only points the way:
 | Let go of the trigger | Glides to a stop in about 0.3 s |
 | **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
-| **Y** | DATA page on and off (the header's DATA button does the same). The OLED message it used to send is gone |
+| **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
 | **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round. Left and right stay free for emotes |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
@@ -145,7 +207,7 @@ the right stick (STEER). The readout under them is the commanded speed and turn 
 
 | Tap | Does |
 |---|---|
-| **B / STOP**, **X / Lights**, **Y / Data page**, the header's **DATA** button, **View / Settings** rows (marked ▸) | The same as the button |
+| **B / STOP**, **X / Lights**, **Y / Data page**, the header's **DATA** / **SCOPE** / **DASH** button, **View / Settings** rows (marked ▸) | The same as the button |
 | A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Connection or Power steps to the next choice |
 | **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
 | The black button on the first-run warning | Clears it |
@@ -210,7 +272,8 @@ cord at that speed. Not yet driven on the floor ⚠️.
   been checked against a real compass ⚠️.
 
 **DATA page (2026-12-18, the user's request).** Y, or the **DATA** button in the header above the CONTROLS panel,
-swaps the three panels for a page of graphs; the button then says **DASH**, and Y or a tap goes back. Driving carries
+swaps the three panels for a page of graphs; the button then says **SCOPE** (the next page, below), and two more
+presses of Y or the button go back to the dash. Driving carries
 on underneath (the status and speed stay in the page's title bar, B still stops); taps on the page reach nothing but
 that button. One card per group, each with the latest readings in the line colours, **the last 2 s above and the last
 10 minutes below**: volts; roll and pitch; heading (the Deck's compass and the firmware's own yaw); ESP32 chip
@@ -222,6 +285,74 @@ the channels of a card share one scale that fits the readings in view (at least 
 channels averaged round the circle); a pause in readings of more than 3 s breaks the line. The history is kept from
 the app's start whichever page is shown (`deck/sensor_log.py`). Not yet looked at with the real rover ⚠️: how close
 to 12 readings a second HTTP gets with the page up, and whether the faster polling makes driving any less smooth.
+
+**SCOPE page: the rover's perception (2026-12-20, the user's request).** The second press of Y (or of the header
+button, which says **SCOPE** on the DATA page and **DASH** here) shows what the P1 sensors see, on one screen titled
+PERCEPTION. Driving carries on underneath exactly as on the DATA page (status and speed in the title bar, B stops,
+taps reach nothing but the header). Temperatures on this page are in °F.
+
+| Part | Shows | From |
+|---|---|---|
+| **Scope** (centre) | The rover from above, nose up, in a chrome bezel. The rim is the compass card: it turns under a fixed yellow mark at the top, with `HDG 042° NE` below. Range rings at 1, 2, 4 and 8 m on a logarithmic scale (outer ring 12 m), so the ToF's first metre and the radar's reach both fit. A sweep line turns once every 3 s with a fading trail; returns are brightest just after it passes | Compass: `local/compass.py` from `T:1002` |
+| ToF fan | The 8 columns across the 60° beam: a green wedge of free space out to each column's nearest return, and the return itself as a bar, red under 0.25 m through amber and yellow to green from 3 m | SEN0628, `tof` in `T:1001` |
+| Radar arc | The target's range as an arc across the whole 100° beam, because the radar gives no bearing. In presence mode the beam glows orange while someone is in it | SEN0610 C4001, `rad` |
+| Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature. It glides with the thermal card (below) | AMG8833, `amg` |
+| Contact mark | Where the range (radar, or ToF if the radar has none) and the thermal bearing meet: a dot with the range beside it, brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do | `deck/perception.py` `assess()` |
+| **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title. The picture flows at 60 fps between readings rather than jumping each time one arrives (below) | `amg`, `deck/heat_flow.py` |
+| **ToF DEPTH** (bottom left) | The 8×8 frame as you would see it from a raised seat just behind the rover, looking out over its nose: each zone's return is a dot placed in 3D where it is, joined into a mesh that tears where one thing stands in front of another, over a floor grid in metres. Drawn isometric (no perspective), so the further away, the higher up the card. Distance shows only as position, never as colour; the surface is shaded by which way it faces. The view widens or narrows in half metres to hold the furthest return (4 m when nothing is seen), eased so it does not jump. Zones with no return (4000) or reading 0 are left out. The nearest distance is in the title | `tof` |
+| **LIGHT** (top right) | A stacked histogram of the AS7341: the eight colour bands (415 to 680 nm) stacked in one column in their own colours, violet at the bottom, each as tall as its share of the eight together, with the shares listed beside it in the same order. Clear and near-infrared are two reference bars against full scale. Also gain, the highest channel as a share of full scale (or SATURATED), and a swatch of the light's overall colour | AS7341, `as` |
+| **CONTACT** (bottom right) | How many of the three people-sensors agree (NO CONTACT, CONTACT, TRACKING, HUMAN LOCK), the range, what it is (HUMAN, WARM BODY, MOVEMENT, PRESENCE, HOT SPOT), approaching or leaving and how fast, and each sensor's own word. A sensor with no reading says NO DATA, NOT FOUND (the board's bus scan did not find it) or ERROR n | `assess()` |
+
+- **The votes.** Radar: it reports a target (speed mode) or presence (presence mode). Thermal: a blob at least 2.5 °C
+  above the frame's median and no hotter than 40 °C (hotter is a HOT SPOT, not a person). ToF: something solid within
+  0.4 m (or 30 %) of the radar's range in the columns at the hot spot's bearing, or, with no radar range, anything in
+  those columns while the thermal sees a body. The ToF never votes alone: a wall is not a person. These thresholds are
+  first guesses, not tuned on the rover ⚠️ (`HOT_DELTA_C`, `HUMAN_MAX_C` in `deck/perception.py`).
+- **The thermal card flows (2026-12-20).** A new 8×8 frame arrives about every 200 ms; in between, the card draws
+  computed frames at the app's 60 fps (`deck/heat_flow.py`). Each frame is split at its median into a still layer and
+  a warm layer (what rises above the median). From the moment a frame arrives, the picture blends from what was on
+  screen to that frame over the measured frame interval (the mean of the last 8 gaps, 0.05 to 0.6 s). The warm layer
+  also slides by the distance the hot spot moved, so a walking person glides across the card instead of fading out
+  in one place and in at the next; a hot spot that moved more than 3 cells is taken as a different one and is not
+  slid. The crosshair, its temperature and the scope's dashed bearing line follow the same blend; the CONTACT verdict
+  still comes from the newest real frame. The blend always ends on the newest real frame and stays there (no
+  extrapolation). Nothing older than 1.5 s (`FRESH_S["amg"]`) is drawn: a frame after a longer gap, a new `amg_flip`
+  or a new frame size is shown as it is, without a blend. The price is a lag of about one frame interval behind the
+  newest reading. The colour scale still eases as before. Without numpy the card falls back to the newest frame as it
+  is. Checked only against the demo rover ⚠️ (its walker now crosses at up to 17°/s, about half a cell per frame, so
+  the flow shows): how evenly real frames arrive over HTTP, and how a real person's blob moves between frames, are not
+  yet seen.
+- **Sensor reads only while the page is up.** Opening it sends `{"T":152,"tof":200,"amg":200,"as":1000,"rad":200}`
+  (again every 5 s, in case the board rebooted) and reads `T:130` every 0.2 s and `T:126` every 0.15 s: each new
+  reading rides once in the next `T:1001` ([sensor_poll.h](../../firmware/wave_rover/sensor_poll.h)). Leaving the
+  page, or quitting, sends all four intervals as 0. Needs the project firmware; on stock firmware the page says NO
+  SENSOR DATA. If something else has the `T:1001` stream on (`{"T":131,"cmd":1}`, as `local/sensor_view.py` does), the
+  readings ride there instead and a Deck on Wi-Fi sees few of them.
+- **Radar mode.** The page wants speed-and-range mode. A mode change makes the board stop the motors and go deaf for
+  about 1.5 s ([c4001.h](../../firmware/wave_rover/c4001.h)), so the Deck only sends `{"T":150,"m":1}` **while the
+  rover stands still**; until then the scope shows the radar in presence mode with "STOP FOR RANGE". If the Deck made
+  the change, it sends `{"T":150,"m":0}` once the page is closed and the rover is still, or as the app quits; a radar
+  found in range mode is left in it. On Wi-Fi the reply to a mode change comes after the 1 s HTTP timeout: the link
+  worker waits it out without calling it an error.
+- **Mounting options (`deck.json`, no settings screen yet).** `"tof_flip"` and `"amg_flip"`: any of `t` (swap rows and
+  columns), `h` (mirror left-right), `v` (top-bottom), for example `"hv"`. `"tof_rows": [first, end]` picks the ToF
+  rows the scope's fan and the ToF vote look at (default `[0, 8]`, all of them), so rows that see the floor can be
+  left out (counted after the turn, row 0 at the top). The ToF's default is `"hv"` (`TOF_FLIP` in
+  `deck/perception.py`, 2026-12-20, the owner): it sits upside down on the hood, probe edge at the bottom
+  (`cad/wave_rover_cad/hood_sensors.py`), a half turn, so its rows and columns both arrive reversed. Not checked on
+  the rover ⚠️: put a hand close in front of the rover's left; it should show on the left of the ToF DEPTH card and the
+  scope's fan. If it shows on the right, set `"tof_flip": "v"`. The thermal default is `"v"`
+  (`AMG_FLIP` in `deck/perception.py`, 2026-12-20, after the picture looked upside down): the Grid-EYE spec's pixel
+  map (section 4-7, [datasheet](../../hardware/datasheets/AMG8833_GridEYE_Panasonic.pdf)) puts pixel 1, the first
+  value read, in the bottom row, so drawn as read the scene is upside down. Left-right is not checked on the rover ⚠️:
+  hold a warm hand to the rover's left; if it shows on the right of the card, set `"amg_flip": "hv"`. The demo rover
+  sends both arrays' frames in the sensors' own order, so it stays upright with the defaults.
+  `"tof_height_m"` (default 0.12, a guess ⚠️) is how high the ToF window sits, so the DEPTH view can put
+  the floor in the right place. The DEPTH view takes each reading as the distance along that zone's own line of
+  sight; whether the module reports that or a straight-ahead distance is not checked ⚠️.
+- **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover
+  (`--demo`, a made-up person pacing in front of a wall), so the picture orientation, the vote thresholds, how many
+  readings a second arrive over Wi-Fi, and whether the extra I²C reads make driving any less smooth are all open.
 
 **BOOST (2026-12-18, the user's request).** A **BOOST** button in the header, left of DATA, raises the top speed by
 70 %: 0.30 → 0.51 m/s at the default setting (about 60 % PWM; it started at ×1.5, 0.45 m/s, which felt a little weak). Tap it on and off; it glows orange while on, and the
@@ -284,7 +415,7 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 
 ```bash
 python deck/rover_deck.py --demo --windowed            # fake rover and fake pad
-python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: onehand, adapter, usbpower)
+python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope)
 python deck/test_deck.py                               # safety drills
 ```
 

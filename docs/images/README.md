@@ -118,6 +118,15 @@ Source: https://www.waveshare.com/dcgm-n20-12v-en-200rpm.htm and the wiki
 | `dcgm-n20-12v-en-200rpm-3.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-3.jpg) |
 | `dcgm-n20-12v-en-200rpm-4.jpg` | ![](dcgm-n20-12v-en-200rpm/dcgm-n20-12v-en-200rpm-4.jpg) |
 
+## oled
+
+The Waveshare 0.91" SSD1306 OLED module that comes with the rover (BOM #9). CAD: `cad/oled.py`.
+
+| File | Preview |
+|---|---|
+| `owned-board-back.webp` (owner photo, 2026-12-19: component side, PH2.0 plug with 4 white wires, "3V…" silkscreen at one end of the socket; taken at an angle) | ![](oled/owned-board-back.webp) |
+| `owned-board-front.jpg` (owner photo, 2026-12-19: display face, 30 × 12 glass between the two Ø3 holes; taken at an angle) | ![](oled/owned-board-front.jpg) |
+
 ## amg8833
 
 Source: Adafruit AMG8833 breakout reference design (https://learn.adafruit.com/adafruit-amg8833-8x8-thermal-camera-sensor/downloads). The owned board is a generic Amazon clone.
@@ -125,6 +134,8 @@ Source: Adafruit AMG8833 breakout reference design (https://learn.adafruit.com/a
 | File | Preview |
 |---|---|
 | `owned-board-amazon-listing.webp` (**the owned board**, listing photo) | ![](amg8833/owned-board-amazon-listing.webp) |
+| `owned-board-front.jpg` (owner photo, 2026-12-19: sensor face, can, pin labels; taken at an angle) | ![](amg8833/owned-board-front.jpg) |
+| `owned-board-back.png` (owner photo, 2026-12-19: component side, both holes on the edge opposite the header, Dupont housings on 5 pins) | ![](amg8833/owned-board-back.png) |
 | `adafruit-amg8833-schematic.png` | ![](amg8833/adafruit-amg8833-schematic.png) |
 | `adafruit-amg8833-dimensions.png` | ![](amg8833/adafruit-amg8833-dimensions.png) |
 | `adafruit-amg8833-stemma-schematic.png` | ![](amg8833/adafruit-amg8833-stemma-schematic.png) |
@@ -138,6 +149,8 @@ Source: Adafruit AS7341 breakout reference design (https://learn.adafruit.com/ad
 |---|---|
 | `owned-board-amazon-listing.webp` (**the owned board**) | ![](as7341/owned-board-amazon-listing.webp) |
 | `owned-board-amazon-specs-dimensions.webp` (owned board: bands, 3.3–5 V, 15 × 19.7 mm drawing) | ![](as7341/owned-board-amazon-specs-dimensions.webp) |
+| `owned-board-front.webp` (owner photo, 2026-12-19: sensor face, AS7341 between two white LEDs, pin labels) | ![](as7341/owned-board-front.webp) |
+| `owned-board-back.jpg` (owner photo, 2026-12-19: component side, 103 resistor arrays, Dupont plug on the pins) | ![](as7341/owned-board-back.jpg) |
 | `adafruit-as7341-schematic.png` | ![](as7341/adafruit-as7341-schematic.png) |
 | `adafruit-as7341-fab-print.png` | ![](as7341/adafruit-as7341-fab-print.png) |
 

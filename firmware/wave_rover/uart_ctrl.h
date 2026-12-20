@@ -80,7 +80,7 @@ void jsonCmdReceiveHandler(){
 	case CMD_AMG8833_READ:
 												amg8833Feedback();break;
 	case CMD_C4001_READ:
-												c4001Feedback(jsonCmdReceive["m"] | -1);break;
+												c4001Feedback(jsonCmdReceive);break;
 	case CMD_AS7341_READ:
 												as7341Feedback(jsonCmdReceive["g"] | -1);break;
 	case CMD_EYES_LED:

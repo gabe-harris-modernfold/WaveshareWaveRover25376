@@ -45,6 +45,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // define json cmd.
 #include "json_cmd.h"
 
+// Replies of the project commands, also the HTTP body (project addition).
+#include "proj_reply.h"
+
 // I2C bus scan, {"T":145} (project addition).
 #include "i2c_scan.h"
 
@@ -242,6 +245,7 @@ void setup() {
 
   // project: quick I2C scan for the presence map (i2c_scan.h); late in setup so the P1 modules have booted.
   i2cScanBoot();
+  sensorPollWarmBoot();   // project: ToF into 8x8 mode in the background (sensor_poll.h)
 
   if(InfoPrint == 1){Serial.println("Application initialization settings.");}
   createMission("boot", "these cmds run automatically at boot.");

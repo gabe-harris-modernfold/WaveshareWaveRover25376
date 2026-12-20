@@ -10,7 +10,7 @@ raw accelerometer shows a tilt past 25 degrees for 0.3 s (lifted or tipped; the 
 degrees in a carpet spin with the rover flat, 2026-12-18, so they are not used), or if the net rotation passes 540
 degrees; a stop is always sent on exit.
 
-    python deck/spin_tune.py [--host 192.168.4.79] [--gens 7] [--sim] [--out spin_tune]
+    python deck/spin_tune.py [--host IP (default: http_host in local/config/rover.yaml)] [--gens 7] [--sim] [--out spin_tune]
 Writes <out>.jsonl (every trial) and <out>_best.json (the winning gains).
 """
 import argparse
@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "local"))
+from _common import config_http_host  # noqa: E402
 from gamepad_map import SPIN_GAINS, SpinLoop  # noqa: E402
 
 BOUNDS = {"hold": (0.10, 0.27), "ff": (1 / 1500, 1 / 250), "kp": (0.0, 0.004), "ki": (0.0, 0.02),
@@ -234,7 +235,7 @@ def mag_check(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.4.79")
+    ap.add_argument("--host", default=config_http_host())
     ap.add_argument("--gens", type=int, default=7)
     ap.add_argument("--pop", type=int, default=6)
     ap.add_argument("--sim", action="store_true")
