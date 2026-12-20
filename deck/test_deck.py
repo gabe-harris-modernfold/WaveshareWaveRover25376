@@ -859,10 +859,17 @@ def test_scope_switches_the_radar_only_at_a_standstill_and_puts_it_back():
 
 def test_perception_adds_up_the_sensors():
     scene = pc.demo_scene(0.0)                                       # a person 1.85 m ahead, dead centre
-    d, t = pc.orient(scene["tof"]["d"]), pc.orient(scene["amg"]["t"])
+    d, t = pc.orient(scene["tof"]["d"], pc.TOF_FLIP), pc.orient(scene["amg"]["t"], pc.AMG_FLIP)
     cols, hot = pc.tof_columns(d), pc.hot_spot(t)
     assert abs(cols[3] - 1.85) < 0.05 and cols[0] > 3.0              # the person, and the wall beside them
     assert hot and hot["human"] and abs(pc.bearing_of(hot["col"], pc.AMG_FOV)) < 5
+    assert pc.orient(list(range(64)), pc.AMG_FLIP)[56] == 0          # pixel 1 (the first read) drawn bottom left
+    assert pc.orient(list(range(64)), pc.TOF_FLIP)[63] == 0          # the ToF upside down: its first zone bottom right
+    late = pc.demo_scene(3.0)                                        # the demo walker off to one side: both arrays,
+    tc = pc.tof_columns(pc.orient(late["tof"]["d"], pc.TOF_FLIP))
+    hs = pc.hot_spot(pc.orient(late["amg"]["t"], pc.AMG_FLIP))
+    near = min(range(8), key=lambda i: tc[i] if tc[i] is not None else 99)
+    assert abs(near - hs["col"]) <= 1.0                              # each turned its own way, agree where they are
     fix = pc.assess(cols, hot, scene["rad"])
     assert fix["agree"] == 3 and fix["level"] == "HUMAN LOCK" and fix["what"] == "HUMAN"
     assert abs(fix["range"] - 1.85) < 0.01 and fix["motion"].startswith("LEAVING")

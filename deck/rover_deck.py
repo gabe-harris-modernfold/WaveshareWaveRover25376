@@ -1425,8 +1425,8 @@ class App:
         now = time.monotonic()
         sn = self.link.senses
         tof, amg, spec, rad = (sn.get(k, now) for k in pc.KEYS)
-        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", ""))) if tof else None
-        t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", ""))) if amg else None
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
         cols = pc.tof_columns(d, self.tof_rows())
         hot = pc.hot_spot(t)
         fix = pc.assess(cols, hot, rad)
@@ -1449,7 +1449,7 @@ class App:
             self.heat_flow.reset()
             return None
         stamp = self.link.senses.last.get("amg", (None,))[0]
-        self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", "")))
+        self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", pc.AMG_FLIP)))
         return self.heat_flow.view(now)
 
     def scope_base(self):

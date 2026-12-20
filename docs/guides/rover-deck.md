@@ -337,8 +337,17 @@ taps reach nothing but the header). Temperatures on this page are in °F.
 - **Mounting options (`deck.json`, no settings screen yet).** `"tof_flip"` and `"amg_flip"`: any of `t` (swap rows and
   columns), `h` (mirror left-right), `v` (top-bottom), for example `"hv"`. `"tof_rows": [first, end]` picks the ToF
   rows the scope's fan and the ToF vote look at (default `[0, 8]`, all of them), so rows that see the floor can be
-  left out. The defaults draw row 0 at the top and column 0 at the left; which way the arrays sit on the hood is not
-  checked ⚠️. `"tof_height_m"` (default 0.12, a guess ⚠️) is how high the ToF window sits, so the DEPTH view can put
+  left out (counted after the turn, row 0 at the top). The ToF's default is `"hv"` (`TOF_FLIP` in
+  `deck/perception.py`, 2026-12-20, the owner): it sits upside down on the hood, probe edge at the bottom
+  (`cad/wave_rover_cad/hood_sensors.py`), a half turn, so its rows and columns both arrive reversed. Not checked on
+  the rover ⚠️: put a hand close in front of the rover's left; it should show on the left of the ToF DEPTH card and the
+  scope's fan. If it shows on the right, set `"tof_flip": "v"`. The thermal default is `"v"`
+  (`AMG_FLIP` in `deck/perception.py`, 2026-12-20, after the picture looked upside down): the Grid-EYE spec's pixel
+  map (section 4-7, [datasheet](../../hardware/datasheets/AMG8833_GridEYE_Panasonic.pdf)) puts pixel 1, the first
+  value read, in the bottom row, so drawn as read the scene is upside down. Left-right is not checked on the rover ⚠️:
+  hold a warm hand to the rover's left; if it shows on the right of the card, set `"amg_flip": "hv"`. The demo rover
+  sends both arrays' frames in the sensors' own order, so it stays upright with the defaults.
+  `"tof_height_m"` (default 0.12, a guess ⚠️) is how high the ToF window sits, so the DEPTH view can put
   the floor in the right place. The DEPTH view takes each reading as the distance along that zone's own line of
   sight; whether the module reports that or a straight-ahead distance is not checked ⚠️.
 - **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover

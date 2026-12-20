@@ -95,6 +95,12 @@ No register address and no checksum. The library's default address is 0x33; this
 | Reply | Read 1 byte until it is `0x53` (ok) or `0x63` (fail); `0xFF` means not ready, poll again (~27 ms in the library). Then `cmd` echo, `lenL`, `lenH`, then `len` payload bytes | Reads of at most 32 bytes, each a separate `requestFrom` with STOP; the module keeps its place between them. On fail, `payload[0]` is the error code |
 | Set 8×8 | `55 00 05 01 00 00 00 08` (4×4: last byte `04`) | After an ok reply the library waits **5 s** |
 | All zones | `55 00 01 02` → 128-byte payload = 64 × uint16 little-endian, row-major `Y0X0 … Y7X7` | |
+
+**Which way up (2026-12-20, owner):** on the hood the SEN0628 is mounted **upside down** (probe edge at the bottom,
+`cad/wave_rover_cad/hood_sensors.py`), a half turn in its own plane, so its rows and its columns both arrive reversed.
+Rover Deck turns the frame back by default (`TOF_FLIP = "hv"` in `deck/perception.py`; `deck.json` `"tof_flip"`
+overrides it). That assumes the module's own order draws upright when it is mounted the right way up, which is not
+checked; left-right on the rover is not checked either ⚠️.
 | One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
 
 ### First frames on the unit (2026-12-19)
@@ -173,8 +179,10 @@ sign-magnitude, 0.0625 °C), pixels at 0x80–0xFF (12-bit two's complement, 0.2
   24.2–24.4 °C. A warm patch (24–28 °C) showed against a 19–22 °C background; what it was was not recorded.
 - **Noise:** per-pixel standard deviation over five frames about **0.2 °C** (max 0.46 °C).
 - **Speed:** about 50–60 ms per command on the serial link (about 13 ms of I²C, the rest is the 64-value JSON line).
-- Not checked yet: pixel orientation (which corner is pixel 0 when mounted), and absolute accuracy against a known
-  temperature ⚠️.
+- **Pixel orientation:** the Grid-EYE spec's pixel map (section 4-7) has pixel 1 (`t[0]`) in the bottom row and
+  pixel 64 in the top row, so drawing `t` row-major from the top shows the scene upside down. Rover Deck turns it
+  (`AMG_FLIP = "v"` in `deck/perception.py`). Not checked yet on the mounted sensor: left-right (whether pixel 1 is
+  the rover's left or right) ⚠️, and absolute accuracy against a known temperature ⚠️.
 
 ## AS7341 11-channel spectral sensor (owned)
 
