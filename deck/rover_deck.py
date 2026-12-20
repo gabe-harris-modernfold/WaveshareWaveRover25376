@@ -34,6 +34,10 @@ import perception as pc  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
+try:
+    import heat_flow  # noqa: E402  the thermal card's in-between frames; needs numpy
+except ImportError:
+    heat_flow = None
 
 W, H = 1280, 800
 CONFIG_PATH = Path.home() / ".config" / "wave-rover" / "deck.json"
@@ -557,7 +561,8 @@ class App:
         self.radar_switched = False   # ... and whether the Deck changed it, so it is put back afterwards
         self.radar_asked = 0.0
         self.heat_view: Optional[tuple] = None  # thermal camera: its (cold, hot) scale, eased frame to frame
-        self.heat_img: tuple = (None, None)     # ... and the smooth picture of the newest frame
+        self.heat_img: tuple = (None, None)     # ... the smooth picture of the newest frame (without numpy)
+        self.heat_flow = heat_flow.HeatFlow() if heat_flow else None   # ... and the frames in between readings
         self.scope_bg = None          # the scope's bezel, disc and range rings, drawn once
         self.scope_fx = None          # the see-through layer for the sweep, the fan and the returns
         self.spun = False             # the last frame was a gyro-held spin
@@ -1422,11 +1427,27 @@ class App:
         cols = pc.tof_columns(d, self.tof_rows())
         hot = pc.hot_spot(t)
         fix = pc.assess(cols, hot, rad)
-        self.draw_thermal(60, 166, 276, 290, t, hot, now)
+        glide = self.heat_glide(t, now)
+        self.draw_thermal(60, 166, 276, 290, t, hot, glide, now)
         self.draw_depth(60, 466, 276, 278, d, now)
         self.draw_light(944, 166, 276, 290, spec, now)
         self.draw_contact(944, 466, 276, 278, fix, rad, hot, d, t, now)
+        if hot and glide and glide.hot:                       # the bearing line glides with the thermal card
+            hot = dict(hot, col=glide.col, row=glide.row, c=glide.peak)
+            fix = dict(fix, bearing=pc.bearing_of(glide.col, pc.AMG_FOV))
         self.draw_plot(fix, cols, hot, rad, any((tof, amg, spec, rad)), now)
+
+    def heat_glide(self, t, now: float):
+        """The thermal picture for this 60 Hz frame (heat_flow.View): between readings, the last one blended and slid
+        toward the newest. None without numpy or without a fresh frame."""
+        if self.heat_flow is None:
+            return None
+        if t is None:
+            self.heat_flow.reset()
+            return None
+        stamp = self.link.senses.last.get("amg", (None,))[0]
+        self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", "")))
+        return self.heat_flow.view(now)
 
     def scope_base(self):
         """The parts of the scope that never move: chrome bezel, black disc, range rings, beam edges."""
@@ -1573,8 +1594,9 @@ class App:
             note = "" if cp.fits or self.cfg.get("mag_centre") else "  SPIN TO CAL"
             self.text(f"HDG {hdg:03.0f}° {rose}{note}", 34, INK, cx, cy + R + 17, "midtop")
 
-    def draw_thermal(self, x: int, y: int, w: int, h: int, t, hot, now: float) -> None:
-        """The 8x8 thermal frame as a smooth picture, a crosshair on the warmest spot. Fahrenheit."""
+    def draw_thermal(self, x: int, y: int, w: int, h: int, t, hot, glide, now: float) -> None:
+        """The 8x8 thermal frame as a smooth picture, a crosshair on the warmest spot. Fahrenheit. glide: the frame
+        in between readings (heat_glide), or None to draw the newest reading as it is."""
         pg, s = self.pg, self.screen
         n = 240
         ix, iy = x + (w - n) // 2, y + 40
@@ -1590,22 +1612,28 @@ class App:
             lo, hi = min(plo + 0.15 * (lo - plo), lo), max(phi + 0.15 * (hi - phi), hi)
         self.heat_view = (lo, hi)
         self.card(x, y, w, h, "THERMAL", f"{pc.c_to_f(min(t)):.0f} to {pc.c_to_f(max(t)):.0f}°F")
-        stamp = self.link.senses.last.get("amg", (None,))[0]
-        if self.heat_img[0] != stamp or self.heat_img[1] is None:
-            small = pg.Surface((8, 8))
-            for i, v in enumerate(t):
-                small.set_at((i % 8, i // 8), pc.heat_colour((v - lo) / (hi - lo)))
-            self.heat_img = (stamp, pg.transform.smoothscale(small, (n, n)))
-        s.blit(self.heat_img[1], (ix, iy))
-        pg.draw.rect(s, YEL_DIM, (ix - 1, iy - 1, n + 2, n + 2), 2)
-        if hot:
-            col, row, peak = hot["col"], hot["row"], hot["c"]
+        if glide is not None:                                  # in between readings: a new picture every frame
+            px_rgb = heat_flow.rgb(glide.img, lo, hi)
+            pic = pg.image.frombuffer(px_rgb.tobytes(), (px_rgb.shape[1], px_rgb.shape[0]), "RGB")
+            s.blit(pg.transform.smoothscale(pic, (n, n)), (ix, iy))
+            col, row, peak, warm = glide.col, glide.row, glide.peak, glide.hot
         else:
-            i = t.index(max(t))
-            col, row, peak = i % 8, i // 8, t[i]
+            stamp = self.link.senses.last.get("amg", (None,))[0]
+            if self.heat_img[0] != stamp or self.heat_img[1] is None:
+                small = pg.Surface((8, 8))
+                for i, v in enumerate(t):
+                    small.set_at((i % 8, i // 8), pc.heat_colour((v - lo) / (hi - lo)))
+                self.heat_img = (stamp, pg.transform.smoothscale(small, (n, n)))
+            s.blit(self.heat_img[1], (ix, iy))
+            if hot:
+                col, row, peak, warm = hot["col"], hot["row"], hot["c"], True
+            else:
+                i = t.index(max(t))
+                col, row, peak, warm = i % 8, i // 8, t[i], False
+        pg.draw.rect(s, YEL_DIM, (ix - 1, iy - 1, n + 2, n + 2), 2)
         px, py = int(ix + (col + 0.5) / 8 * n), int(iy + (row + 0.5) / 8 * n)
         s.set_clip(pg.Rect(ix, iy, n, n))
-        mark = INK if hot else MUTED
+        mark = INK if warm else MUTED
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             pg.draw.line(s, BLK, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 5)
             pg.draw.line(s, mark, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 2)

@@ -268,9 +268,9 @@ taps reach nothing but the header). Temperatures on this page are in °F.
 | **Scope** (centre) | The rover from above, nose up, in a chrome bezel. The rim is the compass card: it turns under a fixed yellow mark at the top, with `HDG 042° NE` below. Range rings at 1, 2, 4 and 8 m on a logarithmic scale (outer ring 12 m), so the ToF's first metre and the radar's reach both fit. A sweep line turns once every 3 s with a fading trail; returns are brightest just after it passes | Compass: `local/compass.py` from `T:1002` |
 | ToF fan | The 8 columns across the 60° beam: a green wedge of free space out to each column's nearest return, and the return itself as a bar, red under 0.25 m through amber and yellow to green from 3 m | SEN0628, `tof` in `T:1001` |
 | Radar arc | The target's range as an arc across the whole 100° beam, because the radar gives no bearing. In presence mode the beam glows orange while someone is in it | SEN0610 C4001, `rad` |
-| Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature | AMG8833, `amg` |
+| Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature. It glides with the thermal card (below) | AMG8833, `amg` |
 | Contact mark | Where the range (radar, or ToF if the radar has none) and the thermal bearing meet: a dot with the range beside it, brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do | `deck/perception.py` `assess()` |
-| **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title | `amg` |
+| **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title. The picture flows at 60 fps between readings rather than jumping each time one arrives (below) | `amg`, `deck/heat_flow.py` |
 | **ToF DEPTH** (bottom left) | The 8×8 frame as a tilted floor of blocks: the nearer the target, the taller and redder the block; the nearest distance in the title | `tof` |
 | **LIGHT** (top right) | A stacked histogram of the AS7341: the eight colour bands (415 to 680 nm) stacked in one column in their own colours, violet at the bottom, each as tall as its share of the eight together, with the shares listed beside it in the same order. Clear and near-infrared are two reference bars against full scale. Also gain, the highest channel as a share of full scale (or SATURATED), and a swatch of the light's overall colour | AS7341, `as` |
 | **CONTACT** (bottom right) | How many of the three people-sensors agree (NO CONTACT, CONTACT, TRACKING, HUMAN LOCK), the range, what it is (HUMAN, WARM BODY, MOVEMENT, PRESENCE, HOT SPOT), approaching or leaving and how fast, and each sensor's own word. A sensor with no reading says NO DATA, NOT FOUND (the board's bus scan did not find it) or ERROR n | `assess()` |
@@ -280,6 +280,20 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   0.4 m (or 30 %) of the radar's range in the columns at the hot spot's bearing, or, with no radar range, anything in
   those columns while the thermal sees a body. The ToF never votes alone: a wall is not a person. These thresholds are
   first guesses, not tuned on the rover ⚠️ (`HOT_DELTA_C`, `HUMAN_MAX_C` in `deck/perception.py`).
+- **The thermal card flows (2026-12-20).** A new 8×8 frame arrives about every 200 ms; in between, the card draws
+  computed frames at the app's 60 fps (`deck/heat_flow.py`). Each frame is split at its median into a still layer and
+  a warm layer (what rises above the median). From the moment a frame arrives, the picture blends from what was on
+  screen to that frame over the measured frame interval (the mean of the last 8 gaps, 0.05 to 0.6 s). The warm layer
+  also slides by the distance the hot spot moved, so a walking person glides across the card instead of fading out
+  in one place and in at the next; a hot spot that moved more than 3 cells is taken as a different one and is not
+  slid. The crosshair, its temperature and the scope's dashed bearing line follow the same blend; the CONTACT verdict
+  still comes from the newest real frame. The blend always ends on the newest real frame and stays there (no
+  extrapolation). Nothing older than 1.5 s (`FRESH_S["amg"]`) is drawn: a frame after a longer gap, a new `amg_flip`
+  or a new frame size is shown as it is, without a blend. The price is a lag of about one frame interval behind the
+  newest reading. The colour scale still eases as before. Without numpy the card falls back to the newest frame as it
+  is. Checked only against the demo rover ⚠️ (its walker now crosses at up to 17°/s, about half a cell per frame, so
+  the flow shows): how evenly real frames arrive over HTTP, and how a real person's blob moves between frames, are not
+  yet seen.
 - **Sensor reads only while the page is up.** Opening it sends `{"T":152,"tof":200,"amg":200,"as":1000,"rad":200}`
   (again every 5 s, in case the board rebooted) and reads `T:130` every 0.2 s and `T:126` every 0.15 s: each new
   reading rides once in the next `T:1001` ([sensor_poll.h](../../firmware/wave_rover/sensor_poll.h)). Leaving the
