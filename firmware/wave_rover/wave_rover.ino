@@ -90,6 +90,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // wall-clock time: SNTP over the STA link, or set by the host, {"T":155} (project addition).
 #include "ntp_time.h"
 
+// 30 s history of each sensor in ring buffers, {"T":156} (project addition).
+#include "sensor_hist.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
@@ -289,6 +292,7 @@ void loop() {
   oledInfoUpdate();
 
   updateIMUData();
+  histImuTick();          // project: IMU into the 30 s history every 100 ms (sensor_hist.h)
 
   // project: background P1 sensor reads (sensor_poll.h) and eyes animation (tof_eyes.h), both non-blocking.
   sensorPoll();

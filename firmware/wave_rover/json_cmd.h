@@ -44,6 +44,11 @@
 // {"T":1014,"ok":1,"on":1,"run":1,"sta":1,"valid":1,"src":"ntp","epoch":1766234567.250,"local":"2026-12-20 09:42:47",...}
 #define FEEDBACK_NTP 1014
 
+// 30 s sensor history: summary, or the readings of one sensor (project addition, see sensor_hist.h)
+// {"T":1015,"win":30000,"now":123456,"s":{"tof":{"n":150,"cap":160,"iv":200,"span":29800,"age":120},...}}
+// {"T":1015,"s":"tof","now":123456,"cols":["t","d"],"n":150,"more":0,"rows":[[93656,[64 mm]],...]}
+#define FEEDBACK_SENSOR_HIST 1015
+
 
 
 // ---===< EoAT type settings. >===---
@@ -431,6 +436,10 @@
 // Wall-clock time: SNTP over the STA link or set by the host (project addition, see ntp_time.h)
 // {"T":155}  {"T":155,"srv":"pool.ntp.org"}  {"T":155,"tz":"UTC0"}  {"T":155,"on":0}  {"T":155,"epoch":1766234567.25}  {"T":155,"sync":1}
 #define CMD_NTP_TIME 155
+
+// 30 s history of each sensor, read by sensor (project addition, see sensor_hist.h)
+// {"T":156}  {"T":156,"s":"tof"}  {"T":156,"s":"imu","since":123456,"n":50}  {"T":156,"clr":1}
+#define CMD_SENSOR_HIST 156
 
 
 // append a new step at the end of the mission, using the step input.
