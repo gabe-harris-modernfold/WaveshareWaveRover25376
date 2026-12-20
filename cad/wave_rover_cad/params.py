@@ -726,6 +726,10 @@ class HoodSensors:
     tof_boss: tuple[float, float, float] = (7.0, 2.7, 4.7)   # boss Ø (flush with the board edge at the 3.5 holes), M3
     #                                 self-tapping pilot Ø, depth from the PCB face (screw_skin of the wall left)
     tof_probe_b: float = 2.3        # ⚠️ VL53L7CX (6.4 × 3.0 × 1.75) centre from the probe edge: drawing puts it at the edge
+    tof_tilt: float = 15.0          # the board leans back at the top so it looks this far above horizontal (owner 2026-12-20:
+    #                                 level, its four lower rows (-30..0°) all read floor, 0.2 m out to the horizon). It
+    #                                 turns about the bottom hole row, so the lower bosses and the chip stay where they were
+    #                                 and the top (J1, the USB-C tab) moves back. 15° leaves two rows on the floor, past 0.36 m
     tof_fov: float = 35.0           # probe window's half-angle: VL53L7CX 90° diagonal field of view (35.3° per axis for a
     #                                 square view). The window starts at the module's 6.4 × 3.0 top and flares out at it
     tof_usb: str = "pocket"         # USB-C on the tab: "pocket" (0.6 relief in the wall, only cut if tof_gap is under the
@@ -733,9 +737,14 @@ class HoodSensors:
     # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, in card rails, header edge
     # at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
     amg: bool = True
-    amg_pos: tuple[float, float] = (41.0, 92.0)     # board centre y, header edge z. Boxed in: inboard edge 0.28 off the
+    amg_pos: tuple[float, float] = (41.0, 92.6)     # board centre y, header edge z (92.0 level; 0.6 up so the bare AD0 pin
+    #                                 tip, which dips 2.6 as the board leans back 15°, clears the hood sill). Boxed in: inboard edge 0.28 off the
     #                                 hood's front leg, and the outer post's pilot keeps 0.4 of skin where the front
     #                                 corner rounds off (r 6.0 outside; 0.6 everywhere else)
+    amg_tilt: float = 15.0          # looks this far above horizontal (owner 2026-12-20: level, half its rows are floor).
+    #                                 It turns about the board's bottom edge, which stays where it was: turned about the
+    #                                 lens, the bottom came 3.3 forward into the hood's front leg (0.28 off it level). The
+    #                                 top, lens and holes go back (lens 3.3, holes 3.9); the window is longer to match
     amg_gap: float = 6.1            # PCB face behind the wall's inner face: the M2.5 × 8's post length (the Grid-EYE package
     #                                 stands 4.3); the side wall's front corner (r 4.8 inside) no longer narrows the space
     amg_fov: float = 30.0           # round window's half-angle: Grid-EYE 60° × 60°. It starts round the lens (Ø3.9 over its

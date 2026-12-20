@@ -69,9 +69,17 @@ interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_draw
 mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece:
 
 - **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a flared probe window. Its plug and
-  cable go back through the flange's camera opening. Flip its zones in software.
+  cable go back through the flange's camera opening. Flip its zones in software. **Leaned back 15°** (`sensors.tof_tilt`,
+  2026-12-20): level, its four lower rows all read floor. It turns about the bottom hole row, so the chip stays 96.3 up
+  and the lower bosses are unchanged; the upper bosses grow to reach the wall and the window follows the tilted view.
+  With the driver plate (the current build) nothing clashes; on the old expansion plate the tilted board's top and its
+  upper screw heads run into the plate flange, so set `sensors.tof_tilt=0` for that build. Tell Rover Deck with
+  `"tof_pitch_deg": 15` in `deck.json` once this hood is on.
 - **AMG8833:** on the rover's left, in card rails, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
-  holes into posts from the wall; the rails' back lips are counterbored for the heads.
+  holes into posts from the wall; the rails' back lips are counterbored for the heads. **Leaned back 15°**
+  (`sensors.amg_tilt`, 2026-12-20, same reason as the ToF). It turns about its bottom edge, which stays 0.28 off the
+  hood's front leg as before (turned about the lens, the bottom edge came forward into the leg); the lens goes 3.3
+  back, the posts and rails grow to reach the wall, and the window is longer to match.
 - **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 5.0 behind the wall, behind a
   flared stadium window over the chip and its LEDs. Its hole is only 6.4 under the chip, so the window's lower side
   leans out at about 20° instead of 35°, to clear the standoff.
