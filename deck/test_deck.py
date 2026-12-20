@@ -857,10 +857,11 @@ def test_scope_switches_the_radar_only_at_a_standstill_and_puts_it_back():
 
 def test_perception_adds_up_the_sensors():
     scene = pc.demo_scene(0.0)                                       # a person 1.85 m ahead, dead centre
-    d, t = pc.orient(scene["tof"]["d"]), pc.orient(scene["amg"]["t"])
+    d, t = pc.orient(scene["tof"]["d"]), pc.orient(scene["amg"]["t"], pc.AMG_FLIP)
     cols, hot = pc.tof_columns(d), pc.hot_spot(t)
     assert abs(cols[3] - 1.85) < 0.05 and cols[0] > 3.0              # the person, and the wall beside them
     assert hot and hot["human"] and abs(pc.bearing_of(hot["col"], pc.AMG_FOV)) < 5
+    assert pc.orient(list(range(64)), pc.AMG_FLIP)[56] == 0          # pixel 1 (the first read) drawn bottom left
     fix = pc.assess(cols, hot, scene["rad"])
     assert fix["agree"] == 3 and fix["level"] == "HUMAN LOCK" and fix["what"] == "HUMAN"
     assert abs(fix["range"] - 1.85) < 0.01 and fix["motion"].startswith("LEAVING")

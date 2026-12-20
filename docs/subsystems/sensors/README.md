@@ -173,8 +173,10 @@ sign-magnitude, 0.0625 °C), pixels at 0x80–0xFF (12-bit two's complement, 0.2
   24.2–24.4 °C. A warm patch (24–28 °C) showed against a 19–22 °C background; what it was was not recorded.
 - **Noise:** per-pixel standard deviation over five frames about **0.2 °C** (max 0.46 °C).
 - **Speed:** about 50–60 ms per command on the serial link (about 13 ms of I²C, the rest is the 64-value JSON line).
-- Not checked yet: pixel orientation (which corner is pixel 0 when mounted), and absolute accuracy against a known
-  temperature ⚠️.
+- **Pixel orientation:** the Grid-EYE spec's pixel map (section 4-7) has pixel 1 (`t[0]`) in the bottom row and
+  pixel 64 in the top row, so drawing `t` row-major from the top shows the scene upside down. Rover Deck turns it
+  (`AMG_FLIP = "v"` in `deck/perception.py`). Not checked yet on the mounted sensor: left-right (whether pixel 1 is
+  the rover's left or right) ⚠️, and absolute accuracy against a known temperature ⚠️.
 
 ## AS7341 11-channel spectral sensor (owned)
 

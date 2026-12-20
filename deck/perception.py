@@ -20,6 +20,9 @@ STREAM_MS = {"tof": 200, "amg": 200, "as7341": 1000, "rad": 200}   # read interv
 STREAM_OFF = {"tof": 0, "amg": 0, "as7341": 0, "rad": 0}
 FRESH_S = {"tof": 1.5, "amg": 1.5, "as": 4.0, "rad": 1.5}          # a reading older than this is not shown
 TOF_FOV = AMG_FOV = 60.0      # degrees across the 8 columns (both arrays: 60 x 60, docs/subsystems/sensors)
+AMG_FLIP = "v"                # the AMG8833's default turn (deck.json "amg_flip" overrides): its pixel 1, the first
+                              # value read, sits in the BOTTOM row of the Grid-EYE spec's pixel map (section 4-7), so
+                              # row 0 is drawn at the bottom. Left-right is not checked on the rover ⚠️
 RAD_FOV = 100.0               # SEN0610 horizontal beam
 TOF_NONE_MM = 4000            # the module's "no target" value (seen on the unit)
 TOF_MIN_MM = 20
@@ -278,4 +281,5 @@ def demo_scene(t: float, mode: int = 1) -> dict:
                "energy": int(4000 / rng)}
     else:
         rad = {"mode": 0, "run": 1, "init": 1, "pres": 1}
+    temps = [v for r in range(7, -1, -1) for v in temps[r * 8:r * 8 + 8]]   # in the sensor's order: bottom row first
     return {"tof": {"d": d}, "amg": {"th": 24.3, "t": temps}, "as": spec, "rad": rad}
