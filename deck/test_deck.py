@@ -3,6 +3,7 @@ import math
 import os
 import sys
 import tempfile
+from pathlib import Path
 import time
 
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -1277,6 +1278,28 @@ def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
             os.remove(rd.CONFIG_PATH)
         except OSError:
             pass
+
+
+def test_only_one_copy_drives():
+    try:
+        import fcntl  # noqa: F401
+    except ImportError:
+        return                                                       # no flock here (Windows): nothing to check
+    import subprocess
+    with tempfile.TemporaryDirectory() as tmp:
+        lock = Path(tmp) / "rover-deck.lock"
+        first = rd.one_copy(lock)
+        assert first and rd.one_copy(lock) is None                   # a second copy is refused
+        env = dict(os.environ, XDG_RUNTIME_DIR=tmp, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", HOME=tmp)
+        t0 = time.monotonic()
+        run = subprocess.run([sys.executable, str(Path(rd.__file__))], env=env, capture_output=True, text=True,
+                             timeout=60)                             # the real app, launched while one is running
+        assert run.returncode == 0 and "already running" in run.stderr, run.stderr
+        assert time.monotonic() - t0 < 30 and not (Path(tmp) / ".local/state/rover-deck/logs").exists()
+        first.close()                                                # the first one quits: the next may start
+        again = rd.one_copy(lock)
+        assert again and lock.read_text().strip() == str(os.getpid())
+        again.close()
 
 
 def test_session_log():

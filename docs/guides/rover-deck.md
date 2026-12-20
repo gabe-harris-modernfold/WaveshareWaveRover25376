@@ -115,6 +115,12 @@ everything the app prints, any crash with its traceback (Python and native), eac
 controller or focus as it happens, and every 5 s the frame rate, battery volts, drive and wheel commands. Headless
 `--shot` renders and the tests write none.
 
+**One copy at a time.** Rover Deck holds a lock (`$XDG_RUNTIME_DIR/rover-deck.lock`) while it runs, and a second copy
+started meanwhile prints "Rover Deck is already running" and closes at once, before it opens a window or touches the
+rover. A diagnostics report on 2026-12-20 found two copies started in the same second from the desktop icon (a launcher
+clicked twice): both held a link to the rover, and the hidden, paused one re-sends a stop after any Wi-Fi blip, which
+would cut into the other's driving. `--demo` and `--shot` runs are not limited.
+
 **Rover Deck Diagnostics icon.** `install.sh` puts it on the Desktop Mode desktop and in the app menu
 (`deck/diagnose.sh`, opens in Konsole). It:
 

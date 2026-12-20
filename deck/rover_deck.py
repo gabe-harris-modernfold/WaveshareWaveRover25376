@@ -1897,6 +1897,32 @@ class App:
 
 
 # ---------------------------------------------------------------- main
+def lock_path() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "rover-deck.lock"
+
+
+def one_copy(path: Optional[Path] = None):
+    """Claim the right to drive: an open lock file to hold for the whole run, or None if another Rover Deck already
+    holds it. Two copies (a launcher clicked twice) would both talk to the rover, and the hidden one's stop, re-sent
+    after any Wi-Fi blip, would cut into the other's driving (seen in a diagnostics report, 2026-12-20). The kernel
+    lets go of the lock when the process ends, however it ends. No fcntl (Windows): no lock, always allowed."""
+    try:
+        import fcntl
+    except ImportError:
+        return True
+    f = open(path or lock_path(), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()}\n")
+    f.flush()
+    return f
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--windowed", action="store_true")
@@ -1906,6 +1932,14 @@ def main() -> None:
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
+    if not (args.shot or args.demo):               # only one copy may drive the rover (pictures and demos may run)
+        try:
+            held = one_copy()
+        except OSError:
+            held = True                            # no lock file possible: run rather than refuse
+        if held is None:
+            print("Rover Deck is already running: this copy closes.", file=sys.stderr)
+            return
     slog = None                                    # the session log (not for --shot pictures)
     if not args.shot:
         try:
