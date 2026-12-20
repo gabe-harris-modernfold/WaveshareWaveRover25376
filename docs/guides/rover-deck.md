@@ -205,7 +205,8 @@ while driving (in Settings they step the address by 10). On the Deck, Start is t
 The screen's two dials show the stick that points (POINT, which is the right stick's turn when that has taken over) and
 the right stick (STEER). The readout under them is the commanded speed and turn rate, and the throttle in per cent.
 
-**Touch.** The screen also answers taps, and a tap can never make the rover move (driving stays on the triggers):
+**Touch.** The screen also answers taps, and a tap can never make the rover move (driving stays on the triggers), with
+one exception: a tap on the SCOPE page's **CONTACT** card switches the [tracking spin](#tracking-spin) on:
 
 | Tap | Does |
 |---|---|
@@ -213,6 +214,8 @@ the right stick (STEER). The readout under them is the commanded speed and turn 
 | A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Connection or Power steps to the next choice |
 | **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
 | The black button on the first-run warning | Clears it |
+| The **ToF DEPTH** card on the SCOPE page | Opens it out over the page, and closes it |
+| The **CONTACT** card on the SCOPE page | The tracking spin on and off. On, the rover moves by itself in a burst every 30 s |
 
 The drill `test_taps_never_drive_and_reach_the_right_buttons` taps every 20 px of the main screen and checks nothing
 moves. On the Deck, SDL sends each touch both as a finger event and as a copy marked as a mouse touch; the app acts on
@@ -300,7 +303,7 @@ taps reach nothing but the header). Temperatures on this page are in °F.
 | Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature. It glides with the thermal card (below) | AMG8833, `amg` |
 | Contact mark | Where the tracked person's range and bearing meet: a dot with the range beside it (`~` when the range is only from the warm blob's width), brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do. The radar arc is its range smoothed over 1 s; the dashed line is the warm blob the tracker picked, which is not always the warmest spot. Past the view the mark is held at the top edge | `deck/person_track.py` `Tracker` |
 | **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title. The picture flows at 60 fps between readings rather than jumping each time one arrives (below) | `amg`, `deck/heat_flow.py` |
-| **ToF DEPTH** (bottom left) | The drive view: the ToF's 8×8 frame as you would see it from a seat raised just behind the rover, in perspective. The floor runs away to a horizon with a line across every half metre, and each zone's return stands on it where it is, as a block one zone wide: near things are big, far things small and a little dimmer, all in one colour. Solid blocks are in the way; hollow ones are overhead. Green floor has been seen; a red patch is a drop. The white lines and the red bar are the rover's path and where it ends, as on the plan, and the title says how far that is (`OPEN` when nothing is in it). **A tap opens the card out** (below) | `tof` |
+| **ToF DEPTH** (bottom left) | The ToF's 8×8 frame as a smooth picture of distance, like the thermal card above it but in greys: **white is nearest, black is furthest**, and black too where a zone read nothing or read the rover's own nose. The scale is fixed, so a thing coming nearer gets brighter: white at the lens, mid grey at 1 m, black at 4 m, the sensor's reach (the greys follow the square root of the distance, so most of them go to the near distances). Row 0 looks up and the bottom rows look at the floor, which shows as a band that brightens toward the bottom. A crosshair marks the nearest thing in the way with its distance; the floor is not marked. Returns from the rover itself (nearer than `tof_self_m`, and close ones right beside them) are drawn black, as the other views leave them out: on the two frames recorded off the rover they would be a white band along the bottom ⚠️. The title says how far the rover's path is open (`OPEN` when nothing is in it). The picture is drawn from the steadied frame and each grey is eased, so it does not flash. Added 2026-12-20 at the user's request, in place of the small drive view; seen in the preview only ⚠️. **A tap opens the card out** (below) | `tof` |
 | **LIGHT** (top right) | A stacked histogram of the AS7341: the eight colour bands (415 to 680 nm) stacked in one column in their own colours, violet at the bottom, each as tall as its share of the eight together, with the shares listed beside it in the same order. Clear and near-infrared are two reference bars against full scale. Also gain, the highest channel as a share of full scale (or SATURATED), and a swatch of the light's overall colour | AS7341, `as` |
 | **CONTACT** (bottom right) | How many of the three people-sensors agree now, and the level held for 1.5 s (NO CONTACT, CONTACT, TRACKING, HUMAN LOCK). Also: the range and where it came from (TOF, RADAR, SIZE), what it is (HUMAN, WARM BODY, MOVEMENT, PRESENCE, HOT SPOT, LAST SEEN n s AGO, with "(n WARM)" for more than one warm blob), and the motion (APPROACHING / LEAVING from the range trend, CROSSING LEFT / RIGHT, STILL). One note line: RADAR PAUSED: DRIVING, RADAR SETTLING, LEARNING THE ROOM, ROOM TOO WARM FOR THERMAL or SOMETHING MOVED IN. Then each sensor's own word. A sensor with no reading says NO DATA, NOT FOUND (the board's bus scan did not find it) or ERROR n. How the tracker works and the trials that tune it: [human-sensing-trials.md](human-sensing-trials.md) | `Tracker` |
 
@@ -348,7 +351,12 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     0.1 m in that extra 0.2 s. The scan spin and the person tracker still use the frames as they come. The numbers are
     the `TOF_MEDIAN`, `TOF_HOLD_S`, `TOF_EASE_S` and `TOF_FADE_S` constants.
 - **ToF DEPTH opened out (2026-12-20).** A tap on the ToF DEPTH card opens it over everything between the two caution
-  tapes: the drive view on the left with the distance ahead in large figures and a key, the plan on the right. A tap
+  tapes: the drive view on the left with the distance ahead in large figures and a key, the plan on the right. The
+  drive view is the ToF's frame as you would see it from a seat raised just behind the rover, in perspective: the
+  floor runs away to a horizon with a line across every half metre, and each zone's return stands on it where it is,
+  as a block one zone wide. Near things are big, far things small and a little dimmer, all in one colour. Solid
+  blocks are in the way; hollow ones are overhead. Green floor has been seen; a red patch is a drop. The white lines
+  and the red bar are the rover's path and where it ends, as on the plan. A tap
   anywhere on it closes it. It changes only what is drawn: the header buttons, B and the trigger work as before, and
   the drive status stays in the title bar.
 - **Scan spin: hold A (2026-12-20, the user's request).** On the SCOPE page, press and hold **A**: the rover turns
@@ -365,6 +373,44 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     round a circle of about 0.1 m as the rover turns; a dark or far wall that sends nothing back looks like an
     opening; each frame's bearing is put back 0.15 s for the ToF's delay, a guess; widths come out small (the demo's
     0.9 m doorway reads 0.6 m).
+- <a id="tracking-spin"></a>**Tracking spin: tap the CONTACT card (2026-12-20, the user's request).** The rover
+  looks for a person and puts itself where it measures them best. It works in **bursts**, one every 30 s (start to
+  start; the first comes 5 s after the tap), and stands still in between, because the radar is not believed while the
+  rover moves and the thermal and ToF backgrounds are learned afresh after every move. The key in the card's corner
+  says `TRACK OFF`, the seconds to the next burst (`TRACK 12 s`) or what the burst is doing (`TURNING`, `LOOKING`,
+  `MOVING`); the card gets a green outline while it is on, the status chip says `TRACK ON` / `TRACK: TURN` /
+  `TRACK: LOOK` / `TRACK: MOVE`, and the card's small line says what the last burst came to. One burst
+  (`deck/track_spin.py`), never longer than 16 s:
+  1. **Turn.** A person being tracked (a bearing from the thermal blob or the ToF) more than 8° off the nose: turn
+     on the spot, at 40°/s down to 15°/s, held on the gyro, until they are on the nose, where the ToF, the thermal
+     array and the radar beam overlap. Nobody tracked: turn to where the track was last seen (the tracker keeps that
+     for 20 s), else one 50° step, always the same way round, so eight bursts (4 minutes) look all the way round.
+  2. **Look.** Stand still 2.5 s for a fresh parked reading. Still off the nose: one more turn (two a burst at most).
+  3. **Creep.** Only with two sensors agreeing (TRACKING or HUMAN LOCK), the person within 15° of the nose and a
+     range from the ToF: nothing while they are 1.0 to 1.8 m off; further, straight toward 1.4 m; nearer, back
+     toward it. At 0.15 m/s, 0.5 m and 5 s a burst at most.
+  - **What keeps the creep safe.** Forward needs a ToF frame less than 0.7 s old on every frame and no drop
+    anywhere in its path, and it ends the moment anything in its path or in the middle four ToF columns is 1.4 m off
+    or nearer, so it comes no nearer than that to a person, a wall or a chair. **Backward is blind** (the only ToF
+    looks forward), so it backs only over floor it has itself just crept forward over: at most half that distance,
+    and only while it points within 15° of the way it crept. A turn, or the driver's own driving, empties that
+    allowance. Somebody who walks up to a rover that has not crept is not backed away from: it holds and says
+    `TOO CLOSE: HOLDING`.
+  - **What ends it.** A second tap, **B**, NO LINK, a lost controller, another page, Settings or another window
+    switch it **off for good** (the card says why in amber); only a new tap starts it. Squeezing a trigger, or a
+    scan spin, takes the rover over at once and only **pauses** it (the owner's choice): a fresh 30 s starts when
+    the driver lets go. It needs the SCOPE page up, because the P1 sensors are read only there.
+  - The words on the card's line: `ARMED`, `TURNING TO PERSON`, `TURNING TO LAST SEEN`, `SEARCHING`,
+    `NOBODY IN VIEW`, `PERSON OFF THE NOSE`, `ON TARGET: NO SURE RANGE`, `IN POSITION`, `CLOSING IN`, `BACKING OFF`,
+    `MOVED CLOSER`, `MOVED BACK`, `PATH BLOCKED: HOLDING`, `DROP AHEAD: HOLDING`, `NO ToF: HOLDING`,
+    `NO GYRO: HOLDING`, `LOST SIGHT: HOLDING`, `TOO CLOSE: HOLDING`, `PAUSED: YOU DRIVE`.
+  - Not tried on the rover ⚠️. Every number above is a first guess, and so are the tracker's thresholds it leans on
+    ([human-sensing-trials.md](human-sensing-trials.md)). Drilled only against a made-up rover and the demo room
+    (`deck/test_track_spin.py`, and `test_tracking_spin_is_tapped_on_...` in `deck/test_deck.py`); the demo rover
+    turns but does not travel, so no creep has closed a real range. Distances crept are what was asked of the wheels
+    times the time (no encoders), and whether 0.15 m/s moves the rover on carpet is not known. The ToF sees a drop
+    only out to about 1.5 m and nothing below a table edge it is already under. First run: wheels off the floor,
+    then an open floor with a hand on **B**.
 - **The thermal card flows (2026-12-20).** A new 8×8 frame arrives about every 200 ms; in between, the card draws
   computed frames at the app's 60 fps (`deck/heat_flow.py`). Each frame is split at its median into a still layer and
   a warm layer (what rises above the median). From the moment a frame arrives, the picture blends from what was on
@@ -466,9 +512,14 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 - The rover glides to a stop (0.3 s) when the trigger is released, and stops at once when B is pressed, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
-- The scan spin (hold A on the SCOPE page) is the only move the app makes for the driver. It turns only while A is
+- The scan spin (hold A on the SCOPE page) is a move the app makes for the driver. It turns only while A is
   held, stops by itself after one turn, and is ended by letting go, B, a trigger, NO LINK, a lost controller, another
   page or lost focus. None of these starts it again.
+- The tracking spin (a tap on the SCOPE page's CONTACT card) is the only thing that moves the rover with nothing
+  held: a burst every 30 s, a turn on the spot and then a creep of 0.5 m at most. B, NO LINK, a lost controller,
+  another page, Settings or lost focus switch it off until the card is tapped again; a trigger pauses it. It never
+  goes forward without a fresh ToF frame, toward a drop, or nearer than 1.4 m to anything ahead, and it backs only
+  over floor it has just crept over. See [tracking spin](#tracking-spin) ⚠️ not tried on the rover.
 - Speeds are open loop (no encoders), so the numbers are approximate.
 
 ## Try it without hardware
@@ -482,7 +533,7 @@ python deck/test_deck.py                               # safety drills
 
 `deck/preview.py` is the way to look at a change without a rover or a Deck: it runs the real app headless against the
 demo rover and saves the page as a PNG (`--page scope`, `tof` for the ToF card opened out, `scan` after a scan spin
-of the demo room, or any `--scenario` name). `--tof real1` or `real2` swaps in a frame read off the rover on
+of the demo room, `track` with the tracking spin switched on, or any `--scenario` name). `--tof real1` or `real2` swaps in a frame read off the rover on
 2026-12-20; `--tof frame.json` takes one of your own (64 mm values in the order the rover sends them). It needs
 `pygame-ce` and `numpy` (`pip install -r local/requirements-gamepad.txt numpy`), and reads and writes a throwaway
 settings file, never `~/.config/wave-rover/deck.json`.

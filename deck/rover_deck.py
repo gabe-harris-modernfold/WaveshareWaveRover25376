@@ -33,6 +33,7 @@ from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, run
 from session_log import SessionLog  # noqa: E402
 import perception as pc  # noqa: E402
 import person_track as pt  # noqa: E402
+import track_spin as ts  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
 from wave_rover import commands as c  # noqa: E402
@@ -99,7 +100,9 @@ FACE_FILES = ("/usr/share/fonts/TTF/DejaVuSansCondensed-Bold.ttf",
               "C:/Windows/Fonts/bahnschrift.ttf")
 
 # Touch: these screen rectangles answer a tap as well as being drawn. A tap can stop the rover, toggle the lights,
-# send the OLED message, open or change settings and clear the warning. It can never make the rover move.
+# send the OLED message, open or change settings and clear the warning. It can never make the rover move, with one
+# exception (the owner's request, 2026-12-20): a tap on the SCOPE page's CONTACT card switches the tracking spin on,
+# and that moves the rover by itself, in a burst every 30 s (track_spin.py), until it is switched off or stopped.
 FIELD_RECTS = ([(240 + i * 150, 220, 120, 70) for i in range(4)] +          # address octets
                [(240 + j * 280, 350, 260, 70) for j in range(2)] +          # max speed, max turn rate
                [(240, 480, 440, 70), (700, 480, 340, 70)] +                 # connection, power
@@ -114,6 +117,8 @@ ROW_Y0, ROW_DY = 170, 52       # controls panel rows (11 of them)
 FACES = ("auto",) + c.EYES_EMOTES   # D-pad left and right step through these: "auto" lets the rover pick its own emote
 TOF_RECT = (60, 466, 276, 278)      # SCOPE page: the ToF DEPTH card. A tap opens it out ...
 BIG_RECT = (8, 110, 1264, 672)      # ... over everything between the two caution tapes, and a tap there closes it
+CONTACT_RECT = (944, 466, 276, 278)  # SCOPE page: the CONTACT card. A tap switches the tracking spin on and off
+TRACK_STATUS = {ts.WAIT: "TRACK ON", ts.TURN: "TRACK: TURN", ts.LOOK: "TRACK: LOOK", ts.CREEP: "TRACK: MOVE"}
 VIEW_DARK = (19, 18, 15)       # the drive view's floor where the ToF does not look
 VIEW_FLOOR = (36, 34, 28)      # ... and inside its field of view
 SEEN = (24, 62, 38)            # floor the ToF has seen (drive view), open space (plan): dark green
@@ -585,6 +590,8 @@ class App:
         self.tracker = pt.Tracker()             # the person, followed over time from the radar, thermal and ToF
         self.tof_big = False          # SCOPE page: the ToF DEPTH card opened out over the page (a tap on it)
         self.tof_steady = pc.Steady()   # ... the ToF frames steadied and eased, so the views do not flash
+        self.depth_px: Optional[tuple] = None   # ToF DEPTH card: (the 64 greys as drawn, when), eased frame to frame
+        self.depth_img: tuple = (None, None)    # ... and the smooth picture of them
         self.glides: dict = {}        # ... and other drawn values on their way to what was read (glide())
         self.fades: dict = {}         # ... and ones that also fade in and out (appear())
         self.plan_goal = pc.PLAN_FAR_M   # the top-down plan: how far ahead it should show, metres ...
@@ -595,6 +602,8 @@ class App:
         self.scan_stamp = None        # ... the last ToF frame it took in
         self.scan_moved = 0.0         # ... how far the rover has been driven since, metres (from what was asked of it)
         self.scan_at: Optional[float] = None
+        self.tspin = ts.TrackSpin()   # SCOPE page: the tracking spin (a tap on the CONTACT card): it finds a person and
+                                      # ... puts the rover where it measures them best, one burst every 30 s
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -753,6 +762,7 @@ class App:
         elif name == "b":
             self.estop = True
             self.scanning = False     # B ends a scan spin for good: A has to be pressed again
+            self.tspin.stop("STOPPED: B")   # ... and switches the tracking spin off: the card has to be tapped again
             self.smooth.reset()
             self.drive = (0.0, 0.0)
             self.link.set_drive(0.0, 0.0, hard=True)
@@ -830,7 +840,9 @@ class App:
         data = [(DATA_RECT, lambda dx, w: self.on_button("y")), (BOOST_RECT, lambda dx, w: self.toggle_boost()),
                 ((bx - 50, 4, 120, 84), lambda dx, w: self.toggle_fx())]
         if self.mode == "scope":      # the ToF DEPTH card opens out over the page, and closes again
-            return data + [(BIG_RECT if self.tof_big else TOF_RECT, lambda dx, w: self.toggle_tof())]
+            if self.tof_big:
+                return data + [(BIG_RECT, lambda dx, w: self.toggle_tof())]
+            return data + [(TOF_RECT, lambda dx, w: self.toggle_tof()), (CONTACT_RECT, lambda dx, w: self.toggle_track())]
         if self.mode != "main":
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
@@ -861,6 +873,33 @@ class App:
         """A ToF reading turned the way the sensor sits and sorted into floor, walls, drops and the rover itself."""
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         return pc.tof_zones(d, self.tof_height(), self.tof_own())
+
+    def toggle_track(self) -> None:
+        """A tap on the CONTACT card: the tracking spin on or off (track_spin.py). On, the rover moves by itself: every
+        30 s it turns to put a person on its nose (or a step round to look for one), then creeps to the range it
+        measures best at. It is the one thing a tap can set moving, so everything else switches it off for good: B,
+        NO LINK, a lost controller, another page, settings, another window. A trigger (or a scan spin) takes the rover
+        over at once and only pauses it: the 30 s start again when the driver lets go. The first burst comes ARM_S
+        after the tap."""
+        if self.tspin.on:
+            self.tspin.stop()
+        elif self.pad and self.link.ok and self.focused and not self.estop and self.mode == "scope":
+            self.tspin.start(time.monotonic())
+
+    def track_look(self) -> "ts.Look":
+        """What the tracking spin is told this frame: the tracker's report, the turn the gyro has added up, and what
+        a ToF frame no older than TOF_FRESH_S shows in the rover's path and in the middle of its view."""
+        now = time.monotonic()
+        link, sn = self.link, self.link.senses
+        tof, amg, rad = (sn.get(k, now) for k in ("tof", "amg", "rad"))
+        t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        fix = self.track(d, t, rad, now)
+        hit = sn.last.get("tof")
+        zones = self.zones_of(hit[1]) if (hit and now - hit[0] < ts.TOF_FRESH_S) else None
+        mid = [r for r in (pc.tof_ranges(zones) or [])[2:6] if r is not None]   # the 4 middle columns: ±15 degrees
+        gyro = link.gz is not None and now - link.gz_at < 1.0
+        return ts.Look(now, link.turned, gyro, fix, zones is not None, pc.tof_ahead(zones), min(mid) if mid else None)
 
     def toggle_tof(self) -> None:
         """The ToF DEPTH card, big or small. It only changes what is drawn: driving carries on either way."""
@@ -964,6 +1003,7 @@ class App:
         v = w = 0.0
         glide = False                 # True: ease to what is asked; False: a hard stop, sent at once
         scanning = False              # True: this frame is part of a scan spin
+        auto_spin = 0.0               # the tracking spin's turn this frame, deg/s held on the gyro (0: none)
         now = self.clock()
         driving = False
         if not self.pad:
@@ -978,6 +1018,12 @@ class App:
             self.status = "SCANNING"           # the scan spin: a slow turn on the spot for as long as A is held
             w = pc.SCAN_DPS / SPIN_DPS_PER_RADS
             glide = scanning = True
+        elif self.tspin.on and not held and self.mode == "scope":
+            cmd = self.tspin.step(self.track_look())   # the tracking spin: still, or a burst (a turn, then a creep)
+            self.status = TRACK_STATUS.get(self.tspin.phase, "TRACK ON")
+            glide = not cmd.hard               # its own stops are hard ones (a drop ahead, the ToF gone quiet)
+            if glide:
+                v, w, auto_spin = cmd.v, cmd.spin / SPIN_DPS_PER_RADS, cmd.spin
         elif not held:
             self.status = "SQUEEZE TO GO"
             glide = True                       # letting go glides to a stop over GLIDE_S (user choice, 2026-12-18)
@@ -994,6 +1040,12 @@ class App:
         if scanning:
             self.scan_step()
         self.scanning = self.scanning and scanning   # anything that interrupts a scan spin ends it for good
+        if self.tspin.on:
+            if not (self.pad and self.link.ok and self.focused and self.mode == "scope") or self.estop:
+                self.tspin.stop("NO CONTROLLER" if not self.pad else "NO LINK" if not self.link.ok else
+                                "STOPPED: B" if self.estop else "LEFT THE PAGE")   # off for good: tap the card again
+            elif held or scanning:
+                self.tspin.pause(time.monotonic())   # the driver has it: the 30 s start again on letting go
         if self.scan and not self.scanning:    # the map only holds where it was made: count how far the rover has gone
             self.scan_moved += abs(self.drive[0]) * (0.0 if self.scan_at is None else max(0.0, min(0.2, now - self.scan_at)))
             if self.scan_moved > pc.SCAN_KEEP_M:
@@ -1002,7 +1054,7 @@ class App:
         self.target = (round(v, 2), round(w, 2))
         spin = 0.0
         if glide and v == 0.0 and w != 0.0 and self.gyro_spin:
-            spin = pc.SCAN_DPS if scanning else spin_target_dps(w, self.throttle(), self.cfg["angular"])   # held on the gyro
+            spin = pc.SCAN_DPS if scanning else auto_spin or spin_target_dps(w, self.throttle(), self.cfg["angular"])   # held on the gyro
             self.smooth.reset()                # the link eases the spin; on release nothing is left to glide
             self.spun = True
         elif glide:
@@ -1416,7 +1468,8 @@ class App:
     # ---- DATA page (Y or the header's DATA button; driving carries on underneath)
     def status_chip(self) -> None:
         """The drive status and speed in the page's title bar (the DATA and SCOPE pages hide the DRIVE panel)."""
-        col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(self.status, YEL)
+        col = {"DRIVING": GOOD, "OVERDRIVE": OD_COL, "NO LINK": BAD, "NO CONTROLLER": BAD}.get(
+            self.status, GOOD if self.status.startswith("TRACK") else YEL)
         msg = f"{self.status}   {self.drive[0]:+.2f} m/s"
         tw = self.font(30).size(msg)[0]
         chip = self.pg.Rect(1096 - tw - 28, 115, tw + 28, 40)
@@ -1544,7 +1597,7 @@ class App:
         self.draw_thermal(60, 166, 276, 290, t, pc.hot_spot(t), glide, now)
         self.draw_depth(*TOF_RECT, calm, now)
         self.draw_light(944, 166, 276, 290, spec, now)
-        self.draw_contact(944, 466, 276, 278, fix, rad, heat, zones, t, now)
+        self.draw_contact(*CONTACT_RECT, fix, rad, heat, zones, t, now)
         if hdg is None:
             pg.draw.rect(self.screen, BLK, (346, 166, 588, 76), border_radius=8)
             self.text("NO COMPASS", 30, FAINT, 640, 204, "center")
@@ -1830,18 +1883,29 @@ class App:
                 i = t.index(max(t))
                 col, row, peak, warm = i % 8, i // 8, t[i], False
         pg.draw.rect(s, YEL_DIM, (ix - 1, iy - 1, n + 2, n + 2), 2)
+        self.cell_mark(ix, iy, n, col, row, f"{pc.c_to_f(peak):.0f}°F", INK if warm else MUTED)
+
+    def cell_mark(self, ix: int, iy: int, n: int, col: float, row: float, label: str, mark, room: int = 70,
+                  plate: bool = False) -> None:
+        """A crosshair on one spot of an 8x8 picture (n pixels square at ix, iy; col and row 0..7, fractions allowed)
+        and a label beside it, on the side with `room` pixels to spare. plate: the label stands on a black plate, for
+        a picture that is white round the spot."""
+        pg, s = self.pg, self.screen
         px, py = int(ix + (col + 0.5) / 8 * n), int(iy + (row + 0.5) / 8 * n)
         s.set_clip(pg.Rect(ix, iy, n, n))
-        mark = INK if warm else MUTED
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             pg.draw.line(s, BLK, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 5)
             pg.draw.line(s, mark, (px + dx * 9, py + dy * 9), (px + dx * 24, py + dy * 24), 2)
         pg.draw.circle(s, mark, (px, py), 9, 2)
         s.set_clip(None)
-        left = px > ix + n - 70                                # the label goes where there is room
+        left = px > ix + n - room                              # the label goes where there is room
         lx, ly = (px - 14 if left else px + 14), (py + 30 if py < iy + 40 else py - 22)
+        anchor = "midright" if left else "midleft"
+        if plate:
+            r = self.font(28).render(label, True, INK).get_rect(**{anchor: (lx, ly)})
+            pg.draw.rect(s, BLK, r.inflate(12, 2), border_radius=4)
         for ox, oy, c2 in ((1, 2, BLK), (0, 0, INK)):
-            self.text(f"{pc.c_to_f(peak):.0f}°F", 28, c2, lx + ox, ly + oy, "midright" if left else "midleft")
+            self.text(label, 28, c2, lx + ox, ly + oy, anchor)
 
     def tof_height(self) -> float:
         """The ToF's height above the floor: deck.json "tof_height_m", else the default. It decides which returns are
@@ -1855,17 +1919,45 @@ class App:
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_SELF_M
 
     def draw_depth(self, x: int, y: int, w: int, h: int, calm, now: float) -> None:
-        """The ToF card: the drive view, and how far the rover's path is open. A tap opens it out (draw_tof_big)."""
+        """The ToF card: the 8x8 frame as a smooth picture of distance, like the thermal card beside it but in greys:
+        white is nearest, black is furthest, and black too where a zone read nothing or read the rover's own nose
+        (perception.depth_shade; the scale is fixed, so a thing coming nearer gets brighter). It is drawn from the
+        steadied frame, each zone's grey eased to it, so it does not flash. A crosshair marks the nearest thing in the way with its distance; the
+        header says how far the rover's path is open. A tap opens the drive view out (draw_tof_big)."""
+        pg, s = self.pg, self.screen
+        n = 230
+        ix, iy = x + (w - n) // 2, y + 40
         if calm is None:
             self.card(x, y, w, h, "ToF DEPTH")
-            self.text(self.link.senses.why_not("tof", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
+            self.depth_px = None
+            pg.draw.rect(s, (28, 27, 23), (ix, iy, n, n), border_radius=6)
+            self.text(self.link.senses.why_not("tof", now), 26, FAINT, ix + n // 2, iy + n // 2, "center")
             return
         said, what = calm.said, calm.what
         if said is None:
             self.card(x, y, w, h, "ToF DEPTH", "OPEN", GOOD)
         else:
             self.card(x, y, w, h, "ToF DEPTH", f"{'DROP ' if what == 'drop' else ''}{said:.2f} m", BAD if what == "drop" else INK)
-        self.drive_scene(self.pg.Rect(x + 8, y + 40, w - 16, h - 48), calm, False)
+        goal = [pc.depth_shade(z.x * 1000.0) if z and z.kind != "self" else 0.0 for z in calm.zones]
+        was, at = self.depth_px or (goal, now)
+        px = [pc.ease(a, b, min(0.25, now - at), pc.TOF_FADE_S) for a, b in zip(was, goal)]
+        self.depth_px = (px, now)
+        key = tuple(int(v * 255) for v in px)
+        if self.depth_img[0] != key:
+            small = pg.Surface((8, 8))
+            for i, v in enumerate(key):
+                small.set_at((i % 8, i // 8), (v, v, v))
+            self.depth_img = (key, pg.transform.smoothscale(small, (n, n)))
+        s.blit(self.depth_img[1], (ix, iy))
+        pg.draw.rect(s, YEL_DIM, (ix - 1, iy - 1, n + 2, n + 2), 2)
+        walls = [i for i, z in enumerate(calm.zones) if z and z.kind == "wall"]
+        if not walls:                                          # nothing in the way: nothing to mark
+            self.glide("depth_col", None, now)
+            self.glide("depth_row", None, now)
+            return
+        i = min(walls, key=lambda j: calm.zones[j].x)
+        self.cell_mark(ix, iy, n, self.glide("depth_col", i % 8, now), self.glide("depth_row", i // 8, now),
+                       f"{calm.zones[i].x:.2f} m", INK, room=100, plate=True)
 
     def draw_tof_big(self, calm, fix: dict, hot, rad, any_data: bool, now: float, foot: str) -> None:
         """The ToF card opened out between the two caution tapes: the drive view on the left, the plan on the right."""
@@ -2042,27 +2134,41 @@ class App:
         self.text("nm, SHARE OF COLOUR", 20, FAINT, sx, sy + tall + 6)
 
     def draw_contact(self, x: int, y: int, w: int, h: int, fix: dict, rad, hot, d, t, now: float) -> None:
-        """What the sensors add up to: how many agree, the range, and each sensor's own word."""
+        """What the sensors add up to: how many agree, the range, and each sensor's own word. The key in its top
+        right corner is the tracking spin (a tap anywhere on the card: toggle_track): off, the seconds to its next
+        burst, or what the burst is doing; the small line under the motion says what the last burst came to."""
         pg, s = self.pg, self.screen
         sn = self.link.senses
         n = fix.get("hold", fix["agree"])                     # the level is held HOLD_S, so it does not flicker
         col = (FAINT, YEL, OD_COL, GOOD)[n]
-        self.card(x, y, w, h, "CONTACT", f"{fix['agree']} OF 3 AGREE", col if n else MUTED)
+        self.card(x, y, w, h, "CONTACT")
+        tsp = self.tspin
+        due = tsp.due_in(now)
+        word = "TRACK OFF" if not tsp.on else f"TRACK {math.ceil(due):.0f} s" if due is not None else \
+            {ts.TURN: "TURNING", ts.LOOK: "LOOKING", ts.CREEP: "MOVING"}.get(tsp.phase, "TRACK ON")
+        pg.draw.rect(s, GOOD if tsp.on else CHIP, (x + w - 136, y + 5, 128, 28), border_radius=6)
+        self.text(word, 24, BLK if tsp.on else INK, x + w - 72, y + 19, "center")
+        if tsp.on:
+            pg.draw.rect(s, GOOD, (x, y, w, h), 2, border_radius=8)
         self.lamp(x + 32, y + 68, col if n else MUTED, n > 0, r=11)
         self.text(fix["level"], 40, col, x + 62, y + 69, "midleft")
+        self.text(f"{fix['agree']} OF 3 AGREE", 22, col if n else MUTED, x + w - 12, y + 108, "midright")
         if fix["range"] is not None:
             approx = "~" if fix.get("range_src") == "size" else ""   # from the warm blob's width: rough
             self.text(f"{approx}{fix['range']:.1f} m", 64, INK, x + 14, y + 96)
-            self.text(fix.get("range_src", "").upper(), 22, FAINT, x + w - 12, y + 118, "midright")
+            self.text(fix.get("range_src", "").upper(), 22, FAINT, x + w - 12, y + 130, "midright")
         elif fix.get("last_range") is not None and fix.get("seen_s") is not None:
             self.text(f"{fix['last_range']:.1f} m", 64, FAINT, x + 14, y + 96)
         else:
             self.text("-- m", 64, FAINT, x + 14, y + 96)
         people = fix.get("people", 0)
-        self.text(fix["what"] + (f"  ({people} WARM)" if people > 1 else ""), 28, col, x + 14, y + 148)
-        self.text(fix["motion"], 26, INK, x + 14, y + 174)
-        if fix.get("note"):
-            self.text(fix["note"], 20, FAINT, x + 14, y + 196)
+        self.text(fix["what"] + (f"  ({people} WARM)" if people > 1 else ""), 28, col, x + 14, y + 145)
+        self.text(fix["motion"], 26, INK, x + 14, y + 170)
+        said = tsp.note if tsp.on else tsp.why                # the tracking spin's word, else the tracker's own
+        if said:
+            self.text("TRACK: " + said, 20, GOOD if tsp.on else AMBER, x + 14, y + 191)
+        elif fix.get("note"):
+            self.text(fix["note"], 20, FAINT, x + 14, y + 191)
         if rad is None:
             radar = sn.why_not("rad", now)
         elif not fix.get("parked", True):
@@ -2184,7 +2290,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan", "track"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -2284,10 +2390,13 @@ def main() -> None:
                 else:
                     app.handle(e)
             if args.shot and frames == 5:
-                if args.scenario in ("data", "scope"):
-                    app.mode = args.scenario
+                if args.scenario in ("data", "scope", "track"):
+                    app.mode = "scope" if args.scenario == "track" else args.scenario
                 elif args.scenario in ("tof", "scan"):     # the SCOPE page with its ToF card opened out
                     app.mode, app.tof_big = "scope", True
+            if args.shot and args.scenario == "track" and frames == 60:   # ... with the tracking spin switched on
+                app.need_release = False
+                app.toggle_track()
             if args.shot and args.scenario == "scan" and frames == 140:   # ... after a scan spin of the demo room
                 app.scan, app.scan_from = pc.Scan(), link.turned
                 for off in range(0, 366, 8):
@@ -2305,7 +2414,7 @@ def main() -> None:
             app.draw()
             pygame.display.flip()
             frames += 1
-            if args.shot and frames >= (150 if args.scenario in ("scope", "tof", "scan") else 40):   # the scope waits for its readings
+            if args.shot and frames >= (150 if args.scenario in ("scope", "tof", "scan", "track") else 40):   # the scope waits for its readings
                 pygame.image.save(screen, args.shot)
                 print(f"saved {args.shot} status={app.status!r} link_ok={link.ok} err={link.err!r} drive={app.drive}")
                 break

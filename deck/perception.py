@@ -224,6 +224,13 @@ def tof_ahead(zones, half: float = PATH_HALF_M) -> tuple:
     return best
 
 
+def depth_shade(mm) -> float:
+    """How bright the ToF DEPTH card draws a reading, 0 (black) to 1 (white): white at the lens, black at the sensor's
+    reach (TOF_NONE_MM) and for a zone that read nothing. The square root gives the near distances, the ones that
+    matter when driving, most of the greys: 0.25 m is 0.75, 1 m is 0.5, 2.25 m is 0.25."""
+    return 1.0 - math.sqrt(mm / TOF_NONE_MM) if tof_ok(mm) else 0.0
+
+
 def ease(shown: Optional[float], goal: float, dt: float, tau=TOF_EASE_S) -> float:
     """`shown` moved toward `goal` over dt seconds: an exponential glide, quicker when the goal is the nearer one.
     tau = (seconds when coming nearer, seconds when going away), or one number for both."""

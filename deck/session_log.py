@@ -95,6 +95,9 @@ class SessionLog:
         pad = getattr(app.pad, "name", None) if app.pad else None
         now = {"link": "ok" if link.ok else "down", "err": link.err, "page": app.mode, "status": app.status,
                "estop": app.estop, "pad": pad, "focus": getattr(app, "focused", True)}
+        tsp = getattr(app, "tspin", None)              # the tracking spin: each burst's steps and what it came to
+        if tsp is not None:
+            now["track"] = f"{tsp.phase}: {tsp.note or tsp.why}".rstrip(": ")
         changed = {k: v for k, v in now.items() if self._last.get(k, object()) != v}
         if changed:
             self.line("STATE " + " ".join(f"{k}={v!r}" for k, v in changed.items()))
