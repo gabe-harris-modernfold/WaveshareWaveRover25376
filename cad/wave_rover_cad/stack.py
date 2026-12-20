@@ -19,7 +19,7 @@ import math
 
 import cadquery as cq
 
-from . import battery_holder, expansion_plate
+from . import battery_holder, expansion_plate, hood_sensors
 from .geom import box, cyl, prism_xy, union_all
 from .params import Params
 
@@ -317,7 +317,7 @@ def _xz_prism(pts: list[tuple[float, float]], y0: float, y1: float) -> cq.Shape:
 
 
 def nose(p: Params, hood: cq.Shape) -> cq.Shape:
-    """Slope the hood's front back from the knee to the lid (the LiDAR stays put), and add the concave lens funnel."""
+    """Slope the hood's front back from the knee to the lid (the LiDAR stays put)."""
     from shapely.geometry import Polygon
 
     s = p.stack
@@ -335,20 +335,7 @@ def nose(p: Params, hood: cq.Shape) -> cq.Shape:
     tt = s.wrap_t
     panel = _xz_prism([(x1, za), (xt, zt), (xt - n[0] * tt, zt - n[1] * tt), (x1 - n[0] * tt, za - n[1] * tt)], -200, 200)
     panel = panel.intersect(prism_xy(list(outline.exterior.coords)[:-1], za - 5, zt))
-    hood = union_all([hood, panel])
-    # lens funnel: a cone shell from just ahead of the lens out to the front face, then bored through
-    lx, ly, lz = s.lens
-    xs = lx + 0.5
-    xb = x1 + 2.0
-    r0 = s.lens_hole / 2
-    k = math.tan(math.radians(s.lens_fov / 2))
-    rb = r0 + (xb - xs) * k
-    dt = tt / math.cos(math.radians(s.lens_fov / 2))
-    outer_cone = cq.Solid.makeCone(r0 + dt, rb + dt, xb - xs, cq.Vector(xs, ly, lz), cq.Vector(1, 0, 0))
-    shell = outer_cone.intersect(box(x1 - 50, ly, lz, 100, 100, 100)).cut(ahead)   # keep it inside the front and the nose
-    hood = union_all([hood, shell])
-    bore = cq.Solid.makeCone(r0 - k, rb + 2 * k, xb - xs + 2, cq.Vector(xs - 1, ly, lz), cq.Vector(1, 0, 0))
-    return hood.cut(bore)
+    return union_all([hood, panel])
 
 
 def key_hole_z(p: Params, x: float, y: float = 0.0) -> float:
@@ -621,6 +608,7 @@ def lidar_deck(p: Params) -> cq.Shape:
         deck = union_all([deck, rim(p)])
     if sealed(p):
         deck = nose(p, deck)
+        deck = hood_sensors.apply(p, deck)   # ToF / thermal / spectral windows and mounts, radar channel, eye plinth
         for win in windows(p):
             if win["axis"] == "n":
                 cuts.append(_window_box(win, 20, offset=5))
@@ -700,6 +688,8 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
         for name, shape in (covers(p).items() if p.stack.covers else ()):
             out[name] = (shape, TPU_C, TPU_DENSITY)
         out["stack_gasket"] = (gasket(p), GASKET_C, 0.15)
+        if hood_sensors.active(p) and p.sensors.eyes:
+            out["stack_eye_cover"] = (hood_sensors.eye_cover(p), hood_sensors.COVER_C, PETG_DENSITY)
     return out
 
 

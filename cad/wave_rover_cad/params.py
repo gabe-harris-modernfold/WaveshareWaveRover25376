@@ -547,7 +547,7 @@ class Stack:
     # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
     # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.
     # What is NOT in the trace is set here.
-    style: str = "box"              # "box" = the straight-walled hood with the sloped nose and lens funnel (the chosen
+    style: str = "box"              # "box" = the straight-walled hood with the sloped nose (the chosen
     #                                 prototype, owner 2026-12-17); "pod" = the traced concept shell (the pod_* params below)
     pod_corner: float = 10.0        # rear plan corner r (no top view in the render: chosen)
     pod_nose_n: tuple[tuple[float, float], ...] = ((95.0, 8.0), (101.0, 3.0), (120.0, 3.6), (170.0, 3.6))   # (z, n): the
@@ -575,10 +575,6 @@ class Stack:
     #                                 (D500 body top 184.0; the head and its window band 185.6..195.6 stay clear)
     nose: tuple[float, float] = (123.0, 32.0)   # sloped front: height above the ground where the vertical front wall
     #                                 turns back, and x where the slope meets the lid top (ahead of the LiDAR pad, x ≤ 30)
-    lens: tuple[float, float, float] = (57.0, 0.0, 107.9)   # ⚠️ camera lens front, in the expansion plate's front-flange
-    #                                 window (EPFV window centre, 12.5 below the plate top; flange front face x 56)
-    lens_hole: float = 14.0         # ⚠️ funnel's small end, just ahead of the lens
-    lens_fov: float = 90.0          # funnel's included angle: the concave recess flares so it doesn't block the view
     covers: bool = False            # TPU covers (window plugs, cable grommet, hex-key caps). Off (owner, 2026-12-18): the
     #                                 key holes and the mount's cable slot stay open
     plug: tuple[float, float, float] = (0.05, 3.0, 1.5)   # TPU covers: fit clearance ⚠️ (friction fit), flange, flange t
@@ -640,6 +636,279 @@ class Payload:
 
 
 @dataclass
+class AS7341Board:
+    """Generic AS7341 11-channel spectral breakout (Amazon), the owned board. Not placed on the rover yet (mount not
+    chosen, docs/subsystems/sensors/README.md); `cad/as7341.py` builds it on its own.
+
+    Board frame: origin at the mounting hole's centre on the SENSOR face, +z out of the sensor face (the way it looks),
+    +y towards the sensor edge, header edge at -y. Looking at the sensor face: SDA on the left (-x), GND on the right.
+    Owner photos: docs/images/as7341/owned-board-front.webp (sensor face), owned-board-back.jpg (component side).
+    ⚠️ = read off those photos (≈ 31 px/mm on the front photo) or a standard part size, not measured.
+    """
+
+    size: tuple[float, float] = (15.0, 20.0)   # x, y. Owner calipers 2026-12-19 (listing drawing: 15 × 19.7)
+    pcb_t: float = 1.6              # ⚠️ standard FR-4
+    corner_r: float = 1.0           # ⚠️ photo
+    hole_d: float = 3.0             # owner calipers 2026-12-19 (M2.5 passes; M3 needs Ø3.2)
+    hole_from_header_edge: float = 11.2   # listing drawing; matches the front photo (11.0 ± 0.3)
+    hole_x: float = 0.0             # centred left-right (listing drawing)
+    # sensor face (+z)
+    chip: tuple[float, float, float] = (2.0, 3.1, 1.0)   # AS7341 OLGA-8, x, y, h: datasheet 3.1 × 2 × 1 mm. Long
+    #                                 side along y ⚠️ (photo)
+    chip_from_top: float = 2.4      # ⚠️ chip centre from the sensor edge (photo: chip top ≈ 0.8 from the edge)
+    led: tuple[float, float, float] = (1.25, 2.0, 0.8)   # ⚠️ white SMD LED, 0805 size from the photo, long side along y
+    led_dx: float = 2.7             # ⚠️ LED centres either side of the chip (photo ±2.6..2.8)
+    # headers: 2.54 mm pitch, short ends soldered on the sensor face, plastic body and long pins on the back (photos)
+    pitch: float = 2.54
+    row_from_header_edge: float = 1.9   # ⚠️ 4-pin row (SDA SCL VCC GND) centre line from the header edge (photo)
+    row_x: float = 0.0              # ⚠️ 4-pin row centred left-right (photo: within 0.4)
+    side_x: float = -6.0            # ⚠️ 2-pin (GPIO, INT) column, left of SDA seen from the sensor face (photo)
+    side_from_header_edge: float = 4.44  # ⚠️ lower pin of the 2-pin column from the header edge: one pitch above the
+    #                                 4-pin row (front photo: pads 2.7 and 5.3 above the row)
+    header_body_h: float = 2.5      # standard pin-header plastic body
+    pin: tuple[float, float, float] = (0.64, 6.0, 1.0)   # square pin side, length past the body (back), stub past the
+    #                                 sensor face incl. solder ⚠️ (photo: clipped, small solder cones)
+    solder_d: float = 1.7           # ⚠️ solder cone base Ø on the sensor face
+    plug: bool = True               # draw the Dupont housing on the 4 pins (it is on there in the back photo)
+    plug_h: float = 14.0            # standard 1-row Dupont housing length; the wires leave its end straight
+    # back face (-z): (name, x, y, lx, ly, h) with x, y from the BOARD CENTRE as seen from the sensor face (the back
+    # photo mirrored). All ⚠️: read off the back photo, which is taken at a steep angle, and nudged clear of the headers
+    back_parts: tuple[tuple[str, float, float, float, float, float], ...] = (
+        ("rn_103_a", 5.6, 6.9, 1.6, 3.2, 0.5),    # 4 × 10 k resistor array, marked 103 (I²C pull-ups)
+        ("rn_103_b", 5.6, 2.8, 1.6, 3.2, 0.5),
+        ("cap_big", 5.6, -2.2, 3.2, 1.6, 1.6),    # 1206-size part, likely the input capacitor
+        ("sot23_a", 5.3, -5.0, 2.9, 2.4, 1.1),    # regulator (AP7312-type in the Adafruit ref.)
+        ("sot23_b", 2.4, -5.0, 2.9, 2.8, 1.1),    # 6-lead: dual MOSFET level shifter (BSS138-type in the Adafruit ref.)
+        ("sot23_c", -1.4, -5.0, 2.9, 2.8, 1.1),
+        ("c_0402", -5.1, 5.7, 1.0, 0.5, 0.5),
+        ("c_0805_a", -4.6, 3.3, 2.0, 1.25, 0.9),
+        ("c_0805_b", -4.6, 1.4, 2.0, 1.25, 0.9),
+        ("c_1206", -4.4, -0.6, 3.2, 1.6, 1.2),
+        ("c_0805_c", -3.3, -2.9, 2.0, 1.25, 0.9),
+    )
+
+
+@dataclass
+class HoodSensors:
+    """Sensor mounts in the sealed box hood's front piece (wave_rover_cad/hood_sensors.py). Placed and fit-checked against
+    this model on 2026-12-19 around the expansion plate as mounted (owner: "work around the plate"). Board frames: a
+    across the board, b up its face from the bottom edge, origin on the board's outer face."""
+
+    enabled: bool = True
+    clr: float = 0.3                # fit clearance round boards in rails, pockets and the eye cover ⚠️
+    rail: tuple[float, float, float] = (2.0, 1.2, 1.9)   # card rails: wall, grip over the PCB edge, slot width (PCB 1.6)
+    # SEN0628 8×8 ToF (DFRobot dimension drawing). UPSIDE DOWN (probe edge at the bottom): its J1 (PH2.0, 6.4 tall, 14.3..19.8
+    # from the probe edge) and plug then sit in the plate flange's camera opening and the cable goes straight back through it
+    tof: bool = True
+    tof_z: float = 94.0             # probe edge height. J1 at z 108.3..113.8 (flange neck/window half-width ≥ 7.4 there);
+    #                                 the tab top (121.5) stays under the knee (123)
+    tof_gap: float = 3.4            # PCB outer face behind the wall's inner face: the USB-C on the tab stands 3.2
+    tof_board: tuple[float, float, float, float] = (42.0, 22.0, 22.0, 5.5)   # body width, height, USB tab width, height
+    tof_holes: tuple[tuple[float, float], ...] = ((17.5, 3.5), (-17.5, 3.5), (17.5, 18.5), (-17.5, 18.5))   # Ø3.1 corner and
+    #                                 side holes, (a, b from the probe edge); drawing: 35 apart, 3.5 from the edge, 15 lower
+    tof_boss: tuple[float, float, float] = (6.0, 2.7, 4.0)   # boss Ø, M3 self-tapping pilot Ø, depth from the PCB face
+    #                                 (0.6 of the wall left; M3 × 5 ⚠️)
+    tof_probe_b: float = 2.3        # ⚠️ VL53L7CX (6.4 × 3.0 × 1.75) centre from the probe edge: drawing puts it at the edge
+    tof_window: tuple[float, float] = (13.0, 9.0)   # probe window: 60° × 60° (90° diagonal) past a 2.9 deep opening ⚠️
+    tof_usb: str = "pocket"         # USB-C on the tab: "pocket" (0.6 relief in the wall) or "open" (plug from outside)
+    # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, in card rails, header edge
+    # at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
+    amg: bool = True
+    amg_pos: tuple[float, float] = (42.5, 92.0)     # board centre y, header edge z. Outer board edge 0.3 off the side wall
+    amg_gap: float = 4.8            # PCB face behind the wall's inner face (Grid-EYE package 4.3 proud); at this depth the
+    #                                 side wall's front corner (r 4.8 inside) no longer narrows the space
+    amg_window: float = 10.0        # round window Ø (60° × 60°)
+    # AS7341: rover's right (mirror of the AMG), facing forward, board from Params.as7341 (header edge at the bottom)
+    as7341: bool = True
+    as_pos: tuple[float, float] = (-42.5, 93.0)     # board centre y, header edge z
+    as_gap: float = 4.8
+    as_window: tuple[float, float] = (11.0, 7.0)    # slot over the chip and its two LEDs: width, height
+    as_boss: tuple[float, float] = (5.0, 2.1)       # standoff from the wall to the Ø3 hole: Ø, M2.5 self-tapping pilot.
+    #                                 Not card rails: the 2-pin header and back parts reach within 0.3 of the side edges.
+    #                                 M2.5 screw from behind: its Ø4.5 head clears the back parts (nearest at x −2.8, +4.8)
+    # C4001 SEN0610 mmWave radar: above the plate, rover's left, behind the slope, leaning back. Sees through the PETG.
+    radar: bool = True
+    radar_board: tuple[float, float, float] = (22.0, 30.0, 1.6)   # product page; PCB t ⚠️
+    radar_pos: tuple[float, float, float] = (42.0, 40.0, 124.7)   # front face, bottom-edge centre (0.5 above the carrier)
+    radar_tilt: float = 20.0        # beam above horizontal (the board leans back by as much)
+    radar_back: float = 8.0         # ⚠️ ASSUMED depth behind the PCB (Gravity PH2.0 + plug): measure it
+    # JD RGB eyes (EZ-Robot "Revolution Eyes" board), on a plinth proud of the nose slope, upright (connector edge down)
+    eyes: bool = True
+    eye_board: tuple[float, float, float, float] = (66.0, 33.0, 1.6, 1.9)   # owner calipers 2026-12-19: width, height;
+    #                                 PCB t ⚠️, 3528 LED height ⚠️. The back is flat except the connector
+    eye_s: float = 21.0             # board bottom edge, mm up the slope from the knee. Lower and the board's corners and
+    #                                 the cover's standoffs reach the roof-screw driver paths (x ≥ 58.5 at y ±28)
+    eye_proud: float = 4.0          # board back above the slope's outer face: the 6 deep connector then clears the holder's
+    #                                 USB-A (1.6 under the slope skin) by about 0.9
+    eye_holes: tuple[float, float, float] = (29.7, 13.2, 5.0)   # ±a, ±b of the four holes from the board centre ⚠️ photo
+    #                                 (≈ 3.3 in from each edge); Ø owner calipers
+    eye_leds: tuple[float, float, float] = (19.5, 7.7, 7.7)     # ⚠️ photo: eye centres ±a, LED pitch across and up
+    eye_led_b: float = 16.9         # ⚠️ photo: middle LED row above the connector edge
+    eye_led_hole: float = 3.2       # hole in the cover over each LED; 0 = solid skin (the LEDs glow through it)
+    eye_conn: tuple[float, float, float, float] = (14.0, 7.0, 6.0, 0.7)   # back connector + side-entry plug envelope:
+    #                                 width, height from the bottom edge, depth, centre a. ⚠️ owner: allow 18 for the cable
+    eye_wall: float = 1.2           # plinth and cover walls
+    eye_cover_t: float = 1.2
+    eye_boss: tuple[float, float, float] = (7.0, 2.7, 5.0)   # plinth boss / cover standoff Ø, M3 pilot Ø, pilot depth
+    # stock 0.91" OLED (Params.oled, 46.28 × 14): centre of the REAR wall (the rear piece), landscape, display facing back,
+    # its +x end (driver end ⚠️) to the rover's right. The front wall has no 14 mm strip left (ToF up to z 116, knee 123)
+    oled: bool = True
+    oled_z: float = 145.0           # board centre height. Its back (socket, plug, 8 wire stub: 19 deep, to x −43) then
+    #                                 passes 3.6 over the holder's cell clips (z 141.3 at x −49.6); its ends (y ±23.1) clear
+    #                                 the rear roof-screw driver paths by 1.3
+    oled_gap: float = 3.0           # PCB display face behind the wall's inner face: the glass (1.5 proud) sits 1.5 back in
+    #                                 its window, and the bosses get 3.9 of thread
+    oled_boss: tuple[float, float] = (5.5, 2.1)     # standoff Ø, M2.5 self-tapping pilot Ø (the holes are Ø3.0)
+
+
+@dataclass
+class AMG8833Board:
+    """Generic GY-AMG8833 8×8 thermal IR breakout (Teyleten Robot, Amazon), the owned board. Not placed on the rover yet
+    (mount not chosen, docs/subsystems/sensors/README.md); `cad/amg8833.py` builds it on its own.
+
+    Board frame: origin midway between the two mounting holes, on the SENSOR face, +z out of the sensor face (the way
+    it looks), +y towards the hole edge, header edge at -y. Looking at the sensor face: VIN on the left (-x), AD0 on
+    the right. Owner photos: docs/images/amg8833/owned-board-front.jpg (sensor face), owned-board-back.png (component
+    side). ⚠️ = read off those photos and the listing photo, or a standard part size, not measured.
+    """
+
+    size: tuple[float, float] = (18.0, 17.5)   # x (header edge), y. Owner calipers 2026-12-19
+    pcb_t: float = 1.6              # ⚠️ standard FR-4
+    corner_r: float = 1.0           # ⚠️ photo
+    hole_d: float = 3.0             # owner calipers 2026-12-19 (M2.5 passes; M3 needs Ø3.2)
+    hole_from_side: float = 2.5     # hole centres from the side edges: owner 2026-12-19, 1 mm of board between the
+    #                                 edge and the Ø3 hole. Both holes on the corners away from the header (back photo)
+    hole_from_top: float = 2.5      # hole centres from the edge opposite the header: owner 2026-12-19, 1 mm edge to hole
+    # sensor face (+z): Panasonic Grid-EYE package (hardware/datasheets/AMG8833_GridEYE_Panasonic.pdf p. 5 drawing)
+    can: tuple[float, float, float] = (8.0, 11.6, 4.3)   # x, y, h: package 8.0 × 11.6 × 4.3 mm, long side along y
+    #                                 (photos: can upright, header at the bottom)
+    can_base_h: float = 1.2         # ⚠️ base flange height (drawing side view)
+    can_cap: tuple[float, float] = (5.7, 9.5)   # ⚠️ raised cap x, y (drawing, scaled from the 8.0 width)
+    can_x: float = 0.0              # ⚠️ centred: it has to be, to fit between the holes
+    can_from_top: float = 1.0       # ⚠️ can's top end from the hole edge (front photo ≈ 0.9)
+    lens: tuple[float, float] = (2.9, 2.6)   # ⚠️ lens window x, y (drawing)
+    lens_from_can_end: float = 3.66  # ⚠️ lens centre from the can's top end (drawing: lens is off-centre)
+    # headers: 2.54 mm pitch, short ends soldered on the sensor face, plastic body and long pins on the back (photos)
+    pins_order: tuple[str, ...] = ("VIN", "GND", "SCL", "SDA", "INT", "AD0")   # left to right from the sensor face
+    #                                 (listing photo silkscreen; front photo shows AD0 at the right)
+    pitch: float = 2.54
+    row_from_header_edge: float = 1.8   # ⚠️ row centre line from the header edge (front photo)
+    header_body_h: float = 2.5      # standard pin-header plastic body
+    pin: tuple[float, float, float] = (0.64, 6.0, 1.0)   # square pin side, length past the body (back), stub past the
+    #                                 sensor face incl. solder ⚠️
+    solder_d: float = 1.7           # ⚠️ solder cone base Ø on the sensor face
+    plug: bool = True               # draw the single Dupont housings on the plugged pins (on there in the back photo)
+    plugged: tuple[str, ...] = ("VIN", "GND", "SCL", "SDA", "INT")   # ⚠️ back photo: five wires, the pin at the AD0
+    #                                 end looks bare. The sensors doc says AD0 is tied to 3.3 V: check which pin is free
+    plug_h: float = 14.0            # standard Dupont housing length; the wires leave its end straight
+    # back face (-z): (name, x, y, lx, ly, h) with x, y from the BOARD CENTRE as seen from the sensor face (the back
+    # photo mirrored). All ⚠️: read off the back photo, which is taken at a steep angle, and kept clear of the headers
+    back_parts: tuple[tuple[str, float, float, float, float, float], ...] = (
+        ("r_a", 1.5, 2.5, 1.6, 0.8, 0.5),         # 0603 column (pull-ups / dividers)
+        ("r_b", 1.5, 0.8, 1.6, 0.8, 0.5),
+        ("r_c", 1.5, -0.9, 1.6, 0.8, 0.5),
+        ("u_reg", 1.2, -2.7, 2.9, 2.8, 1.1),      # SOT-23-5 3.3 V regulator
+        ("c_a", 4.2, -3.0, 2.0, 1.25, 0.9),       # 0805 caps
+        ("c_b", 4.2, -4.5, 2.0, 1.25, 0.9),
+        ("q_mos", -1.8, -3.5, 2.9, 2.8, 1.1),     # SOT-23-6 dual MOSFET (I²C level shifter)
+        ("r_d", -5.3, 1.2, 1.6, 0.8, 0.5),        # 0603 column
+        ("r_e", -5.3, -0.3, 1.6, 0.8, 0.5),
+        ("r_f", -5.3, -1.8, 1.6, 0.8, 0.5),
+        ("r_g", -5.8, -3.6, 1.6, 0.8, 0.5),
+    )
+
+
+@dataclass
+class OLEDBoard:
+    """Waveshare 0.91" SSD1306 128 × 32 OLED module (the one that comes with the rover, BOM #9), the owned board.
+    `cad/oled.py` builds it on its own.
+
+    Board frame: origin midway between the two mounting holes, on the DISPLAY face of the PCB, +z out of the display,
+    +x along the long side, +y across it. Looking at the display: the glass's FPC/driver end and the connector are at
+    +x ⚠️ (which end is which is not confirmed). Owner photos: docs/images/oled/owned-board-back.webp (component side,
+    PH2.0 plug), owned-board-front.jpg (display). ⚠️ = read off those photos (steep angles) or a standard part size.
+    """
+
+    size: tuple[float, float] = (46.28, 14.0)   # x, y. Owner calipers 2026-12-19
+    pcb_t: float = 1.6              # ⚠️ standard FR-4
+    corner_r: float = 1.0           # ⚠️ photo
+    hole_d: float = 3.0             # owner calipers 2026-12-19 (M2.5 passes; M3 needs Ø3.2)
+    hole_from_end: float = 3.2      # hole centres from the short edges: owner 2026-12-19, 1.7 mm from the board edge to
+    #                                 the hole edge (+ radius 1.5). Centred across the board ⚠️ (photos)
+    # display face (+z): the glass sits on the PCB, the frame around it reads as a raised black border in the photos
+    glass: tuple[float, float, float] = (30.0, 12.0, 1.2)   # x, y owner calipers 2026-12-19; thickness ⚠️ (typical
+    #                                 0.91" 128 × 32 panel: 30.0 × 11.5 × 1.2)
+    glass_x: float = 0.0            # ⚠️ centred between the holes (front photo)
+    tape_t: float = 0.3             # ⚠️ foam tape under the glass
+    active: tuple[float, float] = (22.38, 5.58)   # ⚠️ active area of the typical 0.91" 128 × 32 panel
+    active_dx: float = -1.8         # ⚠️ active-area centre from the glass centre, away from the driver end
+    driver_strip: float = 4.0       # ⚠️ dark band at the glass's +x end (driver IC under the FPC, front photo)
+    fpc: tuple[float, float] = (8.0, 0.15)   # ⚠️ flex tail width (y) and thickness, bent from the glass end to the PCB
+    # back face (-z): 4-pin PH2.0 socket, pins along x (3V3 at one end, GND at the other: silkscreen in the back photo)
+    conn_x: float = 3.5             # ⚠️ socket centre from the origin, seen from the display (back photo: left of
+    #                                 centre seen from the back)
+    conn_y: float = 0.5             # ⚠️
+    conn: tuple[float, float, float] = (9.9, 4.5, 6.0)   # PH2.0 4P top-entry socket (JST B4B-PH-K) body x, y, h ⚠️
+    #                                 (top or side entry not confirmed; the wires leave away from the board)
+    plug: bool = True               # draw the PHR-4 plug and the wire stubs (it is plugged in on the photos)
+    plug_above: float = 3.5         # ⚠️ how far the mated plug stands above the socket
+    wire_stub: float = 8.0          # ⚠️ straight wire before the bend; a mount needs this much clear behind the board
+    wire_d: float = 1.1             # ⚠️ 26 AWG-ish insulation
+    # back face parts: (name, x, y, lx, ly, h), x, y from the BOARD CENTRE as seen from the display (the back photo
+    # mirrored). All ⚠️ from the back photo, which is taken at a steep angle
+    back_parts: tuple[tuple[str, float, float, float, float, float], ...] = (
+        ("u_sot23", 4.0, -4.9, 2.9, 2.4, 1.1),    # 3-lead part below the socket
+        ("c_end", 15.0, -2.5, 2.0, 1.25, 0.9),    # 0805 by the logo end
+        ("r_col", -11.0, 1.0, 1.6, 8.0, 0.5),     # column of small parts (5 × 0603 or an array)
+        ("c_pair_a", -5.0, -4.2, 1.25, 2.0, 0.9), # two 0805s side by side
+        ("c_pair_b", -7.2, -4.2, 1.25, 2.0, 0.9),
+    )
+
+
+@dataclass
+class I2CHubBoard:
+    """Generic blue "I2C Expansion Board" (passive 1-in, 10-out I²C splitter), the owned board. Not placed on the rover
+    yet; `cad/i2c_hub.py` builds it on its own.
+
+    Board frame: origin at the board centre on the HEADER face (silkscreen side), +z out of it, +y away from the input
+    header, so the right-angle input header is at -y. Looking at the header face with the input header at the bottom:
+    GND, VCC, SCL, SDA from left to right (-x to +x) on every row (owner 2026-12-19, silkscreen). The back has only
+    solder joints. Owner photos (2026-12-19, in the conversation): header face with Dupont housings on, and the back.
+    ⚠️ = read off those photos or a standard part size, not measured.
+    """
+
+    size: tuple[float, float] = (21.21, 40.0)   # x, y. Owner calipers 2026-12-19
+    pcb_t: float = 1.6              # ⚠️ standard FR-4
+    corner_r: float = 0.5           # ⚠️ photo
+    hole_d: float = 3.0             # owner 2026-12-19 (M2.5 passes; M3 needs Ø3.2)
+    hole_edge: float = 1.5          # owner 2026-12-19: 1.5 mm from the top and side edges, taken as board edge to hole
+    #                                 EDGE (centres 3.0 in; the back photo gives ≈ 3.0). Four holes, one per corner (photos)
+    ring_d: float = 4.7             # ⚠️ plated ring round each hole, both faces (back photo)
+    pins_order: tuple[str, ...] = ("GND", "VCC", "SCL", "SDA")   # -x to +x, input header at the bottom. Owner 2026-12-19
+    pitch: float = 2.54
+    ports: int = 10                 # rows of 4 straight pins (back photo: 10 × 4 joints)
+    # rows are centred on the board along y: 10 port rows, one empty pitch, the input row (back photo: 2 pitches from
+    # the last port row to the input row, 11 pitches row 1 to input, margins about equal at both ends)
+    input_gap: int = 2              # input row this many pitches below the nearest port row
+    header_body_h: float = 2.5      # standard pin-header plastic body
+    pin: tuple[float, float, float] = (0.64, 6.0, 1.0)   # square pin side, length above the body, tail past the back
+    #                                 incl. solder ⚠️ (back photo: trimmed joints)
+    solder_d: float = 1.7           # ⚠️ solder cone base Ø on the back
+    # input: 1 × 4 right-angle male header on the header face, pins pointing out past the -y edge (both photos: the tips
+    # show past the edge in the back photo)
+    ra_body: tuple[float, float] = (1.0, 2.5)    # ⚠️ body's inner face from the input row (outward, -y), body depth
+    ra_pin_z: float = 1.27          # ⚠️ horizontal pin centre line above the header face (standard 2.54 body on its side)
+    ra_pin_out: float = 6.0         # ⚠️ pin length past the body's outer face
+    plug: bool = True               # draw 1 × 4 Dupont housings on the ports in `plugged` (and on the input)
+    plugged: tuple[int, ...] = (1, 2, 3, 4, 5, 6)   # ports counted from the input end. Owner 2026-12-19: the six device
+    #                                 plugs sit together at the input end, the four empty ports at the far end
+    port_devices: tuple[str, ...] = ("AMG8833", "JD RGB Eyes", "C4001 radar", "SEN0628 ToF", "AS7341", "OLED")
+    #                                 device on each port in `plugged`, same order. Owner 2026-12-19
+    input_plug: bool = True         # 1 × 4 housing on the right-angle input: the P1 lead. Owner 2026-12-19
+    plug_h: float = 14.0            # standard Dupont housing length; the wires leave its end straight
+
+
+@dataclass
 class Params:
     wheels: Wheels = field(default_factory=Wheels)
     chassis: Chassis = field(default_factory=Chassis)
@@ -650,6 +919,11 @@ class Params:
     holder: BatteryHolder = field(default_factory=BatteryHolder)
     lidar: Lidar = field(default_factory=Lidar)
     stack: Stack = field(default_factory=Stack)
+    as7341: AS7341Board = field(default_factory=AS7341Board)
+    amg8833: AMG8833Board = field(default_factory=AMG8833Board)
+    oled: OLEDBoard = field(default_factory=OLEDBoard)
+    i2c_hub: I2CHubBoard = field(default_factory=I2CHubBoard)
+    sensors: HoodSensors = field(default_factory=HoodSensors)
 
     # ---- derived datums (base_footprint z) ----
     @property

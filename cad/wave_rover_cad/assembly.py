@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import cadquery as cq
 
-from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, lidar, shroud, stack, wheel
+from . import battery_holder, chassis, drivetrain, electronics, expansion_plate, hood_sensors, lidar, shroud, stack, wheel
 from .geom import mirror_x, mirror_y
 from .params import Params
 
@@ -113,6 +113,9 @@ def build_parts(p: Params) -> tuple[list[Part], dict[str, bool]]:
     if p.payload.d500:
         for name, (shape, color, dens) in lidar.lidar_parts(p).items():
             parts.append(Part(name, shape, color, "payload", dens))
+        if hood_sensors.active(p):   # the boards in the hood's front piece (the mounts are part of the hood)
+            for name, (shape, color) in hood_sensors.boards(p).items():
+                parts.append(Part(name, shape, color, "payload"))
     return parts, info
 
 

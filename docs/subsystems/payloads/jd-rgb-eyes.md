@@ -22,8 +22,28 @@ Sources:
 | Housed 18 RGB LED Block | 80 × 45 × 23 mm | 36 g |
 
 The board and the housed block use the same type of electronics, but the sizes are not interchangeable. The sources give
-no mounting-hole centres or diameters, PCB thickness, LED pitch or eye-centre spacing. Measure them on the unit, and
-include the plugged-in connector and cable bend, before fixing an enclosure depth or drawing a CAD mount.
+no mounting-hole centres or diameters, PCB thickness, LED pitch or eye-centre spacing.
+
+### The owned unit (owner photos and calipers, 2026-12-19)
+
+The owned unit is the **bare board**: EZ-Robot "Revolution Eyes" (silkscreen "ezrobot", "Revolution", "Eyes").
+
+| Item | Value | Source |
+|---|---|---|
+| Outline | **66 × 33 mm** | owner calipers |
+| Mounting holes | **4 × Ø5.0**, one in each corner, plated | owner calipers |
+| Hole centres | about 3.3 mm in from each edge (±29.7, ±13.2 from the board centre) ⚠️ | front photo, not measured |
+| Front | 18 × 3528 RGB LEDs in two 3 × 3 grids, PIC16F1937 (TQFP-44) in the middle, 6-pad PROG row at the top edge | front photo |
+| Eye centres / LED pitch | about ±19.5 mm from the centre (≈ 39 apart), LEDs about 7.7 mm apart both ways ⚠️ | front photo |
+| Back | Flat apart from the cable connector (through-hole pads GND, VCC, SDA, SCL at the bottom edge's centre, 3.6 mm in) | back photo |
+| Connector | 4-pin JST-PH-style housing on the back, plug entering from the side: the cable leaves parallel to the board. **Allow about 18 mm for the connector and cable** (owner) | back photo, owner |
+| Thickness | PCB plus LEDs about 3.5 mm ⚠️ (standard 1.6 PCB, 1.9 LED). The published 9.4 mm likely includes the connector | estimate |
+
+**Hood mount (CAD, 2026-12-19):** the board sits upright (connector edge down) on a plinth standing 4 mm proud of the box
+hood's nose slope, under a separate printed cover with a hole over each LED. Four M3 screws go through the cover, the
+board's Ø5 holes and into the plinth's bosses. The connector and cable drop through a slot into the hood. Why a plinth:
+the board is wider than the gap between the two front roof-screw driver paths, and the battery holder's USB-A end sits
+1.6 mm under the slope skin. Model: `cad/wave_rover_cad/hood_sensors.py`, sizes in `params.HoodSensors`.
 
 ## Electrical and optical
 
@@ -114,8 +134,8 @@ frames inherit the unchecked eye-order assumption above ⚠️.
 
 ## Measure on the unit before relying on it
 
-- **Mechanical fit:** use calipers for the hole diameters and centres from one PCB corner, both eye centres, and the
-  maximum height with the cable installed.
+- **Mechanical fit:** outline, hole Ø and connector allowance are measured (above). Still to take with calipers: the
+  hole centres from one PCB corner, both eye centres, and the height off the back with the plug in.
 - **Electrical load:** measure current in series with the 3.3 V supply with all pixels off, then all 18 white. Check the
   start-up peak separately if sizing a shared regulator.
 - **Pixel map:** light one index at a time and record its row and column as seen from the front. That gives a reliable
@@ -123,5 +143,4 @@ frames inherit the unchecked eye-order assumption above ⚠️.
 
 ## Open questions
 
-- Which version is owned: the bare board or the housed block ⚠️ (record it)
-- Mounting holes, PCB thickness and eye spacing (needed for a CAD mount) ⚠️
+- Exact hole centres, eye spacing and connector height (CAD uses photo readings) ⚠️

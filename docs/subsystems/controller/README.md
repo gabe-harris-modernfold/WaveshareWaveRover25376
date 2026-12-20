@@ -27,7 +27,7 @@ The same board is used on UGV01 and the older UGV02.
 | PWM servo | 1 output (GPIO 4). Small servos only (WP90). MG996R / MG90S not supported |
 | IMU | QMI8658C (6-axis) + AK09918C (3-axis compass) = 9-axis |
 | Power monitor | INA219, 0x42, 0.01 Ω shunt |
-| Display | External 0.91" SSD1306 OLED on the I²C expansion port |
+| Display | External 0.91" SSD1306 OLED on the I²C expansion port. Module 46.28 × 14 mm, glass 30 × 12 mm, two Ø3 holes (owner calipers 2026-12-19); CAD: `python cad/oled.py`. Box hood: centre of the rear wall, facing back, glass in a window, two M2.5 screws (`HoodSensors.oled*`) |
 | Storage | TF / microSD slot (FAT32) |
 | USB | 2 × Type-C, each with a CP2102: ESP32 UART (flash / JSON) and LiDAR UART-to-USB |
 | Host header | 40-pin (Raspberry Pi layout), UART + I²C + 5 V |
@@ -96,7 +96,10 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 ### P1 expansion header: what is plugged in (owner, 2026-12-19)
 
 The 4-pin P1 header (1 = 3V3, 2 = GND, 3 = SDA 32, 4 = SCL 33, from the schematic) is broken out with a Dupont I²C
-splitter to three devices: the **stock SSD1306 OLED (0x3C)**, the **SEN0628 8×8 ToF (0x30)** and the **JD RGB Eyes
+splitter (a passive blue "I2C Expansion Board": 21.21 × 40 mm, four Ø3 corner holes, ten 2.54 mm rows of GND VCC SCL
+SDA plus a right-angle 1 × 4 input, owner 2026-12-19; CAD: `python cad/i2c_hub.py`). Ports from the input end, owner
+2026-12-19: 1 AMG8833, 2 JD RGB Eyes, 3 C4001 radar, 4 SEN0628 ToF, 5 AS7341, 6 OLED, 7–10 empty; the P1 lead plugs
+into the right-angle input header. It started with three devices: the **stock SSD1306 OLED (0x3C)**, the **SEN0628 8×8 ToF (0x30)** and the **JD RGB Eyes
 (0x50)**. **Confirmed by the `{"T":145}` bus scan on 2026-12-19** (project firmware, USB power, three identical scans):
 `0x0C, 0x30, 0x3C, 0x42, 0x50, 0x6B`. Every expected device ACKs and nothing unexpected answers. 0x77 is absent, so the
 BMP280 is not fitted. The board ran from USB only (`v` read 0.63 V, battery off). Later the same day the owner added an

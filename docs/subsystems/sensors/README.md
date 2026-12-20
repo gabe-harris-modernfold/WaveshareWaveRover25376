@@ -11,7 +11,7 @@
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15); wired, first frames read on the ESP32 bus (2026-12-19), not yet mounted** | People/heat detection, hot-spot check | **ESP32 I²C (P1 header)**, was planned for Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
-| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 19.7 mm, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
+| **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 20 mm, Ø 3 mm hole, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
@@ -113,8 +113,9 @@ Board on USB power, sensor on the bench (not mounted, pose not recorded). Four f
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
-Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board, **not** the Adafruit layout.
-[Listing photo](../../images/amg8833/owned-board-amazon-listing.webp) (from the user, 2026-12-15).
+Generic breakout bought on Amazon: a **"GY-AMG8833"-style** board (the owned one is black; the listing shows blue), **not** the Adafruit layout.
+[Listing photo](../../images/amg8833/owned-board-amazon-listing.webp) (from the user, 2026-12-15) ·
+owner photos 2026-12-19: [sensor face](../../images/amg8833/owned-board-front.jpg), [back](../../images/amg8833/owned-board-back.png).
 
 **Owned board (from the listing photo):**
 
@@ -123,7 +124,8 @@ Generic breakout bought on Amazon: the common blue **"GY-AMG8833"-style** board,
 | Header | **6 pins, 2.54 mm**, single row (loose header supplied): **VIN, GND, SCL, SDA, INT, AD0** (in that order along the edge) |
 | vs Adafruit | No 3Vo output pin. **AD0 (address select) is broken out** instead of a solder jumper |
 | Silkscreen | "AMG8831 ☐ / AMG8833 ☐" variant tick-boxes (neither visibly ticked). The sensor can marking reads "P 33…", consistent with AMG8833 ⚠️ |
-| Mounting | 2 × plated holes (diagonal corners), ~M3 ⚠️ measure |
+| Size | **18 × 17.5 mm** (18 along the header edge; owner measurement, 2026-12-19) |
+| Mounting | **2 holes, Ø 3 mm** (owner measurement, 2026-12-19): an M2.5 screw passes; an M3 needs Ø 3.2. Both on the **corners opposite the header** (owner back photo; the listing photo agrees, an earlier note said diagonal corners), the can centred between them. **1 mm of board between each hole and the side and top edges** (owner measurement, 2026-12-19), so hole centres 2.5 mm in and **13 mm apart** |
 | Brand / listing | **Teyleten Robot** "AMG8833 8*8 IR Infrared Temperature Thermal Imager Array … Module I2C 3-5V" (Amazon) |
 | Back side (listing photo) | **SOT-23-5 regulator** (marking not legible), **SOT-23-6 dual MOSFET** (I²C level shifter, BSS138/2N7002-type ⚠️), **"103" 4 × 10k resistor array** (I²C pull-ups, both sides), 2 × "103" 10k, 1 × "220" 22 Ω, ceramic caps. So it's regulated and level-shifted, **3–5 V supply**. Powering at 3.3 V keeps the host-side pull-ups at 3.3 V |
 | AD0 default | ⚠️ Unknown (floating or pulled). **Tie AD0 to 3.3 V → 0x69** (project choice), or to GND → 0x68. Don't leave it floating |
@@ -182,9 +184,10 @@ Generic breakout bought on Amazon: a compact blue board, **not** the Adafruit la
 | Main header | **4 pins, 2.54 mm: SDA, SCL, VCC, GND** (in that order) |
 | Side header | **2 pins: GPIO, INT** (separate 2-pin strip supplied) |
 | Supply | **"Work Voltage DC 3.3–5 V"**, so an onboard regulator (1.8 V) and I²C level shifting are implied. Parts ⚠️ not visible |
-| Illumination | **2 × white LEDs** flanking the sensor (Adafruit has 1). Drive method (AS7341 LDR pin vs always-on) ⚠️ unverified |
-| Size | **15 × 19.7 mm** |
-| Mounting | **1 hole**, centred left-right (7.5 mm from the side edges), **11.2 mm from the header edge** (≈ 8.5 mm from the far edge, derived from the drawing). Diameter ⚠️ measure (≈ M2–M2.5 by eye) |
+| Illumination | **2 × white LEDs**, one each side of the AS7341 on the sensor edge (owner confirmed 2026-12-19 from the board: the two light rectangles beside the black chip). Adafruit's board has 1. Drive method (AS7341 LDR pin vs always-on) ⚠️ unverified |
+| Size | **15 × 20 mm** (owner measurement, 2026-12-19; the listing drawing says 15 × 19.7 mm) |
+| Mounting | **1 hole, Ø 3 mm** (owner measurement, 2026-12-19): an M2.5 screw passes; an M3 is too tight without reaming. Centred left-right (7.5 mm from the side edges), **11.2 mm from the header edge** (from the listing drawing; ≈ 8.8 mm from the far edge) |
+| Layout (owner photos, 2026-12-19) | Sensor face: AS7341 centred on the edge **opposite** the headers, one white LED each side of it, header labels **SDA SCL VCC GND** left to right along the bottom edge, and two more pins (GPIO/INT) stacked above SDA along the left edge. Back: two 4 × 10 k resistor arrays (marked 103, so the I²C pull-ups are 10 k), SOT-23 parts (regulator/level shifter ⚠️), and the header pins with the Dupont plug. [front](../../images/as7341/owned-board-front.webp) · [back](../../images/as7341/owned-board-back.jpg) |
 | Filter bands (listing) | F1 405–425, F2 435–455, F3 470–490, F4 505–525, F5 545–565, F6 580–600, F7 620–640, F8 670–690 nm, + Clear, NIR (~910 nm peak), Flicker |
 | Listing demo | A PC tool reading spectra over a serial port at 115200. That's a vendor demo through an MCU, **not** a UART on this board (the board is I²C only) |
 
@@ -240,8 +243,8 @@ light source ⚠️):
 | Bus load | AMG8833 full frame = 128 bytes, about 13 ms at the ESP32's 100 kHz; at 10 fps that is about 13 % of the bus on its own. Read it at ≤ 10 fps and not in the same `loop()` pass as a ToF frame or an OLED refresh ([controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)) |
 | Pull-ups | Each breakout adds its own pull-ups (the AMG8833 board has a 10 k array on both sides). Total on the ESP32 bus: see the controller doc |
 | Processing | ESP32 reads, the Zero forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
-| AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion) |
-| AS7341 mount | Single centre hole (11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
+| AMG8833 mount | Front, facing forward, near the SEN0628 (same 60° FoV: zones roughly overlap for fusion). CAD of the board for designing the mount: `python cad/amg8833.py` (STEP/STL in `cad/out/amg8833/`; [preview](../../../cad/docs/render_amg8833_iso.png)). Frame origin midway between the holes on the sensor face: x ±9, y −15.0..+2.5, can 4.3 proud of the sensor face, 18.1 behind it with the Dupont housings on; lens 2.2 below the hole line ⚠️ |
+| AS7341 mount | CAD of the board for designing the mount: `python cad/as7341.py` (STEP/STL in `cad/out/as7341/`; [preview](../../../cad/docs/render_as7341_iso.png)). Envelope from the hole: x ±7.5, y −11.2..+8.8, 1.0 proud of the sensor face, 18.1 behind it with the Dupont plug on (10.1 to the bare pin tips, 4.1 to the header bodies) ⚠️. Single centre hole (Ø3, 11.2 mm from the header edge). **Downward under the front edge** with its two white LEDs on: floor/surface colour and line following. Or upward for ambient light. ⚠️ choose |
 
 ## DFRobot C4001 24 GHz mmWave radars: SEN0609 / SEN0610 (available)
 
