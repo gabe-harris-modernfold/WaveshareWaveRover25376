@@ -28,6 +28,7 @@ from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPI
                          TRIGGER_ON, CurveLoop, Overdrive, od_frac, Smoother, SpinLoop, floor_from_hold, layout_from_sdl, point_and_squeeze,
                          spin_target_dps, squeeze_frac, trigger01)
 from compass import MAG_CENTRE, Compass  # noqa: E402
+from gyro_filter import GyroDespike  # noqa: E402
 from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
 from session_log import SessionLog  # noqa: E402
@@ -183,6 +184,7 @@ class Link:
         self.spin = SpinLoop()
         self.gz: Optional[float] = None
         self.gz_at = 0.0
+        self.gyro_filter = GyroDespike()   # takes the lone +-16 dps torn reads out of gz (gyro_filter.py)
         self.turned = 0.0             # the gyro's turn rate added up, degrees, + = counter-clockwise (the scan spin)
         self.compass = Compass()      # heading from the magnetometer and gyro in every T:1002
         self.v_hist: deque = deque(maxlen=int(VHIST_S / POLL_S) + 20)   # (time, volts) for the dash graph
@@ -269,9 +271,10 @@ class Link:
         elif msg.get("T") == 1012:
             self.senses.add_status(msg)
         elif msg.get("T") == 1002 and isinstance(msg.get("gz"), (int, float)):
+            gz = self.gyro_filter.update(float(msg["gz"]))
             if self.gz is not None and now - self.gz_at < 0.5:     # add the turn up (between two readings close together)
-                self.turned += (self.gz + float(msg["gz"])) / 2.0 * (now - self.gz_at)
-            self.gz, self.gz_at = float(msg["gz"]), now
+                self.turned += (self.gz + gz) / 2.0 * (now - self.gz_at)
+            self.gz, self.gz_at = gz, now
             self.compass.update(msg.get("mx"), msg.get("my"), self.gz, self.gz_at)
             self.log.add(now, "hdg", self.compass.heading)
             self._log_wheels(now)
@@ -1640,6 +1643,8 @@ class App:
             if hit is not None:
                 stamps[k] = hit[0]
         gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else None
+        if gz is not None:
+            stamps["gz"] = self.link.gz_at                    # when that sample arrived: the tracker counts distinct ones
         return self.tracker.update(now, d=d, t=t, rad=rad, stamps=stamps, parked=self.still(), gz=gz,
                                    rows=self.tof_rows())
 

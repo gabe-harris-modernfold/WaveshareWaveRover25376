@@ -1758,3 +1758,13 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+def test_link_takes_torn_gyro_reads_out_of_the_turn_count():
+    """Lone +-16 dps gz spikes (seen parked, 2026-12-20) must not reach the turn count, the compass or the tracker."""
+    link = rd.Link(lambda: None)
+    for g in (-0.6, -0.3, -0.9, 15.1, -0.9, -1.0, -0.6, 14.9, -0.5, -16.5, -0.6, -0.5):
+        link._on_feedback({"T": 1002, "gz": g, "mx": 1, "my": 1})
+        time.sleep(0.01)
+    assert link.gyro_filter.torn == 3 and abs(link.gz) < 1.0
+    assert abs(link.turned) < 0.2, link.turned                 # raw, the three spikes alone would add about 0.5 degree here
+
+

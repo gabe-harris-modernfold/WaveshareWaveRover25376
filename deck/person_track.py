@@ -55,6 +55,7 @@ RAD_SETTLE_S = 1.5       # after the rover stops, the radar is not believed for 
 TREND_S = 2.0            # window for the range trend
 APPROACH_MS = 0.15       # range changing faster than this, m/s: approaching or leaving
 CROSS_DPS = 8.0          # bearing changing faster than this, deg/s: crossing
+TURN_CONFIRM = 2        # this many distinct gyro samples at or over TURN_DPS in a row before it is believed (stamps["gz"])
 TURN_DPS = 4.0           # gyro above this: the rover is turning (the gyro is about 0.3 deg/s off at rest)
 RANGE_EASE = {"ToF": 0.8, "radar": 0.3, "size": 0.3}   # how far each new range moves the track's range
 SAME_DEG = 25.0          # a blob within this of the track's bearing is the same person
@@ -289,6 +290,7 @@ class Tracker:
         self.stamps: dict = {}
         self.at: Optional[float] = None
         self.parked_since: Optional[float] = None
+        self._turn_run, self._turn_stamp = 0, None     # distinct gyro samples in a row at or over TURN_DPS; the last one's stamp
         self.blobs: list = []
         self.blob: Optional[dict] = None
         self.contrast: Optional[float] = None
@@ -331,7 +333,15 @@ class Tracker:
             self.radar.reset()
         dt = 0.0 if self.at is None else max(0.0, min(0.5, now - self.at))
         self.at = now
-        turning = gz is not None and abs(gz) >= TURN_DPS
+        gstamp = stamps.get("gz")
+        if gz is None:
+            self._turn_run = 0
+        elif gstamp is None:                                  # a caller with no sample times: every call is believed
+            self._turn_run = TURN_CONFIRM if abs(gz) >= TURN_DPS else 0
+        elif gstamp != self._turn_stamp:                      # a new sample: one lone torn read does not make a turn
+            self._turn_stamp = gstamp
+            self._turn_run = self._turn_run + 1 if abs(gz) >= TURN_DPS else 0
+        turning = self._turn_run >= TURN_CONFIRM
         parked = parked and not turning
         if parked:
             if self.parked_since is None:
