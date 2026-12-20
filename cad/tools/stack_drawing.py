@@ -114,11 +114,13 @@ def main(argv=None) -> int:
                 else "seam: rear piece lifts off\n(front keeps the LiDAR)", color="blue", fontsize=8)
     for n in ("d500_body", "d500_head"):
         draw(ax, loops(meshes[n], (0, 0, plan_z[n]), (0, 0, 1), (0, 1)), COL[n], alpha=0.5)
-    for x, y in s.seal_screws:
+    for x, y in stack.seal_screw_xy(p):
         ax.plot(x, y, "+", color="red", ms=12, mew=1.5)
         ax.annotate(f"M3 roof screw\n({x:+.1f}, {y:+.0f})", (x, y), xytext=(x + (8 if x > 0 else -40), y + (6 if y > 0 else -14)),
                     fontsize=7, color="red")
-    x0, x1, hw, _ = s.seal_box
+    from shapely.geometry import Polygon
+    x0, _, x1, _ = Polygon(stack.wrap_outline(p)).bounds
+    hw = s.seal_box[2]
     ax.plot([-68, 68, 68, -68, -68], [-68, -68, 68, 68, -68], color="grey", lw=0.8, ls="-.")
     ax.text(-67, 69.5, "deck flat area 136 × 136 (bends beyond)", fontsize=7, color="grey")
     ax.annotate("", (x0, -60), (x1, -60), arrowprops=dict(arrowstyle="<->", lw=0.8))

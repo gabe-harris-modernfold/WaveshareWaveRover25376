@@ -1,0 +1,25 @@
+# The sealed sensor hood on the current build: driver plate on the deck standoffs (no expansion plate, no DFR0969, no
+# LiDAR fitted). The hood is still modelled with the LiDAR stack (payload.d500 builds it); its lid keeps the opening for
+# the LiDAR mount pad (owner 2026-12-20: keep the hole open). The rear piece sits on two brass standoffs on the driver
+# plate's rear ears (stack.rear_fix "auto" -> posts with the driver plate).
+#   python cad/tools/hood_print.py              # print STLs into cad/print/hood/
+#   python cad/tools/sensor_drawing.py --config cad/config/hood_driver_plate.yaml
+payload:
+  expansion_plate: true   # the stack model needs it on to build; with driver_plate.enabled the plate itself is not built
+  pi_zero: true
+  dfr0969: false
+  d500: true
+  d500_mount: stack
+driver_plate:
+  enabled: true
+stack:
+  legs: printed
+  standoff: 37.0
+  wrap: true
+  seal: true
+  covers: false
+  split: true
+  style: box
+  carrier: false
+shroud:
+  enabled: true

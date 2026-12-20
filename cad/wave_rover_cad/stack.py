@@ -102,6 +102,39 @@ def roof_top(p: Params) -> float:
     return p.chassis.deck_height
 
 
+def rear_posts(p: Params) -> bool:
+    """The rear piece is held by two lid screws into standoffs on the driver plate's rear ears, not by roof screws."""
+    s = p.stack
+    if not (sealed(p) and s.split) or s.rear_fix == "screws":
+        return False
+    return s.rear_fix == "posts" or p.driver_plate.enabled
+
+
+def seal_screw_xy(p: Params) -> list[tuple[float, float]]:
+    """The roof screws: all four, or with rear_posts only the two front ones."""
+    return [(x, y) for x, y in p.stack.seal_screws if x > 0 or not rear_posts(p)]
+
+
+def rear_post_xy(p: Params) -> list[tuple[float, float]]:
+    from . import driver_plate
+    return [(x, y) for x, y in driver_plate.standoff_xy(p) if x < 0]
+
+
+def rear_post_z(p: Params) -> tuple[float, float]:
+    """Bottom (the driver plate's top face) and top of the rear standoffs."""
+    from . import driver_plate
+    z0 = driver_plate.z_levels(p)["plate_top"]
+    return z0, z0 + p.stack.rear_post_len
+
+
+def rear_standoffs(p: Params) -> cq.Shape:
+    s = p.stack
+    z0, z1 = rear_post_z(p)
+    r = s.rear_post_af / math.sqrt(3)
+    return union_all([cq.Workplane("XY", origin=(x, y, z0)).polygon(6, 2 * r).extrude(z1 - z0).val()
+                      for x, y in rear_post_xy(p)])
+
+
 def _rrect(x0: float, x1: float, hw: float, r: float) -> list[tuple[float, float]]:
     return _hull([(x0 + r, -hw + r, r), (x0 + r, hw - r, r), (x1 - r, -hw + r, r), (x1 - r, hw - r, r)])
 
@@ -111,7 +144,8 @@ def wrap_outline(p: Params) -> list[tuple[float, float]]:
     (or holder) outline plus gap and wall."""
     s = p.stack
     if sealed(p):
-        return _rrect(*s.seal_box)
+        x0, x1, hw, r = s.seal_box
+        return _rrect(s.rear_wall_x0 if rear_posts(p) else x0, x1, hw, r)
     xa, xb = s.carrier_outer
     hw = s.carrier_half_w
     if not carrier_active(p):   # no carrier: wrap the holder board instead
@@ -401,7 +435,7 @@ def _seal_fixings(p: Params) -> tuple[list[cq.Shape], list[cq.Shape]]:
     cuts = []
     bd, bh, sd = s.seal_boss
     zr = roof_top(p)
-    for x, y in s.seal_screws:
+    for x, y in seal_screw_xy(p):
         sgn = 1.0 if x > 0 else -1.0
         wall_x = (xmax if x > 0 else xmin) - sgn * s.wrap_t   # inner face of the end wall
         adds.append(cyl(bd, zr + bh - zb, (x, y, zb), (0, 0, 1)))
@@ -478,7 +512,7 @@ def covers(p: Params) -> dict[str, cq.Shape]:
     g = union_all([g, gf]).cut(cyl(3.5, s.lid_t + ft + 2, (cx, cy, ztop - s.lid_t - 1), (0, 0, 1)))
     out["stack_grommet"] = g
     caps = []
-    for x, y in s.seal_screws:
+    for x, y in seal_screw_xy(p):
         ze = key_hole_z(p, x, y)
         if pod(p) and ze < ztop - 0.01:   # on the nose or the rear edge: plug down through the skin, flange on the slope
             phi = pod_surface(p, x, y)[1]   # a vertical hole through a steep skin leaves a long slot: fill all of it
@@ -547,6 +581,15 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
         for poly in getattr(g, "geoms", [g]):
             if poly.geom_type == "Polygon" and poly.area > 1.0:
                 laps.append(prism_xy(list(poly.exterior.coords)[:-1], z0, z1))
+    # Roots: the laps keep clr off the walls and the lid, and so, behind the seam, off the front piece too: on their own
+    # they are loose strips (seen in the print export, 2026-12-20). A 3 mm strip just ahead of the seam, inside the front
+    # piece, closes that clr so each lap grows out of the front piece's wall and lid
+    root = F.difference(F.buffer(-3.0, join_style=2))
+    for g, z0, z1 in ((root.intersection(inner.difference(inner.buffer(-clr - th, join_style=2))), zb + s.seal_foot[1] + clr, zl + 0.1),
+                      (root.intersection(inner), zl - clr - th, zl + 0.1)):
+        for poly in getattr(g, "geoms", [g]):
+            if poly.geom_type == "Polygon" and poly.area > 1.0:
+                laps.append(prism_xy(list(poly.exterior.coords)[:-1], z0, z1))
     # the lid lap must not run under the walls' lap twice: union handles the overlap
     front = union_all([front, *laps])
     if centre_mount(p):   # the laps must not run into the mount's hole and flange pocket
@@ -563,7 +606,7 @@ def gasket(p: Params) -> cq.Shape:
     inner = outer.buffer(-(s.wrap_t + s.seal_foot[0]), join_style=2)
     zr = roof_top(p)
     g = prism_xy(list(outer.exterior.coords)[:-1], zr, zr + s.gasket[1]).cut(prism_xy(list(inner.exterior.coords)[:-1], zr - 1, zr + 3))
-    for x, y in s.seal_screws:
+    for x, y in seal_screw_xy(p):
         g = g.cut(cyl(s.seal_boss[2] + 0.4, 4, (x, y, zr - 1), (0, 0, 1)))
     return g
 
@@ -578,7 +621,7 @@ def lidar_deck(p: Params) -> cq.Shape:
     if pod(p):   # the pod's skin is the lid; hex-key holes over the roof screws, the mount's hole
         hood = pod_hood(p)
         zk = roof_top(p) + s.seal_boss[1] + 8
-        for x, y in s.seal_screws:
+        for x, y in seal_screw_xy(p):
             hood = hood.cut(cyl(s.seal_access, deck_top(p) + 2 - zk, (x, y, zk), (0, 0, 1)))
         return hood.cut(mount_clearance(p))
     ears = [(*lidar.to_world(p, u, v), L.ear_r + s.deck_margin) for u, v in lidar.ear_holes(p)]
@@ -615,8 +658,13 @@ def lidar_deck(p: Params) -> cq.Shape:
             if win["axis"] == "n":
                 cuts.append(_window_box(win, 20, offset=5))
         zk = roof_top(p) + s.seal_boss[1] + 8   # above the corbels
-        for x, y in s.seal_screws:   # hex-key holes over the roof screws, out through the lid or the nose
+        for x, y in seal_screw_xy(p):   # hex-key holes over the roof screws, out through the lid or the nose
             cuts.append(cyl(s.seal_access, deck_top(p) + 2 - zk, (x, y, zk), (0, 0, 1)))
+        if rear_posts(p):   # rear piece: a boss under the lid onto each standoff, an M3 clearance hole through both
+            bd, hole, _ = s.rear_boss
+            zp, zl = rear_post_z(p)[1], lid_underside(p)
+            deck = union_all([deck, *[cyl(bd, zl - zp + 0.1, (x, y, zp), (0, 0, 1)) for x, y in rear_post_xy(p)]])
+            cuts += [cyl(hole, deck_top(p) - zp + 2, (x, y, zp - 1), (0, 0, 1)) for x, y in rear_post_xy(p)]
     for x, y in (standoff_xy(p) if (printed or s.legs != "printed") and not sealed(p) else []):
         if printed:   # bore from the deck top down to the foot floor, screw hole through the floor
             zf = expansion_plate.plate_top(p)
@@ -690,6 +738,8 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
         for name, shape in (covers(p).items() if p.stack.covers else ()):
             out[name] = (shape, TPU_C, TPU_DENSITY)
         out["stack_gasket"] = (gasket(p), GASKET_C, 0.15)
+        if rear_posts(p):
+            out["stack_rear_standoffs"] = (rear_standoffs(p), STANDOFF_C, 0.0)
     return out
 
 

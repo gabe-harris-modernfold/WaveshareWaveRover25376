@@ -94,7 +94,25 @@ mount in the hood's front piece, around the expansion plate's front flange as it
   under the face. The LEDs glow through 0.6 mm of PETG, with no holes (`eye_skin`; set `eye_led_hole` to cut holes).
   Between the LEDs and the face the bump is solid, with a light tunnel up to each LED, so each lights its own square.
 - **OLED (stock 0.91"):** at the centre of the rear wall at z 145, landscape, facing back, its pixels in a flared window, on two
-  M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off.
+  M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off. With the driver
+  plate it is at z 151.5 (`sensors.oled_z_posts`): at 145 it stands in the Pi Zero.
+
+**Hood on the driver plate** (`cad/config/hood_driver_plate.yaml`, `stack.rear_fix` "auto" → "posts" when
+`driver_plate.enabled`; print files from `python cad/tools/hood_print.py` in `cad/print/hood/`). The plate runs back to
+x −67.0, the driver board to −66.0 and the Pi to −65.7: through the old rear wall (−66.5) and its two rear roof-screw
+bosses. So the rear wall's outer face moves back to −68.6 (`stack.rear_wall_x0`; the roof's flat ends near −68.4 ⚠️),
+the two rear roof screws go, and two bosses under the rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`)
+that replace the M3 × 6 in the plate's rear ears (x −51.635, y ±43); an M3 × 12 goes down through lid and boss into each.
+The front piece keeps its two roof screws. The front piece's seam lap flanges now have 3 mm roots ahead of the seam:
+before, kept 0.2 clear of everything, they were loose solids. Fit check (sensor boards and both pieces against every
+part): clear, except the standoffs against the two ear screws they replace and the unfitted LiDAR mount.
+
+**Lid plug** (`lid_plug.py`, `LidPlug`, exported as `cad/print/hood/lid_plug.stl` when the centre LiDAR mount's
+opening exists). With no LiDAR the owner kept the opening and asked for a plug that holds the OLED (2026-12-20). The
+body is the LiDAR pad outline (0.4 inside the hole, flush with the lid), plus a 3 mm lip on the lid's top, trimmed 0.5
+behind the eye bump's back face. Four snap hooks sit one at the middle of each long edge (`hook_min_edge` 24); the 19.2 edges are
+left out, as hooks there would flex into the board. The OLED is display up at `oled_xy` (2, 0), on two M2.5 standoffs, in the
+flared rear-wall window. Fit check (plug, OLED, socket, plug and wires against both pieces and every part): clear.
 
 Every board is held only by screws and slots. `hood_sensors.screws()` models each screw (ISO 7045 pan heads), so the fit
 check covers the heads against each board's back-side parts. The screws are self-tapping into printed pilots

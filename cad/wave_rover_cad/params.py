@@ -516,13 +516,27 @@ class Stack:
     #                                 stands on the roof through the foam and sets its compression)
     seal_seat: float = 6.0          # screw head seat above the roof (M3 × 10: 6 boss + 2 deck + 2 tub web ⚠️)
     seal_cbore: float = 6.2         # head bore, seat -> boss top (M3 socket / pan head Ø5.5)
+    # Rear piece with the driver plate (owner 2026-12-20: "use the standoffs"). The plate runs back to x −67.0, the driver
+    # board to −66.0 and the Pi to −65.7, through the rear wall at −66.5 and into the two rear roof-screw bosses. So the
+    # rear wall moves back and, instead of those two bosses, the rear piece is screwed down through its lid into a brass
+    # standoff on each of the plate's rear ears (x −51.635, y ±43), which replaces that ear's M3 × 6
+    rear_fix: str = "auto"          # "screws" (two roof screws), "posts" (the standoffs), "auto": posts with the driver plate
+    rear_wall_x0: float = -68.6     # posts: the rear wall's outer face (0.4 behind the plate's rear end; the roof's flat
+    #                                 ends at about −68.4, so the wall's outer 0.2 and the gasket's back edge overhang it ⚠️)
+    rear_post_len: float = 50.0     # brass M3 male-female standoffs from the plate top up to the boss, e.g. 25 + 25 or
+    #                                 40 + 10 (the male thread through the 3 mm ear into the deck standoff: 3 of thread, as
+    #                                 the M3 × 6 it replaces). ⚠️ The deck standoffs' top thread may be M2.5 (driver plate)
+    rear_post_af: float = 5.5       # standoff hex across flats (M3 brass)
+    rear_boss: tuple[float, float, float] = (8.0, 3.4, 12.0)   # boss Ø under the lid, M3 clearance through boss and lid,
+    #                                 screw length: M3 × 12 pan head on the lid, 1.2 lid + boss, about 4 into the standoff
     seal_pilot: float = 2.7         # tight M3 hole in the boss: the screw threads in a few turns and stays captive
     seal_access: float = 6.5        # screwdriver hole in the lid above each screw: wider than the head bore, so the M3
     #                                 drops in from above and a driver up to Ø6 reaches it; the edge stays 0.3 inside the
     #                                 wall (owner, 2026-12-18: bigger; was 4.0 for a 2.5 mm hex key)
     lid_t: float = 1.2              # ceiling away from the LiDAR pad, = wrap_t: the whole hood is one 3-line skin (owner,
     #                                 2026-12-16; was 2.0). The pad under the sensor stays deck_t for the 4 mm M2 inserts
-    split: bool = True              # sealed hood in two pieces, front and rear, each with two roof screws
+    split: bool = True              # sealed hood in two pieces, front and rear, each with two roof screws (the rear with
+    #                                 rear_fix "posts": two lid screws into standoffs on the driver plate instead)
     split_x: float = 0.0            # vertical seam through the walls
     split_keep: tuple[float, float, float] = (-32.0, -31.0, 32.0)   # ceiling around the LiDAR pad and cable slot stays
     #                                 with the front piece: x0, y0, y1 (the seam steps round it), so the rear lifts off
@@ -689,6 +703,36 @@ class AS7341Board:
 
 
 @dataclass
+class LidPlug:
+    """Plug for the hood lid's LiDAR opening, carrying the OLED flat, display up (owner 2026-12-20: keep the opening, no
+    LiDAR, "make a plug for it that will hold the oled screen"; facing up; the rear-wall OLED mount stays as it is).
+    Built by wave_rover_cad/lid_plug.py, exported by cad/tools/hood_print.py."""
+
+    enabled: bool = True
+    lip: tuple[float, float] = (3.0, 1.2)      # rim on the lid's top round the opening: width past the hole, thickness.
+    #                                            It stops the plug falling in; the body below it fills the hole flush
+    hook: tuple[float, float, float, float] = (8.0, 1.2, 9.0, 1.0)   # snap hooks from the body's edge, down past the lid:
+    #                                            width, arm thickness, arm length below the lid, barb. The barb stands 1.0
+    #                                            proud of the arm, which sits 0.4 inside the hole's edge, so 0.6 catches
+    #                                            under the lid ⚠️; 9 long keeps a 1.0 flex near 2 % strain for PETG
+    hook_min_edge: float = 24.0                # a hook at the middle of each straight edge of the opening at least this
+    #                                            long, square to it. The opening is the hull of the LiDAR's yawed ears and
+    #                                            corners, an irregular octagon: its four long edges are 25.7..27.3. The two
+    #                                            19.2 edges by the OLED's left end are left out: a hook there would flex into
+    #                                            the board
+    barb_gap: float = 0.15                     # barb's top under the lid's underside
+    bump_clr: float = 0.5                      # the lip's front edge stops this far (along x) behind the eye bump's
+    #                                            sloped back face: 0.35 normal to its 45 deg
+    oled_xy: tuple[float, float] = (2.0, 0.0)  # board centre (world x, y), long side across the rover. The board (14 ×
+    #                                            46.3) has to pass through the opening, which at its ends (y ±23.1) is only
+    #                                            x −12.6..12.6 wide, so the plug drops in from the top with the screen on.
+    #                                            Its socket, plug and wire stub hang 19 under it: kept at x > −0.7, ahead of
+    #                                            the Pi Zero below (top 143.9)
+    oled_gap: float = 4.1                      # PCB display face below the plug's underside: the M2.5 × 6's standoff, as
+    #                                            on the rear wall
+
+
+@dataclass
 class HoodSensors:
     """Sensor mounts in the sealed box hood's front piece (wave_rover_cad/hood_sensors.py). Placed and fit-checked against
     this model on 2026-12-19 around the expansion plate as mounted (owner: "work around the plate"). Board frames: a
@@ -812,6 +856,9 @@ class HoodSensors:
     oled_z: float = 145.0           # board centre height. Its back (socket, plug, 8 wire stub: 19 deep, to x −43) then
     #                                 passes 3.6 over the holder's cell clips (z 141.3 at x −49.6); its ends (y ±23.1) clear
     #                                 the rear roof-screw driver paths by 1.3
+    oled_z_posts: float = 151.5     # board centre with the driver plate (rear_fix "posts"): at 145 it stands in the Pi Zero
+    #                                 (top 143.9, back to x −65.7); its bottom edge is now 0.6 over the Pi, its top 2.0 under
+    #                                 the lid
     oled_gap: float = 4.1           # PCB display face behind the wall's inner face: the M2.5 × 6's standoff length (the
     #                                 glass stands 1.5)
     oled_boss: tuple[float, float] = (6.0, 2.1)     # standoff Ø, M2.5 self-tapping pilot Ø (the holes are Ø3.0)
@@ -1050,6 +1097,7 @@ class Params:
     oled: OLEDBoard = field(default_factory=OLEDBoard)
     i2c_hub: I2CHubBoard = field(default_factory=I2CHubBoard)
     sensors: HoodSensors = field(default_factory=HoodSensors)
+    lid_plug: LidPlug = field(default_factory=LidPlug)
     driver_plate: DriverPlate = field(default_factory=DriverPlate)
 
     # ---- derived datums (base_footprint z) ----

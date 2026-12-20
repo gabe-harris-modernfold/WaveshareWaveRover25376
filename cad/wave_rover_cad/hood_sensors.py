@@ -179,7 +179,8 @@ def oled_frame(p: Params) -> Frame:
     s = p.sensors
     from shapely.geometry import Polygon
     x_in = Polygon(_stack().wrap_outline(p)).bounds[0] + p.stack.wrap_t
-    return Frame((x_in + s.oled_gap, 0.0, s.oled_z), (0, -1, 0), (0, 0, 1))
+    z = s.oled_z_posts if _stack().rear_posts(p) else s.oled_z
+    return Frame((x_in + s.oled_gap, 0.0, z), (0, -1, 0), (0, 0, 1))
 
 
 def amg_hole_ab(p: Params) -> list[tuple[float, float]]:
@@ -247,7 +248,7 @@ def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape:
     s = p.stack
     zr = _stack().roof_top(p) + s.seal_boss[1]
     return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1))
-                      for x, y in s.seal_screws if x > 0])
+                      for x, y in _stack().seal_screw_xy(p) if x > 0])
 
 
 def _radar_boss(p: Params) -> cq.Shape:
