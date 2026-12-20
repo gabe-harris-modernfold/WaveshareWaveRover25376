@@ -961,6 +961,37 @@ def test_tof_zones_tell_floor_walls_drops_and_the_rover_apart():
     assert pc.plan_range(1.6, 2.0) == 2.0 and pc.plan_range(1.6, 4.0) == 4.0       # in between: it stays as it was
 
 
+def test_tof_leaned_up_sees_less_floor_and_still_sorts_it():
+    h, lean = pc.TOF_HEIGHT_M, 15.0
+    assert all(pc.row_ahead(i, 0.0) == 1.0 for i in range(0, 64, 8))   # level: the reading is how far ahead it is
+    looks = [lean + (3.5 - r) * 7.5 for r in range(8)]               # each row's middle, degrees above level
+    floor_rows = [r for r in range(8) if looks[r] < 0]
+    assert floor_rows == [6, 7]                                      # leaned 15 up: two rows on the floor, not four
+    # an empty floor as the leaned sensor reads it: along its own axis, so more than how far ahead the floor is
+    room = [pc.TOF_NONE_MM] * 64
+    for r in floor_rows:
+        ahead = h / math.tan(math.radians(-looks[r]))
+        room[r * 8:r * 8 + 8] = [int(1000 * ahead / pc.row_ahead(r * 8, lean))] * 8
+    z = pc.tof_zones(room, pitch=lean)
+    assert all(v is None for v in z[:48]) and all(v.kind == "floor" for v in z[48:])
+    assert abs(z[48].x - h / math.tan(math.radians(3.75))) < 0.01 and z[48].far == math.inf   # row 6 reaches the horizon
+    assert z[56].near > 0.35                                          # the floor starts past 0.36 m, not at 0.2 m
+    # read as level, the same frame would be wrong: row 6 would look further down, so its floor reads as a drop
+    assert pc.tof_zones(room, pitch=0.0)[48].kind == "drop"
+    wall = [min(v, 1000) for v in room]                               # a wall 1 m out: the rows that look up see it
+    wall[:48] = [int(1000 / pc.row_ahead(i, lean)) for i in range(48)]
+    z = pc.tof_zones(wall, pitch=lean)
+    assert all(abs(v.x - 1.0) < 0.01 and v.kind == "wall" for v in z[:48])   # one wall, from the floor up
+    assert z[0].z1 > 1.0 and abs(z[40].z0 - h) < 1e-6                  # the top row reaches 1.1 m up it; row 5 starts level
+    old = pc.TOF_PITCH_DEG
+    try:                                                              # the demo scene follows the setting too
+        pc.TOF_PITCH_DEG = lean
+        zs = pc.tof_zones(pc.orient(pc.demo_scene(3.0)["tof"]["d"], pc.TOF_FLIP))
+        assert {v.kind for v in zs[48:] if v} <= {"floor", "wall"} and any(v and v.kind == "floor" for v in zs[56:])
+    finally:
+        pc.TOF_PITCH_DEG = old
+
+
 def test_tof_views_are_steadied_and_eased_so_they_do_not_flash():
     h = pc.TOF_HEIGHT_M
     floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]
@@ -1738,11 +1769,11 @@ def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
         assert wait(lambda: faces()[-1] == {"T": 154, "e": 1, "auto": 0})
         assert app.control_rows()[rows["face"]][1] == "CALM"
         app.on_hat(-1, 0), app.on_hat(-1, 0)                           # left twice: AUTO, then round to the last one
-        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 20, "auto": 0}])
-        assert app.control_rows()[rows["face"]][1] == "DETERMINED"
+        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 21, "auto": 0}])
+        assert app.control_rows()[rows["face"]][1] == "ALARMED"
         assert app.tap(1000, rd.ROW_Y0 + rows["face"] * rd.ROW_DY + 20)    # a tap on the row: the next one, AUTO again
         assert app.emote == 0 and wait(lambda: faces()[-1] == {"T": 154, "auto": 1})
-        assert len(rd.FACES) == 21 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
+        assert len(rd.FACES) == 22 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
         assert app.drive == (0.0, 0.0) and last_drive(tr) in (None, (0.0, 0.0))    # the face never drives
         app.mode = "settings"
         n = len(faces())
@@ -1753,11 +1784,6 @@ def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
         link.close()
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print("ok", name)
 def test_link_takes_torn_gyro_reads_out_of_the_turn_count():
     """Lone +-16 dps gz spikes (seen parked, 2026-12-20) must not reach the turn count, the compass or the tracker."""
     link = rd.Link(lambda: None)
@@ -1768,3 +1794,8 @@ def test_link_takes_torn_gyro_reads_out_of_the_turn_count():
     assert abs(link.turned) < 0.2, link.turned                 # raw, the three spikes alone would add about 0.5 degree here
 
 
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)

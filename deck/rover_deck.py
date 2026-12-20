@@ -875,7 +875,7 @@ class App:
     def zones_of(self, tof) -> Optional[list]:
         """A ToF reading turned the way the sensor sits and sorted into floor, walls, drops and the rover itself."""
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
-        return pc.tof_zones(d, self.tof_height(), self.tof_own())
+        return pc.tof_zones(d, self.tof_height(), self.tof_own(), self.tof_pitch())
 
     def toggle_track(self) -> None:
         """A tap on the CONTACT card: the tracking spin on or off (track_spin.py). On, the rover moves by itself: every
@@ -919,7 +919,7 @@ class App:
 
     def step_face(self, step: int) -> None:
         """The rover's face, on the JD eyes: AUTO (the rover picks its own emote from what it is doing, as it does at
-        power-on), then each of the 20 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
+        power-on), then each of the 21 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
         self.emote = (self.emote + step) % len(FACES)
         self.send_face()
 
@@ -1579,7 +1579,7 @@ class App:
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else 0.0
         self.tof_steady.push(sn.last.get("tof", (None,))[0], d, now, self.tof_height(), self.tof_own(),
-                             turning=abs(gz) > pc.TOF_TURN_DPS)
+                             turning=abs(gz) > pc.TOF_TURN_DPS, pitch=self.tof_pitch())
         calm = self.tof_steady.view(now)                      # the frame steadied and eased: what the views draw
         zones = calm.zones if calm else None
         fix = self.track(d, t, rad, now)
@@ -1917,6 +1917,12 @@ class App:
         the floor."""
         v = self.cfg.get("tof_height_m")
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_HEIGHT_M
+
+    def tof_pitch(self) -> float:
+        """How far above level the ToF looks: deck.json "tof_pitch_deg", else the default (0: level; 15 on the leaned
+        hood). It decides which rows look at the floor."""
+        v = self.cfg.get("tof_pitch_deg")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and -30.0 <= v <= 45.0 else pc.TOF_PITCH_DEG
 
     def tof_own(self) -> float:
         """ToF returns nearer than this are taken as the rover itself: deck.json "tof_self_m", else the default."""

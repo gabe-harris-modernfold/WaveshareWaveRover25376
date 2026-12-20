@@ -34,6 +34,10 @@ TOF_HEIGHT_M = 0.096          # the VL53L7CX above the floor (deck.json "tof_hei
                               # probe edge 94.0 mm up and the chip 2.3 mm above it (cad/wave_rover_cad/params.py tof_z,
                               # tof_probe_b). Two frames off the rover agree: its bottom row read 0.196 and 0.200 m
                               # over a floor, which is 0.097 and 0.099 m of height (2026-12-20) ⚠️ not measured
+TOF_PITCH_DEG = 0.0           # how far above level the ToF looks (deck.json "tof_pitch_deg"). 0 is the hood on the rover
+                              # now, level. The next hood leans the board back 15 (cad params sensors.tof_tilt: level, the
+                              # lower four rows were all floor): set it to 15 when that hood is on, and the floor
+                              # rows, the drive view and the demo follow. Not checked on the rover ⚠️
 TOF_SAME_M = 0.25             # neighbouring zones this close are one surface; further apart than this
 TOF_SAME_K = 0.15             # ... and this share of the nearer one, they are two things, one in front of the other
 TOF_SELF_M = 0.10             # a return nearer than this is the rover itself ⚠️: the same zones read 0.02 to 0.09 m in
@@ -127,12 +131,24 @@ class Zone(NamedTuple):
     far: float      # math.inf: it reaches the horizon)
 
 
-def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M) -> Zone:
-    """Zone i of the oriented frame (row 0 looks up, column 0 left) with a return x metres straight ahead."""
+def row_ahead(i: int, pitch: float = None) -> float:
+    """Straight-ahead metres per metre the sensor reads, for zone i's row. The module reports how far a return is along
+    its own axis, so a board leaning up by `pitch` degrees reads a return at elevation e (off the axis) as
+    cos(e) / cos(pitch + e) of how far ahead it is; level, that is 1 ⚠️ (the module reports distance that way, not along
+    the line of sight; not checked on this module)."""
+    p = TOF_PITCH_DEG if pitch is None else pitch
+    e = math.radians(((3.5 - i // 8) * TOF_FOV / 8.0))
+    return math.cos(math.radians(p) + e) / math.cos(e)
+
+
+def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M, pitch: float = None) -> Zone:
+    """Zone i of the oriented frame (row 0 looks up, column 0 left) with a return x metres straight ahead, the sensor
+    leaning up by `pitch` degrees (the default is TOF_PITCH_DEG)."""
     step = math.radians(TOF_FOV / 8.0)
     half = math.radians(TOF_FOV / 2.0)
+    lean = math.radians(TOF_PITCH_DEG if pitch is None else pitch)
     a0 = -half + (i % 8) * step                       # the zone's left edge, radians right of the nose
-    hi = half - (i // 8) * step                       # its top edge, radians above level
+    hi = half - (i // 8) * step + lean                # its top edge, radians above level
     lo = hi - step
     near = height / math.tan(-lo) if lo < -1e-9 and height > 0 else 0.0
     far = 0.0 if not near else height / math.tan(-hi) if hi < -1e-9 else math.inf
@@ -140,11 +156,12 @@ def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M) -> Zone:
                 height + x * math.tan(hi), near, far)
 
 
-def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M) -> Optional[list]:
+def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: float = None) -> Optional[list]:
     """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing.
 
-    Each zone is 7.5 degrees square. The reading is taken as the distance straight ahead ⚠️ (the VL53L7CX reports it
-    that way, not along the line of sight; not checked on this module, and the two differ by 10 % at most).
+    Each zone is 7.5 degrees square. The reading is taken as the distance along the sensor's axis ⚠️ (the VL53L7CX
+    reports it that way, not along the line of sight; not checked on this module, and the two differ by 10 % at
+    most), which row_ahead turns into how far ahead it is when the sensor leans up (`pitch`, default TOF_PITCH_DEG).
     What a return is follows from where the zone looks:
       nearer than `own`                the rover itself (and a return under TOF_SPILL_M right beside one)
       a zone looking level or up       a wall, or overhead if all of it is above TOF_OVER_M and nothing stands under it
@@ -158,7 +175,7 @@ def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M) -> Optio
         if not tof_ok(mm):
             out.append(None)
             continue
-        z = zone_at(i, "", mm / 1000.0, height)
+        z = zone_at(i, "", mm / 1000.0 * row_ahead(i, pitch), height, pitch)
         if z.x < own:
             kind = "self"
         elif not z.near:                              # looking level or up (z0 is its underside there)
@@ -275,6 +292,7 @@ class Steady:
         self.zones: Optional[list] = None
         self.since = [0.0] * 64              # when each zone last read what it is showing
         self.height = TOF_HEIGHT_M
+        self.pitch = TOF_PITCH_DEG
         self.shown: dict = {}                # (zone, kind) -> [0..1 how far it is in the picture, metres as drawn]
         self.cols: list = [[None, 0.0] for _ in range(8)]   # per column: [metres as drawn, 0..1]
         self.end: Optional[float] = None     # the path's end as drawn
@@ -283,7 +301,7 @@ class Steady:
         self.fed = 0.0                       # ... and when push() last took a frame
 
     def push(self, stamp, d, now: float, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M,
-             turning: bool = False) -> None:
+             turning: bool = False, pitch: float = None) -> None:
         """Take in the newest oriented frame (each stamp once). None empties it: the sensor has gone quiet."""
         if d is None:
             self.reset()
@@ -293,12 +311,13 @@ class Steady:
         if now - self.fed > 1.0:             # the page was away: what it knew is old
             self.reset()
         self.stamp, self.height, self.fed = stamp, height, now
+        self.pitch = TOF_PITCH_DEG if pitch is None else pitch
         self.past = ([] if turning else self.past[-(TOF_MEDIAN - 1):]) + [list(d)]
         mid = []
         for i in range(64):
             ok = sorted(f[i] for f in self.past if tof_ok(f[i]))
             mid.append(ok[(len(ok) - 1) // 2] if 2 * len(ok) > len(self.past) else TOF_NONE_MM)
-        new = tof_zones(mid, height, own)
+        new = tof_zones(mid, height, own, self.pitch)
         if self.zones is None or turning:
             self.zones, self.since = new, [now] * 64
             return
@@ -330,7 +349,7 @@ class Steady:
             self.shown[key][0] -= fade
             if self.shown[key][0] <= 0.0:
                 del self.shown[key]
-        drawn = [(zone_at(i, kind, x, self.height), lv) for (i, kind), (lv, x) in self.shown.items()]
+        drawn = [(zone_at(i, kind, x, self.height, self.pitch), lv) for (i, kind), (lv, x) in self.shown.items()]
         reach = TOF_NONE_MM / 1000.0
         for c, z in enumerate(tof_nearest(self.zones)):
             col = self.cols[c]
@@ -604,17 +623,20 @@ def demo_scene(t: float, mode: int = 1, yaw: float = 30.0) -> dict:
     seen = abs(bearing) <= RAD_FOV / 2                      # the person is in the radar's beam
     col_c = (bearing / TOF_FOV + 0.5) * 8.0 - 0.5
     half = max(0.6, math.degrees(math.atan(0.25 / rng)) / (TOF_FOV / 8.0))   # half a body, in columns
-    top = 0 if rng < 1.4 else 1 if rng < 2.2 else 2         # the head drops down the frame with distance
+    top = 0 if rng < 1.4 else 1 if rng < 2.2 else 2         # the head drops down the frame with distance,
+    top = min(6, top + round(TOF_PITCH_DEG / (TOF_FOV / 8.0)))   # and further down the more the sensor looks up
     d, temps = [], []
     for r in range(8):
         for col in range(8):
             off = bearing_of(col, TOF_FOV)
             far = demo_wall(turned + off)                   # along the line of sight; the ToF reads straight ahead
-            wall = TOF_NONE_MM if far is None else far * math.cos(math.radians(off)) * 1000 + 12 * _wobble(r, col, round(t * 5))
+            k = 1.0 / row_ahead(r * 8)                          # reads along the axis: more than how far ahead
+            wall = TOF_NONE_MM if far is None else (far * math.cos(math.radians(off)) * 1000 + 12 * _wobble(r, col, round(t * 5))) * k
             on = abs(col - col_c) <= half and r >= top
-            mm = rng * 1000 + 15 * _wobble(col, r, round(t * 5)) if on else wall
-            if r >= 4:                                          # the four rows that look down meet the floor first
-                mm = min(mm, 1000 * TOF_HEIGHT_M / math.tan(math.radians((r - 3.5) * TOF_FOV / 8)) + 3 * _wobble(r, col))
+            mm = (rng * 1000 + 15 * _wobble(col, r, round(t * 5))) * k if on else wall
+            look = TOF_PITCH_DEG + (3.5 - r) * TOF_FOV / 8       # this row's middle, degrees above level
+            if look < 0:                                        # the rows that look down meet the floor first
+                mm = min(mm, (1000 * TOF_HEIGHT_M / math.tan(math.radians(-look)) + 3 * _wobble(r, col)) * k)
             d.append(min(TOF_NONE_MM, int(mm)))
             blob = math.exp(-((col - col_c) / (half + 0.4)) ** 2 - ((r - (top + 2.5)) / 3.0) ** 2)
             temps.append(round(21.5 + 0.3 * _wobble(r, col, round(t * 5), 3) + (9.5 / (0.55 + 0.45 * rng)) * blob, 2))

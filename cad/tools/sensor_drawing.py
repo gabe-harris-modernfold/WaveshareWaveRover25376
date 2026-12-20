@@ -62,14 +62,15 @@ def main(argv=None) -> int:
     side(a0, 0.01, "y = 0: SEN0628 ToF (upside down; plug through the plate flange's opening), the JD eyes under the shell's bump, the OLED (rear)")
     x1 = stack.wrap_x1(p)
     if s.tof:
-        cone(a0, (x1, s.tof_z + s.tof_probe_b), 0, 60, 80, "#1f5fbf", "ToF 60°")
+        cone(a0, (x1, s.tof_z + s.tof_probe_b), s.tof_tilt, 60, 80, "#1f5fbf", f"ToF 60°, {s.tof_tilt:g}° up")
     if s.eyes:
         f = hood_sensors.eye_frame(p)
         c = f.o + f.v * (s.eye_board[1] / 2) + f.n * 6
         cone(a0, (c.x, c.z), math.degrees(math.atan2(f.n.z, f.n.x)), 120, 45, "#2e8b57", "eyes")
     side(a1, 41.0, "y = +41 (rover's left): AMG8833 in card rails, C4001 radar in its side-wall channel")
     if s.amg:
-        cone(a1, (x1, s.amg_pos[1] + hood_sensors.amg_lens_b(p)), 0, 60, 80, "#c0392b", "thermal 60°")
+        cone(a1, (x1, s.amg_pos[1] + hood_sensors.amg_lens_b(p)), s.amg_tilt, 60, 80, "#c0392b",
+             f"thermal 60°, {s.amg_tilt:g}° up")
     if s.radar:
         rp = s.radar_pos
         cone(a1, (rp[0], rp[2] + s.radar_board[1] / 2), s.radar_tilt, 80, 90, "#7d3c98", "radar 80° (through PETG)")
