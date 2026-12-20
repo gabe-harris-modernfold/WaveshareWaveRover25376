@@ -38,6 +38,8 @@ struct SensorSlot {
 SensorSlot sp[SP_N];
 uint8_t spTurn = 0;
 
+void histPush(uint8_t s);   // sensor_hist.h: keeps each poller reading for 30 s
+
 bool spIdle(uint8_t s) {
   switch (s) {
   case SP_TOF: return tofState == TOF_IDLE;
@@ -82,6 +84,7 @@ void sensorPoll() {
     if (r == 1) {
       sp[s].reads++;
       sp[s].fresh = sp[s].interval != 0;
+      if (sp[s].interval) { histPush(s); }             // warm-up readings are not kept
       i2cMark(SP_ADDR[s], true);
     } else if (r < 0) {
       sp[s].errors++;

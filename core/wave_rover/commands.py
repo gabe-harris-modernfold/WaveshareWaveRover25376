@@ -149,6 +149,36 @@ def sensor_stream(tof: int | None = None, amg: int | None = None, as7341: int | 
     return cmd
 
 
+SENSOR_HISTORY_KEYS = ("tof", "amg", "as", "rad", "imu")
+
+
+def sensor_history(sensor: str | None = None, since: int | None = None, n: int | None = None,
+                   clear: bool = False) -> Cmd:
+    """Read the board's 30 s ring buffers (T:156 -> T:1015). Project firmware only.
+
+    No sensor: a summary of every ring. sensor (tof, amg, as, rad or imu): its readings, oldest first, as rows
+    [board ms, ...]. since: only rows with board ms > since (page on from the last row of a reply). n: at most n rows
+    ("more": 1 in the reply when newer ones remain); over serial the board caps an unbounded request at a few rows,
+    over HTTP it sends the whole window. clear: empty every ring first.
+    """
+    cmd: Cmd = {"T": 156}
+    if sensor is not None:
+        if sensor not in SENSOR_HISTORY_KEYS:
+            raise ValueError(f"sensor must be one of {SENSOR_HISTORY_KEYS}")
+        cmd["s"] = sensor
+    if since is not None:
+        if since < 0:
+            raise ValueError("since must be >= 0 ms")
+        cmd["since"] = int(since)
+    if n is not None:
+        if n < 1:
+            raise ValueError("n must be >= 1")
+        cmd["n"] = int(n)
+    if clear:
+        cmd["clr"] = 1
+    return cmd
+
+
 def eyes_frame_string(left: list, right: list | None = None) -> str:
     """Encode an eyes frame for T:153: each eye is 9 (r, g, b) tuples, levels 0-7, row-major from the top-left.
 
