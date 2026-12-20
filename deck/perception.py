@@ -23,6 +23,10 @@ TOF_FOV = AMG_FOV = 60.0      # degrees across the 8 columns (both arrays: 60 x 
 RAD_FOV = 100.0               # SEN0610 horizontal beam
 TOF_NONE_MM = 4000            # the module's "no target" value (seen on the unit)
 TOF_MIN_MM = 20
+TOF_HEIGHT_M = 0.12           # ToF window above the floor, for drawing only ⚠️ not measured (deck.json "tof_height_m")
+TOF_SAME_M = 0.25             # neighbouring zones this close are one surface; further apart than this
+TOF_SAME_K = 0.15            # ... and this share of the nearer one, they are two things, one in front of the other
+DEPTH_PITCH = 30.0            # the ToF DEPTH view looks down at this many degrees from behind the rover
 SCOPE_MAX_M = 12.0            # the scope's outer ring: the SEN0610's range
 SCOPE_K = 0.35                # the scope's scale bends at about this many metres (smaller: more room close in)
 HOT_DELTA_C = 2.5             # a pixel this far above the scene's median is a hot spot ⚠️ first guess
@@ -82,6 +86,73 @@ def tof_columns(d, rows=(0, 8)) -> Optional[list]:
 def bearing_of(col: float, fov: float) -> float:
     """Degrees right of the nose (left is negative) for a column position 0..7 (fractions allowed)."""
     return ((col + 0.5) / 8.0 - 0.5) * fov
+
+
+def tof_ok(mm) -> bool:
+    return TOF_MIN_MM <= mm < TOF_NONE_MM
+
+
+def tof_points(d, height: float = TOF_HEIGHT_M) -> Optional[list]:
+    """Each zone's return as a point around the rover, metres: (ahead, right, up from the floor), or None where the zone
+    saw nothing. Zone centres are 7.5 degrees apart; row 0 looks up, column 0 left (after orient()). The reading is
+    taken as the distance along the zone's own line of sight ⚠️ (not checked against the module)."""
+    if d is None:
+        return None
+    out = []
+    for i, mm in enumerate(d):
+        if not tof_ok(mm):
+            out.append(None)
+            continue
+        az, el = math.radians(bearing_of(i % 8, TOF_FOV)), -math.radians(bearing_of(i // 8, TOF_FOV))
+        m = mm / 1000.0
+        out.append((m * math.cos(el) * math.cos(az), m * math.cos(el) * math.sin(az), height + m * math.sin(el)))
+    return out
+
+
+def tof_same(a, b) -> bool:
+    """Two neighbouring zones' readings (mm) land on one surface: both returned and they are close together."""
+    if not (tof_ok(a) and tof_ok(b)):
+        return False
+    gap = abs(a - b) / 1000.0
+    return gap <= TOF_SAME_M or gap <= TOF_SAME_K * min(a, b) / 1000.0
+
+
+def tof_mesh(d) -> tuple:
+    """The ToF frame as a surface: (quads, edges). A quad is four zone indices (clockwise from top left) whose corners
+    all sit on one surface; an edge joins two neighbouring zones on one surface. Where something stands in front of
+    something else the mesh tears, so the two do not join up."""
+    quads, edges = [], []
+    if d is None:
+        return quads, edges
+    for r in range(8):
+        for c in range(8):
+            i = r * 8 + c
+            if c < 7 and tof_same(d[i], d[i + 1]):
+                edges.append((i, i + 1))
+            if r < 7 and tof_same(d[i], d[i + 8]):
+                edges.append((i, i + 8))
+            if r < 7 and c < 7:
+                q = (i, i + 1, i + 9, i + 8)
+                if all(tof_same(d[a], d[b]) for a, b in zip(q, q[1:] + q[:1])) and tof_same(d[i], d[i + 9]) \
+                        and tof_same(d[i + 1], d[i + 8]):
+                    quads.append(q)
+    return quads, edges
+
+
+def chase_view(p: tuple, pitch: float = DEPTH_PITCH) -> tuple:
+    """A point around the rover (ahead, right, up) as seen by the ToF DEPTH view: a camera raised behind the rover,
+    looking forward and down at `pitch` degrees, drawn without perspective (isometric, so sizes do not shrink with
+    distance and depth reads as height up the card). Returns (across, up the card, depth into the picture)."""
+    a = math.radians(pitch)
+    x, y, z = p
+    return y, x * math.sin(a) + z * math.cos(a), x * math.cos(a) - z * math.sin(a)
+
+
+def depth_zoom(d) -> float:
+    """How far ahead the ToF DEPTH view should show, metres: the furthest return plus a little, in half metres, at
+    least 1 m. Nothing seen at all: the module's full 4 m."""
+    far = max((mm for mm in (d or ()) if tof_ok(mm)), default=None)
+    return TOF_NONE_MM / 1000.0 if far is None else max(1.0, math.ceil(far * 1.05 / 500.0) * 0.5)
 
 
 def hot_spot(t) -> Optional[dict]:

@@ -30,6 +30,7 @@ from gamepad_map import (CURVE_K, FLOOR_CHOICES, LAYOUTS, OD_ACCEL, OD_FULL, SPI
 from compass import MAG_CENTRE, Compass  # noqa: E402
 from engine_sound import GAIN as ENGINE_GAIN, VOLUMES, make_engine  # noqa: E402
 from sensor_log import GROUPS, LONG_S, SHORT_S, WRAPS, SensorLog, fit_range, runs  # noqa: E402
+from session_log import SessionLog  # noqa: E402
 import perception as pc  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402
 from wave_rover import HttpTransport, Rover, SerialTransport  # noqa: E402
@@ -558,6 +559,8 @@ class App:
         self.radar_asked = 0.0
         self.heat_view: Optional[tuple] = None  # thermal camera: its (cold, hot) scale, eased frame to frame
         self.heat_img: tuple = (None, None)     # ... and the smooth picture of the newest frame
+        self.depth_m: Optional[float] = None    # ToF DEPTH: how far ahead the view reaches, metres, eased
+        self.depth_fit: Optional[tuple] = None  # ... and the picture's extent (across, bottom, top), metres, eased
         self.scope_bg = None          # the scope's bezel, disc and range rings, drawn once
         self.scope_fx = None          # the see-through layer for the sweep, the fan and the returns
         self.spun = False             # the last frame was a gyro-held spin
@@ -1411,7 +1414,7 @@ class App:
     def draw_scope(self) -> None:
         """One scope with the rover in the middle and its nose up: the compass round the rim, the ToF's eight columns
         as a fan ahead, the radar's range as an arc across its beam, the thermal hot spot as a bearing line. The
-        thermal camera, the ToF depth blocks, the light spectrum and the contact verdict sit in the corners."""
+        thermal camera, the ToF depth mesh, the light spectrum and the contact verdict sit in the corners."""
         self.panel(40, 110, 1200, 650, "PERCEPTION")
         self.status_chip()
         now = time.monotonic()
@@ -1616,30 +1619,100 @@ class App:
         for ox, oy, c2 in ((1, 2, BLK), (0, 0, INK)):
             self.text(f"{pc.c_to_f(peak):.0f}°F", 28, c2, lx + ox, ly + oy, "midright" if left else "midleft")
 
+    def tof_height(self) -> float:
+        """The ToF window's height above the floor for the DEPTH view: deck.json "tof_height_m", else the default."""
+        v = self.cfg.get("tof_height_m")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_HEIGHT_M
+
     def draw_depth(self, x: int, y: int, w: int, h: int, d, now: float) -> None:
-        """The ToF's 8x8 frame as a tilted floor of blocks: the nearer the target, the taller and redder the block."""
+        """The ToF's 8x8 frame from a raised seat just behind the rover, looking out over its nose: each zone's return
+        placed in 3D where it is (its distance along its own line of sight), joined into a mesh that tears where one
+        thing stands in front of another, over a floor grid in metres, drawn isometric. Shape, not colour, shows
+        distance: the surface is shaded only by which way it faces."""
         pg, s = self.pg, self.screen
         if d is None:
             self.card(x, y, w, h, "ToF DEPTH")
+            self.depth_m = self.depth_fit = None
             self.text(self.link.senses.why_not("tof", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
             return
-        seen = [v for v in d if pc.TOF_MIN_MM <= v < pc.TOF_NONE_MM]
+        seen = [v for v in d if pc.tof_ok(v)]
         self.card(x, y, w, h, "ToF DEPTH", f"NEAR {min(seen) / 1000:.2f} m" if seen else "CLEAR")
-        cw, ch, skew, hmax = 24, 15, 7, 84
-        x0, y0 = x + (w - (8 * cw + 8 * skew)) // 2, y + 44 + hmax
-        for r in range(8):                                    # back row first, each row left to right
-            for col in range(8):
-                mm = d[r * 8 + col]
-                ok = pc.TOF_MIN_MM <= mm < pc.TOF_NONE_MM
-                tall = 3 + (1.0 - min(mm, 3500) / 3500.0) * hmax if ok else 2
-                base = pc.near_colour(mm / 1000.0) if ok else CHIP
-                gx, gy = x0 + col * cw + (7 - r) * skew, y0 + r * ch
-                top = [(gx + skew, gy - tall), (gx + skew + cw, gy - tall), (gx + cw, gy + ch - tall), (gx, gy + ch - tall)]
-                side = [(gx + cw, gy + ch - tall), (gx + skew + cw, gy - tall), (gx + skew + cw, gy), (gx + cw, gy + ch)]
-                pg.draw.polygon(s, tuple(int(v * 0.45) for v in base), side)
-                pg.draw.rect(s, tuple(int(v * 0.7) for v in base), (gx, gy + ch - tall, cw, tall + 1))
-                pg.draw.polygon(s, base, top)
-                pg.draw.polygon(s, BLK, top, 1)
+        goal = pc.depth_zoom(d)                               # 1, 2 or 4 m ahead, eased so the view does not jump
+        self.depth_m = goal if self.depth_m is None else self.depth_m + 0.12 * (goal - self.depth_m)
+        view, ht = self.depth_m, self.tof_height()
+        area = pg.Rect(x + 8, y + 40, w - 16, h - 48)
+        half_fov = math.radians(pc.TOF_FOV / 2)
+        pts = pc.tof_points(d, ht)
+        frame = [p for p in pts if p is not None] + [(view, view * math.tan(half_fov), 0.0), (-0.22, 0.09, 0.0),
+                                                       (0.0, 0.0, ht)]
+        seen_uv = [pc.chase_view(p)[:2] for p in frame]       # frame the floor out to `view`, the rover and every return
+        fit = (max(abs(u) for u, _ in seen_uv), min(v for _, v in seen_uv), max(v for _, v in seen_uv))
+        if self.depth_fit is not None:                        # eased, so the picture does not jump about
+            fit = tuple(a + 0.12 * (b - a) for a, b in zip(self.depth_fit, fit))
+        self.depth_fit = fit
+        umax, vmin, vmax = fit
+        k = min((area.w / 2 - 8) / max(umax, 0.05), (area.h - 12) / max(vmax - vmin, 0.05))   # pixels per metre
+        ox, oy = area.centerx, area.bottom - 6 + vmin * k
+
+        def at(p: tuple) -> tuple:
+            u, v, _ = pc.chase_view(p)
+            return (ox + u * k, oy - v * k)
+
+        s.set_clip(area)
+        step = 0.25 if view < 1.5 else 0.5                    # the floor: a line every step, whole metres labelled
+        n = int(view / step + 1e-6)
+        for i in range(1, n + 1):
+            fx = i * step
+            span = fx * math.tan(half_fov)
+            major = abs(fx - round(fx)) < 1e-6
+            pg.draw.line(s, YEL_DIM if major else CHIP, at((fx, -span, 0.0)), at((fx, span, 0.0)), 1)
+            if major:
+                lx, ly = at((fx, -span, 0.0))
+                self.text(f"{fx:.0f} m", 20, FAINT, max(lx, area.x + 2) + 2, ly - 1, "bottomleft")
+        for side in (-1, 1):                                  # the beam's edges along the floor
+            pg.draw.line(s, CHIP, at((0.0, 0.0, 0.0)), at((view, side * view * math.tan(half_fov), 0.0)), 1)
+
+        quads, edges = pc.tof_mesh(d)
+        for q in quads:                                       # the surface's shadow on the floor, under it
+            pg.draw.polygon(s, (30, 28, 22), [at((pts[i][0], pts[i][1], 0.0)) for i in q])
+        light = (-0.55, -0.45, 0.70)                          # from behind, left and above
+        shapes = []                                           # (depth, kind, data), drawn furthest first
+        for q in quads:
+            a, b, c, e = (pts[i] for i in q)
+            u = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+            v = (e[0] - b[0], e[1] - b[1], e[2] - b[2])
+            nx, ny, nz = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+            mag = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            lit = 0.30 + 0.70 * abs(nx * light[0] + ny * light[1] + nz * light[2]) / mag
+            shapes.append((sum(pc.chase_view(pts[i])[2] for i in q) / 4, 0, (q, lit)))
+        inq = {frozenset(pair) for q in quads for pair in zip(q, q[1:] + q[:1])}
+        for a, b in edges:
+            if frozenset((a, b)) not in inq:                  # strips and lone joins the quads do not cover
+                shapes.append(((pc.chase_view(pts[a])[2] + pc.chase_view(pts[b])[2]) / 2, 1, (a, b)))
+        for i, p in enumerate(pts):
+            if p is not None:
+                shapes.append((pc.chase_view(p)[2] - 0.03, 2, i))
+        for _, kind, data in sorted(shapes, key=lambda t: -t[0]):
+            if kind == 0:
+                q, lit = data
+                poly = [at(pts[i]) for i in q]
+                pg.draw.polygon(s, tuple(int(c * lit) for c in YEL), poly)
+                pg.draw.polygon(s, BLK, poly, 1)
+            elif kind == 1:
+                pg.draw.line(s, YEL, at(pts[data[0]]), at(pts[data[1]]), 2)
+            else:
+                px, py = at(pts[data])
+                pg.draw.circle(s, BLK, (int(px), int(py)), 3)
+                pg.draw.circle(s, INK, (int(px), int(py)), 2)
+
+        body = [(-0.22, -0.09), (0.0, -0.09), (0.0, 0.09), (-0.22, 0.09)]   # the rover from behind, its nose at the ToF
+        pg.draw.polygon(s, YEL_DIM, [at((-0.22, -0.09, 0.0)), at((-0.22, 0.09, 0.0)),
+                                     at((-0.22, 0.09, 0.09)), at((-0.22, -0.09, 0.09))])
+        pg.draw.polygon(s, YEL, [at((bx, by, 0.09)) for bx, by in body])
+        pg.draw.polygon(s, BLK, [at((bx, by, 0.09)) for bx, by in body], 1)
+        sx, sy = at((0.0, 0.0, ht))
+        pg.draw.circle(s, INK, (int(sx), int(sy)), 3)
+        s.set_clip(None)
 
     def draw_light(self, x: int, y: int, w: int, h: int, sp, now: float) -> None:
         """The AS7341 as a stacked histogram: the eight colour bands stacked in one column in their own colours, each
@@ -1805,6 +1878,13 @@ def main() -> None:
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
+    slog = None                                    # the session log (not for --shot pictures)
+    if not args.shot:
+        try:
+            slog = SessionLog()
+            slog.capture()
+        except OSError:
+            slog = None
 
     import pygame
     pygame.init()
@@ -1869,6 +1949,12 @@ def main() -> None:
             print(f"engine sound off: {why}")
     clock = pygame.time.Clock()
     frames = 0
+    if slog:
+        try:
+            slog.start(ROOT, cfg, pygame, [pygame.joystick.Joystick(i).get_name()
+                                           for i in range(pygame.joystick.get_count())], serial_ports())
+        except Exception as e:  # noqa: BLE001  logging must never stop the app
+            slog.line(f"start info failed: {e!r}")
     try:
         while app.running:
             for e in pygame.event.get():
@@ -1887,6 +1973,11 @@ def main() -> None:
                 elif args.scenario == "stopped":
                     app.estop = True
             app.update()
+            if slog:
+                try:
+                    slog.watch(app, link, clock.get_fps())
+                except Exception:  # noqa: BLE001  logging must never stop the driving
+                    slog = None
             app.draw()
             pygame.display.flip()
             frames += 1
@@ -1901,6 +1992,8 @@ def main() -> None:
         if app.sound:
             app.sound.close()
         pygame.quit()
+        if slog:
+            slog.close()
 
 
 if __name__ == "__main__":

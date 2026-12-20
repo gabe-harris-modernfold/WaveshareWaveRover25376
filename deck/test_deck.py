@@ -1,4 +1,5 @@
 """Safety drills for Rover Deck with a fake pad and fake transport. Needs pygame. Run: python deck/test_deck.py (or pytest)."""
+import math
 import os
 import sys
 import tempfile
@@ -893,6 +894,32 @@ def test_perception_adds_up_the_sensors():
     assert s.why_not("amg", 10.5) == "NOT FOUND" and s.why_not("tof", 20.0) == "NO DATA"
 
 
+def test_tof_depth_is_a_mesh_seen_from_behind_the_rover():
+    flat = [1000] * 64                                               # a wall 1 m out, square on
+    pts = pc.tof_points(flat, 0.1)
+    assert all(p[0] > 0.75 for p in pts)                             # everything ahead (corners 26 degrees off)
+    assert pts[0][1] < 0 < pts[7][1] and pts[0][2] > 0.1 > pts[56][2]   # column 0 left, row 0 up, row 7 down
+    assert all(abs(math.hypot(p[0], p[1], p[2] - 0.1) - 1.0) < 1e-9 for p in pts)   # 1 m along each line of sight
+    holes = list(flat)
+    holes[9], holes[10] = pc.TOF_NONE_MM, 0
+    assert pc.tof_points(holes)[9] is None and pc.tof_points(holes)[10] is None and pc.tof_points(None) is None
+    quads, edges = pc.tof_mesh(flat)
+    assert len(quads) == 49 and len(edges) == 112                    # one whole surface
+    assert len(pc.tof_mesh(holes)[0]) == 49 - 6                      # each missing zone takes out the quads round it
+    box = [3200] * 64                                                # a box 1 m out in front of a wall 3.2 m out
+    for r in range(3, 8):
+        for c in (3, 4):
+            box[r * 8 + c] = 1000
+    quads, edges = pc.tof_mesh(box)
+    assert not any(box[q[0]] != box[q[2]] for q in quads)            # the mesh tears round the box...
+    assert (3 * 8 + 3, 3 * 8 + 4) in edges and (3 * 8 + 2, 3 * 8 + 3) not in edges   # ...but holds it together
+    assert pc.tof_same(300, 420) and pc.tof_same(2760 - 300, 2760) and not pc.tof_same(2760, 3200)
+    near, far, high = pc.chase_view((1.0, 0, 0)), pc.chase_view((2.0, 0, 0)), pc.chase_view((1.0, 0, 0.5))
+    assert far[1] > near[1] and high[1] > near[1] and far[2] > near[2] and pc.chase_view((1.0, 0.4, 0))[0] == 0.4
+    assert pc.depth_zoom([1086] + [pc.TOF_NONE_MM] * 63) == 1.5 and pc.depth_zoom([300] * 64) == 1.0
+    assert pc.depth_zoom([pc.TOF_NONE_MM] * 64) == 4.0 and pc.depth_zoom(None) == 4.0
+
+
 def test_scope_page_shows_every_sensor_and_says_what_is_missing():
     app, link, pad, tr = make()
     try:
@@ -919,6 +946,10 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         assert "NO DATA" not in joined and "NO COMPASS" not in joined, joined
         app.cfg.update(tof_flip="hv", amg_flip="t", tof_rows=[0, 6])  # the mounting options draw too
         app.draw()
+        for ht in (0.3, -1, "x", True):                              # the ToF height, good and bad
+            app.cfg["tof_height_m"] = ht
+            app.draw()
+        assert app.tof_height() == pc.TOF_HEIGHT_M and app.depth_m is not None and app.depth_fit is not None
         link.senses.clear()                                          # readings stop (sensor unplugged): they go stale
         link.senses.add_status({"present": ["tof"]})
         link.sense_on = False
@@ -1134,6 +1165,38 @@ def test_engine_follows_the_app_and_the_dpad_sets_its_volume():
             os.remove(rd.CONFIG_PATH)
         except OSError:
             pass
+
+
+def test_session_log():
+    """The session log: prints and crashes go in, changes are logged once, old sessions are pruned, never the new one."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    import session_log as sl
+    d = Path(tempfile.mkdtemp())
+    for i in range(3):
+        (d / f"rover-deck-2000010{i}-000000.log").write_text("old")
+    log = sl.SessionLog(d, keep=2)
+    assert log.path.exists() and len(list(d.glob("rover-deck-*.log"))) == 2
+    out, err = sys.stdout, sys.stderr
+    log.capture()
+    try:
+        print("hello from the app")
+        app = SimpleNamespace(pad=None, mode="main", status="SQUEEZE TO GO", estop=False, drive=(0.0, 0.0), focused=True)
+        link = SimpleNamespace(ok=True, err="", feedback={"v": 11.6}, wheels=(0.0, 0.0))
+        log.watch(app, link, 60.0)
+        log.watch(app, link, 60.0)                 # nothing changed: no second STATE line
+        app.status, link.ok, link.err = "NO LINK", False, "timed out"
+        log.watch(app, link, 60.0)
+        sys.excepthook(ValueError, ValueError("boom"), None)
+    finally:
+        log.close()
+    assert sys.stdout is out and sys.stderr is err
+    text = log.path.read_text()
+    assert "out hello from the app" in text and "CRASH" in text and "boom" in text and text.rstrip().endswith("END")
+    states = [ln for ln in text.splitlines() if " STATE " in ln]
+    assert len(states) == 2 and "status='NO LINK'" in states[1] and "page" not in states[1]
+    assert text.count(" TICK ") == 1                # every 5 s, not every frame
+    sys.excepthook = sys.__excepthook__
 
 
 if __name__ == "__main__":

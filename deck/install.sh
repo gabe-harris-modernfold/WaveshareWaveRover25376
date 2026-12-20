@@ -26,6 +26,23 @@ Terminal=false
 Categories=Game;
 EOF
 
+# Diagnostics: a report for fault-finding, and keeps the PC's SSH (deck/setup_ssh.sh) up. Also on the desktop.
+cat > "$apps/rover-deck-diagnostics.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Rover Deck Diagnostics
+Comment=Check the rover link, keep the PC's SSH up and write a fault-finding report
+Exec=bash "$here/deck/diagnose.sh"
+Path=$here
+Icon=utilities-system-monitor
+Terminal=true
+Categories=Utility;
+EOF
+if [ -d "$HOME/Desktop" ]; then
+  cp "$apps/rover-deck-diagnostics.desktop" "$HOME/Desktop/"
+  chmod +x "$HOME/Desktop/rover-deck-diagnostics.desktop"
+fi
+
 echo
 echo "Installed. Next, once, in Desktop Mode:"
 echo "  1. Open Steam, Games menu, 'Add a Non-Steam Game to My Library'."

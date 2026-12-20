@@ -106,6 +106,28 @@ systemd **user** service, so it comes back at every boot. Passwords are off; onl
 Verified on a Steam Deck on 2026-12-20. Undo with `systemctl --user disable --now sshd-user.service`. The server has no
 SFTP, so plain `scp` fails; `deploy.py` streams through `ssh` instead.
 
+## Diagnostics and logs
+
+**Session logs (always on).** Every run of Rover Deck writes
+`~/.local/state/rover-deck/logs/rover-deck-<date>-<time>.log` (the newest 20 are kept; `deck/session_log.py`). It holds
+what was installed and found at start (the deployed commit, Python, pygame, SDL, settings, controllers, serial ports),
+everything the app prints, any crash with its traceback (Python and native), each change of link, page, status, stop,
+controller or focus as it happens, and every 5 s the frame rate, battery volts, drive and wheel commands. Headless
+`--shot` renders and the tests write none.
+
+**Rover Deck Diagnostics icon.** `install.sh` puts it on the Desktop Mode desktop and in the app menu
+(`deck/diagnose.sh`, opens in Konsole). It:
+
+1. restarts the PC's SSH (port 2222) if it is down, so the PC can always get in;
+2. writes `~/rover-deck-diag/report-<time>.txt` (`latest.txt` is the newest; 20 kept): SteamOS version, the install
+   and its launchers, whether the app is running, SSH, Wi-Fi and addresses, the rover's ping and its reply to the
+   feedback request `{"T":130}` (the only thing it sends), USB serial ports, the controllers pygame sees, `deck.json`,
+   the crash and error lines of the last three session logs plus the end of the newest, and recent system errors;
+3. prints a short summary and waits for Enter.
+
+It never needs sudo. From the PC, `python deck/deploy.py --diag` runs the same report over SSH and prints it, so the
+Deck does not even need to be touched.
+
 ## Use
 
 There is one way to drive (until 2026-12-18 there were two, a two-stick RB mode and a one-hand mode, chosen in
@@ -271,7 +293,7 @@ taps reach nothing but the header). Temperatures on this page are in °F.
 | Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature | AMG8833, `amg` |
 | Contact mark | Where the range (radar, or ToF if the radar has none) and the thermal bearing meet: a dot with the range beside it, brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do | `deck/perception.py` `assess()` |
 | **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title | `amg` |
-| **ToF DEPTH** (bottom left) | The 8×8 frame as a tilted floor of blocks: the nearer the target, the taller and redder the block; the nearest distance in the title | `tof` |
+| **ToF DEPTH** (bottom left) | The 8×8 frame as you would see it from a raised seat just behind the rover, looking out over its nose: each zone's return is a dot placed in 3D where it is, joined into a mesh that tears where one thing stands in front of another, over a floor grid in metres. Drawn isometric (no perspective), so the further away, the higher up the card. Distance shows only as position, never as colour; the surface is shaded by which way it faces. The view widens or narrows in half metres to hold the furthest return (4 m when nothing is seen), eased so it does not jump. Zones with no return (4000) or reading 0 are left out. The nearest distance is in the title | `tof` |
 | **LIGHT** (top right) | A stacked histogram of the AS7341: the eight colour bands (415 to 680 nm) stacked in one column in their own colours, violet at the bottom, each as tall as its share of the eight together, with the shares listed beside it in the same order. Clear and near-infrared are two reference bars against full scale. Also gain, the highest channel as a share of full scale (or SATURATED), and a swatch of the light's overall colour | AS7341, `as` |
 | **CONTACT** (bottom right) | How many of the three people-sensors agree (NO CONTACT, CONTACT, TRACKING, HUMAN LOCK), the range, what it is (HUMAN, WARM BODY, MOVEMENT, PRESENCE, HOT SPOT), approaching or leaving and how fast, and each sensor's own word. A sensor with no reading says NO DATA, NOT FOUND (the board's bus scan did not find it) or ERROR n | `assess()` |
 
@@ -296,7 +318,9 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   columns), `h` (mirror left-right), `v` (top-bottom), for example `"hv"`. `"tof_rows": [first, end]` picks the ToF
   rows the scope's fan and the ToF vote look at (default `[0, 8]`, all of them), so rows that see the floor can be
   left out. The defaults draw row 0 at the top and column 0 at the left; which way the arrays sit on the hood is not
-  checked ⚠️.
+  checked ⚠️. `"tof_height_m"` (default 0.12, a guess ⚠️) is how high the ToF window sits, so the DEPTH view can put
+  the floor in the right place. The DEPTH view takes each reading as the distance along that zone's own line of
+  sight; whether the module reports that or a straight-ahead distance is not checked ⚠️.
 - **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover
   (`--demo`, a made-up person pacing in front of a wall), so the picture orientation, the vote thresholds, how many
   readings a second arrive over Wi-Fi, and whether the extra I²C reads make driving any less smooth are all open.

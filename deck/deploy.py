@@ -88,11 +88,18 @@ def main() -> None:
     ap.add_argument("--working-tree", action="store_true", help="include uncommitted edits to tracked files")
     ap.add_argument("--shot", metavar="PNG", help="save the Deck's headless SCOPE frame here")
     ap.add_argument("--make-bootstrap", metavar="SH", help="write the one-time SSH setup script with this PC's key")
+    ap.add_argument("--diag", action="store_true", help="no update: run deck/diagnose.sh on the Deck, print the report")
     args = ap.parse_args()
 
     if args.make_bootstrap:
         make_bootstrap(Path(args.make_bootstrap))
         return
+    ssh = ["ssh", "-p", str(args.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+           "-o", "StrictHostKeyChecking=accept-new", f"{args.user}@{args.host}"]
+    if args.diag:
+        find = remote_script(args.path, "").split("echo \"Deck folder")[0].replace("set -euo pipefail\n", "")
+        cmd = find + 'bash "$target/deck/diagnose.sh" --no-wait >/dev/null; cat ~/rover-deck-diag/latest.txt\n'
+        sys.exit(subprocess.run(ssh + ["bash -s"], input=cmd.encode()).returncode)
 
     dirty = git("status", "--porcelain", "--", *FILES).splitlines()
     untracked = [ln for ln in dirty if ln.startswith("??")]
@@ -106,9 +113,6 @@ def main() -> None:
     rev = git("rev-parse", "--short", "HEAD") + ("+working-tree" if tree != "HEAD" else "")
     tar = git("archive", "--format=tar", tree, "--", *FILES, data=True)
     print(f"Sending {rev} ({len(tar) // 1024} KB) to {args.user}@{args.host}:{args.port}", flush=True)
-
-    ssh = ["ssh", "-p", str(args.port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-           "-o", "StrictHostKeyChecking=accept-new", f"{args.user}@{args.host}"]
     try:
         subprocess.run(ssh + [f"cat > {TAR}"], input=tar, check=True)
         subprocess.run(ssh + ["bash -s"], input=remote_script(args.path, rev).encode(), check=True)

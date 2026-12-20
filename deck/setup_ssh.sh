@@ -45,4 +45,4 @@ systemctl --user daemon-reload
 systemctl --user enable --now sshd-user.service
 sleep 1
 echo "SSH on port $PORT: $(systemctl --user is-active sshd-user.service)"
-echo "Address for deck/deploy.py: $(hostname) / $(hostname -I 2>/dev/null | awk '{print $1}')"
+echo "Address for deck/deploy.py: $(uname -n) / $(ip -4 -o addr 2>/dev/null | awk '$2 != "lo" {sub(/\/.*/, "", $4); print $4; exit}')"
