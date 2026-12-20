@@ -155,12 +155,12 @@ def depth_zoom(d) -> float:
     return TOF_NONE_MM / 1000.0 if far is None else max(1.0, math.ceil(far * 1.05 / 500.0) * 0.5)
 
 
-def hot_spot(t) -> Optional[dict]:
-    """The warm blob in a thermal frame, if one stands out from the scene: its centre (col, row, fractions allowed),
-    peak deg C, how far that is above the scene's median, and whether it could be a person."""
+def hot_spot(t, cols: int = 8) -> Optional[dict]:
+    """The warm blob in a thermal frame (row-major, `cols` wide), if one stands out from the scene: its centre (col,
+    row, fractions allowed), peak deg C, how far that is above the scene's median, and whether it could be a person."""
     if t is None:
         return None
-    med, peak = sorted(t)[32], max(t)
+    med, peak = sorted(t)[len(t) // 2], max(t)
     if peak - med < HOT_DELTA_C:
         return None
     cut = med + 0.6 * (peak - med)            # the blob: pixels in the top 40 % of the rise
@@ -168,7 +168,7 @@ def hot_spot(t) -> Optional[dict]:
     for i, v in enumerate(t):
         if v >= cut:
             w = v - cut + 0.01
-            sw, sx, sy = sw + w, sx + w * (i % 8), sy + w * (i // 8)
+            sw, sx, sy = sw + w, sx + w * (i % cols), sy + w * (i // cols)
     return {"col": sx / sw, "row": sy / sw, "c": peak, "delta": peak - med, "human": peak <= HUMAN_MAX_C}
 
 
@@ -324,10 +324,11 @@ def _wobble(*seed: float) -> float:
 
 def demo_scene(t: float, mode: int = 1) -> dict:
     """A made-up room for --demo and the tests: a wall about 3.2 m ahead and one person pacing between 0.9 and 2.8 m,
-    drifting from side to side. Returns one reading per sensor key."""
+    walking from side to side (up to 17 deg/s, about half a thermal cell per 200 ms frame, so the thermal card's
+    in-between frames have something to show). Returns one reading per sensor key."""
     rng = 1.85 + 0.95 * math.sin(t * 0.5)
     speed = 0.95 * 0.5 * math.cos(t * 0.5)                  # d(range)/dt: negative while approaching
-    bearing = 16.0 * math.sin(t * 0.31)
+    bearing = 20.0 * math.sin(t * 0.85)
     col_c = (bearing / TOF_FOV + 0.5) * 8.0 - 0.5
     half = max(0.6, math.degrees(math.atan(0.25 / rng)) / (TOF_FOV / 8.0))   # half a body, in columns
     top = 0 if rng < 1.4 else 1 if rng < 2.2 else 2         # the head drops down the frame with distance

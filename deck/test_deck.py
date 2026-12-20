@@ -12,6 +12,8 @@ import pygame  # noqa: E402
 import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
 import perception as pc  # noqa: E402
+import heat_flow as hf  # noqa: E402
+import numpy as np  # noqa: E402
 
 rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no test ever writes the real config
 
@@ -918,6 +920,116 @@ def test_tof_depth_is_a_mesh_seen_from_behind_the_rover():
     assert far[1] > near[1] and high[1] > near[1] and far[2] > near[2] and pc.chase_view((1.0, 0.4, 0))[0] == 0.4
     assert pc.depth_zoom([1086] + [pc.TOF_NONE_MM] * 63) == 1.5 and pc.depth_zoom([300] * 64) == 1.0
     assert pc.depth_zoom([pc.TOF_NONE_MM] * 64) == 4.0 and pc.depth_zoom(None) == 4.0
+
+
+def blob(col, row=3.0, peak=30.0, base=21.0, cols=8, rows=8):
+    """A thermal frame: a warm round blob centred on (col, row) over an even room."""
+    return [base + (peak - base) * 2.0 ** -(((c - col) ** 2 + (r - row) ** 2) / 1.2)
+            for r in range(rows) for c in range(cols)]
+
+
+def up(vals, cols=8):
+    """A frame as the flow draws it once it has settled: upsampled, nothing blended."""
+    f = hf.HeatFlow()
+    f.push(0.0, vals, cols)
+    return f.view(0.0).img
+
+
+def test_thermal_flow_blends_old_to_new_over_the_interval():
+    f = hf.HeatFlow()
+    assert f.view(0.0) is None                                       # nothing yet: nothing made up
+    cold, warm = [20.0] * 64, [22.0] * 64                            # an even room warming up: a plain cross-fade
+    f.push(10.0, cold)
+    v = f.view(10.0)
+    assert v.k == 1.0 and np.allclose(v.img, 20.0)                   # the first frame is shown as it is
+    f.push(10.2, warm)                                               # 200 ms later: the interval is measured
+    assert abs(f.dur - 0.2) < 1e-9
+    seen = [float(f.view(10.2 + i * 0.02).img.mean()) for i in range(11)]
+    assert abs(seen[0] - 20.0) < 1e-6 and abs(seen[5] - 21.0) < 1e-6 and abs(seen[-1] - 22.0) < 1e-6
+    assert all(b > a for a, b in zip(seen, seen[1:]))                # steadily from old to new
+    for later in (10.45, 11.0, 11.65):                               # settles on the newest frame: no extrapolation
+        v = f.view(later)
+        assert v.k == 1.0 and np.allclose(v.img, 22.0)
+    assert f.view(10.2 + pc.FRESH_S["amg"] + 0.01) is None           # and never shows it once it is stale
+    f.push(10.2, warm)                                               # the same frame again (every draw) changes nothing
+    assert f.stamp == 10.2 and len(f.gaps) == 1
+
+
+def test_thermal_flow_slides_a_moving_blob():
+    f = hf.HeatFlow()
+    f.push(0.0, blob(2.0))
+    f.push(0.2, blob(3.0))                                           # the person stepped one cell right
+    mid = f.view(0.3)
+    assert abs(mid.col - 2.5) < 0.02 and mid.hot and abs(mid.peak - 30.0) < 0.1   # the crosshair is half way
+    ys, xs = np.unravel_index(np.argmax(mid.img), mid.img.shape)
+    assert abs((xs + 0.5) / hf.SUB - 0.5 - 2.5) <= 0.3               # ... and so is the blob itself: it slides
+    fade = 0.5 * (up(blob(2.0)) + up(blob(3.0)))                     # a plain cross-fade would sag in the middle
+    assert mid.img.max() > fade.max() + 1.0
+    assert np.allclose(f.view(0.4).img, up(blob(3.0)))              # and it ends exactly on the new frame
+    f.push(0.4, blob(7.0, row=6.0))                                  # a jump across the frame is another spot: no slide
+    assert f.shift == (0.0, 0.0)
+    assert f.view(0.5).col == pc.hot_spot(blob(7.0, row=6.0))["col"]   # the crosshair jumps to it
+    early = hf.HeatFlow()                                            # a frame that arrives mid-blend does not jump
+    early.push(0.0, blob(2.0))
+    early.push(0.2, blob(3.0))
+    before = early.view(0.299).img
+    early.push(0.3, blob(4.0))
+    assert np.abs(early.view(0.3).img - before).max() < 0.1
+
+
+def test_thermal_flow_never_blends_stale_or_changed_frames():
+    f = hf.HeatFlow()
+    f.push(0.0, blob(2.0))
+    f.push(2.0, blob(5.0))                                           # 2 s gap: the old frame is past FRESH_S
+    v = f.view(2.0)
+    assert v.k == 1.0 and np.allclose(v.img, up(blob(5.0))) and not f.gaps
+    f.push(2.2, blob(5.0), flip="t")                                 # the mounting changed: start afresh
+    assert f.view(2.2).k == 1.0 and f.key == (8, 8, "t")
+    f.push(2.2, blob(1.0), flip="")                                  # ... even with the same stamp
+    assert f.view(2.2).k == 1.0 and f.view(2.2).col < 1.5
+    small = blob(1.0, row=1.0, cols=4, rows=4)                       # another frame size: start afresh at that size
+    f.push(2.4, small, cols=4)
+    v = f.view(2.4)
+    assert v.img.shape == (4 * hf.SUB, 4 * hf.SUB) and np.allclose(v.img, up(small, 4))
+    f.push(2.5, [1.0] * 10, cols=4)                                  # not a whole frame: ignored
+    assert f.stamp == 2.4
+    g = hf.HeatFlow(fresh_s=0.6)                                     # nothing older than fresh_s, even mid-chain:
+    t, gap, cut = 0.0, 0.2, False                                    # each frame earlier than the last, so no blend
+    for i in range(10):                                              # finishes and the old frames linger in the mix
+        g.push(t, blob(2.0 + 0.3 * (i % 2)))
+        for j in range(8):
+            now = t + gap * j / 8
+            v = g.view(now)
+            assert v.k == 1.0 or now - g.a.oldest <= 0.6             # older data is dropped, not shown
+            cut = cut or (v.k == 1.0 and now - g.stamp < g.dur)      # ... by ending the blend early
+        t, gap = t + gap, gap * 0.9
+    assert cut
+    g.reset()
+    assert g.view(t) is None
+
+
+def test_scope_thermal_card_glides_between_readings():
+    app, link, pad, tr = make()
+    try:
+        assert app.heat_flow is not None                             # numpy is there, so the card flows
+        app.mode = "scope"
+        sn = link.senses
+        now = time.monotonic()
+        sn.add_frame(now - 0.6, {"amg": {"th": 24.0, "t": blob(2.0)}})
+        app.draw()
+        sn.add_frame(now - 0.05, {"amg": {"th": 24.0, "t": blob(3.0)}})   # blends over the 0.55 s gap
+        app.draw()
+        v = app.heat_flow.view(time.monotonic())
+        assert v and 2.0 < v.col < 3.0 and 0.0 < v.k < 1.0           # mid-way between the two readings
+        app.cfg["amg_flip"] = "h"                                    # turned round: drawn at once, the new way up
+        app.draw()
+        v = app.heat_flow.view(time.monotonic())
+        assert app.heat_flow.key == (8, 8, "h") and v.k == 1.0 and abs(v.col - 4.0) < 1e-9   # 7 - 3, no blend
+        sn.clear()
+        app.draw()                                                   # the readings stopped: the flow forgets them
+        assert app.heat_flow.b is None
+    finally:
+        link.close()
 
 
 def test_scope_page_shows_every_sensor_and_says_what_is_missing():
