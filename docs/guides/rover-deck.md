@@ -149,6 +149,7 @@ only points the way:
 | Let go of the trigger | Glides to a stop in about 0.3 s |
 | **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
+| Hold **A** on the SCOPE page | Scan spin: one slow turn on the spot while the ToF maps the openings round the rover. It turns only while A is held (see the SCOPE page below) |
 | **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
 | **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round. Left and right stay free for emotes |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
@@ -293,13 +294,12 @@ taps reach nothing but the header). Temperatures on this page are in °F.
 
 | Part | Shows | From |
 |---|---|---|
-| **Scope** (centre) | The rover from above, nose up, in a chrome bezel. The rim is the compass card: it turns under a fixed yellow mark at the top, with `HDG 042° NE` below. Range rings at 1, 2, 4 and 8 m on a logarithmic scale (outer ring 12 m), so the ToF's first metre and the radar's reach both fit. A sweep line turns once every 3 s with a fading trail; returns are brightest just after it passes | Compass: `local/compass.py` from `T:1002` |
-| ToF fan | The 8 columns across the 60° beam: a green wedge of free space out to each column's nearest return, and the return itself as a bar, red under 0.25 m through amber and yellow to green from 3 m | SEN0628, `tof` in `T:1001` |
-| Radar arc | The target's range as an arc across the whole 100° beam, because the radar gives no bearing. In presence mode the beam glows orange while someone is in it | SEN0610 C4001, `rad` |
+| **Plan** (centre) | What is ahead, from above and to scale. The rover is at the bottom with its nose up, drawn to the same scale (0.17 m over the tyres), so a gap can be judged against it. Green is open space out to the nearest thing in the way in each of the ToF's 8 columns, which is a thick yellow bar; behind a bar the plan stays dark, because that is not known. A line crosses every 0.5 m. The two white lines are the path the rover sweeps if it drives straight on (0.23 m: the rover and 30 mm each side); the red bar across them is where that path ends, with the distance beside it. A red patch is a drop, dashes are something overhead. It shows 4 m ahead, and 2 m once a wall is inside 1.5 m (back to 4 m past 1.8 m). A heading tape runs above it and `HDG 042° NE` is in its corner | SEN0628, `tof` in `T:1001`; compass: `local/compass.py` from `T:1002` |
+| Radar arc | The target's range as an arc across the whole 100° beam, because the radar gives no bearing (`RADAR 5.2 m` at the top when it is past the view). In presence mode the beam's edges glow orange while someone is in it | SEN0610 C4001, `rad` |
 | Hot-spot line | A dashed orange line at the bearing of the warmest blob in the thermal frame, with its temperature. It glides with the thermal card (below) | AMG8833, `amg` |
-| Contact mark | Where the range (radar, or ToF if the radar has none) and the thermal bearing meet: a dot with the range beside it, brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do | `deck/perception.py` `assess()` |
+| Contact mark | Where range and bearing meet: a dot with the range beside it, brackets round it when two sensors agree, steady green brackets and **LOCK** when all three do. Past the view it is held at the top edge | all three |
 | **THERMAL** (top left) | The 8×8 frame as a smooth picture in an iron palette (at least 4 °C across, so an empty room stays dark), a crosshair on the warmest spot, coldest and warmest pixel in the title. The picture flows at 60 fps between readings rather than jumping each time one arrives (below) | `amg`, `deck/heat_flow.py` |
-| **ToF DEPTH** (bottom left) | The 8×8 frame as you would see it from a raised seat just behind the rover, looking out over its nose: each zone's return is a dot placed in 3D where it is, joined into a mesh that tears where one thing stands in front of another, over a floor grid in metres. Drawn isometric (no perspective), so the further away, the higher up the card. Distance shows only as position, never as colour; the surface is shaded by which way it faces. The view widens or narrows in half metres to hold the furthest return (4 m when nothing is seen), eased so it does not jump. Zones with no return (4000) or reading 0 are left out. The nearest distance is in the title | `tof` |
+| **ToF DEPTH** (bottom left) | The drive view: the ToF's 8×8 frame as you would see it from a seat raised just behind the rover, in perspective. The floor runs away to a horizon with a line across every half metre, and each zone's return stands on it where it is, as a block one zone wide: near things are big, far things small and a little dimmer, all in one colour. Solid blocks are in the way; hollow ones are overhead. Green floor has been seen; a red patch is a drop. The white lines and the red bar are the rover's path and where it ends, as on the plan, and the title says how far that is (`OPEN` when nothing is in it). **A tap opens the card out** (below) | `tof` |
 | **LIGHT** (top right) | A stacked histogram of the AS7341: the eight colour bands (415 to 680 nm) stacked in one column in their own colours, violet at the bottom, each as tall as its share of the eight together, with the shares listed beside it in the same order. Clear and near-infrared are two reference bars against full scale. Also gain, the highest channel as a share of full scale (or SATURATED), and a swatch of the light's overall colour | AS7341, `as` |
 | **CONTACT** (bottom right) | How many of the three people-sensors agree (NO CONTACT, CONTACT, TRACKING, HUMAN LOCK), the range, what it is (HUMAN, WARM BODY, MOVEMENT, PRESENCE, HOT SPOT), approaching or leaving and how fast, and each sensor's own word. A sensor with no reading says NO DATA, NOT FOUND (the board's bus scan did not find it) or ERROR n | `assess()` |
 
@@ -308,13 +308,53 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   0.4 m (or 30 %) of the radar's range in the columns at the hot spot's bearing, or, with no radar range, anything in
   those columns while the thermal sees a body. The ToF never votes alone: a wall is not a person. These thresholds are
   first guesses, not tuned on the rover ⚠️ (`HOT_DELTA_C`, `HUMAN_MAX_C` in `deck/perception.py`).
+- **How the ToF frame is read (2026-12-20, `tof_zones` in `deck/perception.py`).** Each of the 64 zones is 7.5°
+  square, and what its return means follows from where it looks. A zone that looks down meets the floor between a
+  nearest and a furthest distance (the ToF is 0.096 m up): a reading there is **floor**, one nearer than 0.8 of the
+  nearest is something standing on the floor (**in the way**), and one past 1.25 of the furthest means the floor is
+  missing (a **drop**: a step, a table's edge). A zone that looks level or up sees a thing in the way, or **overhead**
+  if all of it is higher than 0.25 m and nothing stands under it at the same distance. A return nearer than 0.10 m is
+  the **rover itself** and is left out. Before this the floor's returns (0.2 m in the bottom row) drew as a wall right
+  in front of the rover. What this rests on, none of it measured on the rover ⚠️:
+  - The height, 0.096 m, is from the hood model (`tof_z` 94.0 mm + `tof_probe_b` 2.3 mm,
+    `cad/wave_rover_cad/params.py`). Two frames read off the rover on 2026-12-20 agree with it: the bottom row read
+    0.196 and 0.200 m, which puts the floor 0.097 and 0.099 m below. `"tof_height_m"` in `deck.json` overrides it.
+  - The reading is taken as the distance straight ahead, the way the VL53L7CX reports it, not along the zone's line of
+    sight. Not checked on this module; the two differ by 10 % at most.
+  - The rover itself: in both frames the same few zones, low on the right of the picture, read 0.02 to 0.09 m in two
+    different scenes, so part of the rover (the hood's edge, or a cable) sits in the ToF's view. The zones next to
+    them read 0.10 to 0.17 m both times: a zone half blocked reads a mix of the block and what is behind it. So a
+    return nearer than 0.10 m is the rover, and so is one nearer than 0.20 m right beside such a zone (`TOF_SELF_M`,
+    `TOF_SPILL_M`). The cost: a real thing closer than 0.2 m in those few zones is not drawn. `"tof_self_m"` in
+    `deck.json` moves the first limit. What is in the way of the sensor has not been looked at on the rover.
+  - The 0.25 m for overhead is a guess at what the rover passes under.
+  - The row at the horizon cannot tell a low thing more than about 0.7 m away from the floor behind it. That is the
+    sensor: 8 rows over 60°.
+- **ToF DEPTH opened out (2026-12-20).** A tap on the ToF DEPTH card opens it over everything between the two caution
+  tapes: the drive view on the left with the distance ahead in large figures and a key, the plan on the right. A tap
+  anywhere on it closes it. It changes only what is drawn: the header buttons, B and the trigger work as before, and
+  the drive status stays in the title bar.
+- **Scan spin: hold A (2026-12-20, the user's request).** On the SCOPE page, press and hold **A**: the rover turns
+  on the spot, counter-clockwise at 40°/s (held on the gyro like any spin), while the ToF maps what is round it. After
+  a full turn (about 9 s) it stops by itself. The plan then puts the rover in the middle and shows all round it, 4 m
+  each way: what the spin saw in dimmer green and yellow, turning as the rover turns, and a bright green arc on the
+  rim at each **opening**, with how wide it is. An opening is a run of bearings where nothing came back from as far
+  as the ToF sees (4 m at best), wide enough for the rover's path between the things either side. The map is dropped
+  once the rover has been driven about 0.5 m, because without encoders it cannot be moved along with the rover.
+  - It is the one move the app makes for the driver, so it is held on a button like every other: it turns only while
+    A stays down. Letting go, **B**, squeezing a trigger, NO LINK, losing the controller, leaving the page or the app
+    losing focus each end it, and none of them starts it again: A has to be pressed afresh.
+  - Rough ⚠️, and run only against the demo room so far: the map is drawn from the ToF's own position, which swings
+    round a circle of about 0.1 m as the rover turns; a dark or far wall that sends nothing back looks like an
+    opening; each frame's bearing is put back 0.15 s for the ToF's delay, a guess; widths come out small (the demo's
+    0.9 m doorway reads 0.6 m).
 - **The thermal card flows (2026-12-20).** A new 8×8 frame arrives about every 200 ms; in between, the card draws
   computed frames at the app's 60 fps (`deck/heat_flow.py`). Each frame is split at its median into a still layer and
   a warm layer (what rises above the median). From the moment a frame arrives, the picture blends from what was on
   screen to that frame over the measured frame interval (the mean of the last 8 gaps, 0.05 to 0.6 s). The warm layer
   also slides by the distance the hot spot moved, so a walking person glides across the card instead of fading out
   in one place and in at the next; a hot spot that moved more than 3 cells is taken as a different one and is not
-  slid. The crosshair, its temperature and the scope's dashed bearing line follow the same blend; the CONTACT verdict
+  slid. The crosshair, its temperature and the plan's dashed bearing line follow the same blend; the CONTACT verdict
   still comes from the newest real frame. The blend always ends on the newest real frame and stays there (no
   extrapolation). Nothing older than 1.5 s (`FRESH_S["amg"]`) is drawn: a frame after a longer gap, a new `amg_flip`
   or a new frame size is shown as it is, without a blend. The price is a lag of about one frame interval behind the
@@ -330,26 +370,26 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   readings ride there instead and a Deck on Wi-Fi sees few of them.
 - **Radar mode.** The page wants speed-and-range mode. A mode change makes the board stop the motors and go deaf for
   about 1.5 s ([c4001.h](../../firmware/wave_rover/c4001.h)), so the Deck only sends `{"T":150,"m":1}` **while the
-  rover stands still**; until then the scope shows the radar in presence mode with "STOP FOR RANGE". If the Deck made
+  rover stands still**; until then the plan says "RADAR: PRESENCE MODE, STOP FOR RANGE". If the Deck made
   the change, it sends `{"T":150,"m":0}` once the page is closed and the rover is still, or as the app quits; a radar
   found in range mode is left in it. On Wi-Fi the reply to a mode change comes after the 1 s HTTP timeout: the link
   worker waits it out without calling it an error.
 - **Mounting options (`deck.json`, no settings screen yet).** `"tof_flip"` and `"amg_flip"`: any of `t` (swap rows and
   columns), `h` (mirror left-right), `v` (top-bottom), for example `"hv"`. `"tof_rows": [first, end]` picks the ToF
-  rows the scope's fan and the ToF vote look at (default `[0, 8]`, all of them), so rows that see the floor can be
-  left out (counted after the turn, row 0 at the top). The ToF's default is `"hv"` (`TOF_FLIP` in
+  rows the person tracker's ToF vote looks at (default `[0, 8]`, all of them; counted after the turn, row 0 at the
+  top). It is no longer needed to keep the floor out: the plan, the drive view and the vote tell the floor apart
+  themselves (above). The ToF's default is `"hv"` (`TOF_FLIP` in
   `deck/perception.py`, 2026-12-20, the owner): it sits upside down on the hood, probe edge at the bottom
   (`cad/wave_rover_cad/hood_sensors.py`), a half turn, so its rows and columns both arrive reversed. Not checked on
-  the rover ⚠️: put a hand close in front of the rover's left; it should show on the left of the ToF DEPTH card and the
-  scope's fan. If it shows on the right, set `"tof_flip": "v"`. The thermal default is `"v"`
+  the rover ⚠️: put a hand close in front of the rover's left; it should show on the left of the ToF DEPTH card and of
+  the plan. If it shows on the right, set `"tof_flip": "v"`. The thermal default is `"v"`
   (`AMG_FLIP` in `deck/perception.py`, 2026-12-20, after the picture looked upside down): the Grid-EYE spec's pixel
   map (section 4-7, [datasheet](../../hardware/datasheets/AMG8833_GridEYE_Panasonic.pdf)) puts pixel 1, the first
   value read, in the bottom row, so drawn as read the scene is upside down. Left-right is not checked on the rover ⚠️:
   hold a warm hand to the rover's left; if it shows on the right of the card, set `"amg_flip": "hv"`. The demo rover
   sends both arrays' frames in the sensors' own order, so it stays upright with the defaults.
-  `"tof_height_m"` (default 0.12, a guess ⚠️) is how high the ToF window sits, so the DEPTH view can put
-  the floor in the right place. The DEPTH view takes each reading as the distance along that zone's own line of
-  sight; whether the module reports that or a straight-ahead distance is not checked ⚠️.
+  `"tof_height_m"` (default 0.096) is how high the ToF sits and `"tof_self_m"` (default 0.10) how near a return has
+  to be to count as the rover itself: see "How the ToF frame is read" above.
 - **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover
   (`--demo`, a made-up person pacing in front of a wall), so the picture orientation, the vote thresholds, how many
   readings a second arrive over Wi-Fi, and whether the extra I²C reads make driving any less smooth are all open.
@@ -409,15 +449,26 @@ The first launch shows a "wheels off the ground" warning. Settings are saved in 
 - The rover glides to a stop (0.3 s) when the trigger is released, and stops at once when B is pressed, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
+- The scan spin (hold A on the SCOPE page) is the only move the app makes for the driver. It turns only while A is
+  held, stops by itself after one turn, and is ended by letting go, B, a trigger, NO LINK, a lost controller, another
+  page or lost focus. None of these starts it again.
 - Speeds are open loop (no encoders), so the numbers are approximate.
 
 ## Try it without hardware
 
 ```bash
 python deck/rover_deck.py --demo --windowed            # fake rover and fake pad
-python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope)
+python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope, tof, scan)
+python deck/preview.py out.png --page tof --tof real1  # the same, with a ToF frame recorded off the rover (real1, real2, or a JSON file)
 python deck/test_deck.py                               # safety drills
 ```
+
+`deck/preview.py` is the way to look at a change without a rover or a Deck: it runs the real app headless against the
+demo rover and saves the page as a PNG (`--page scope`, `tof` for the ToF card opened out, `scan` after a scan spin
+of the demo room, or any `--scenario` name). `--tof real1` or `real2` swaps in a frame read off the rover on
+2026-12-20; `--tof frame.json` takes one of your own (64 mm values in the order the rover sends them). It needs
+`pygame-ce` and `numpy` (`pip install -r local/requirements-gamepad.txt numpy`), and reads and writes a throwaway
+settings file, never `~/.config/wave-rover/deck.json`.
 
 ## Known unknowns ⚠️
 
