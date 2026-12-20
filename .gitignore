@@ -28,5 +28,8 @@ Thumbs.db
 # CAD build outputs (python cad/build.py)
 cad/out/
 
+# Scratch renders (python deck/preview.py out/...)
+/out/
+
 # Test bot run output
 testbot/runs/
