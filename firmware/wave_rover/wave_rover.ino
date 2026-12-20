@@ -297,6 +297,7 @@ void loop() {
   sensorPoll();
   eyesAnimTick();
   eyesEmoteLoop();
+  sensorSleepLoop();      // project: the eyes' wind-down before sleep, {"T":156} (sensor_sleep.h)
   ntpTick();              // project: starts SNTP once the STA link is up (ntp_time.h)
 
   if (baseFeedbackFlow) {

@@ -2,11 +2,13 @@
 // Project addition, see CHANGES.md.
 //
 // Command: {"T":156}   report only
-//          {"T":156,"amg":0|1,"as":0|1,"rad":0|1,"oled":0|1,"imu":0|1,"ina":0|1}   0 = off, 1 = on; keys left out
-//          keep their state; a key that asks for the state it is already in does nothing. Kept in RAM: everything
-//          is on again after a reset.
+//          {"T":156,"amg":0|1,"as":0|1,"rad":0|1,"oled":0|1,"imu":0|1,"ina":0|1,"eyes":0|1}   0 = off, 1 = on; keys
+//          left out keep their state; a key that asks for the state it is already in does nothing. Kept in RAM:
+//          everything is on again after a reset.
+//          {"T":156,"all":0}   sleep mode: every key above off at once ("all":1 wakes them all). A key given with
+//          "all" wins for that one, e.g. {"T":156,"all":0,"ina":1} keeps the battery voltage coming.
 //          "tof":0 is refused (in "fail"): the SEN0628 has no low-power mode we know of. Unplug it to power it off.
-// Reply:   {"T":1015,"ok":1,"amg":1,"as":1,"rad":1,"oled":1,"imu":1,"ina":1,"tof":1}   1 = on, 0 = off
+// Reply:   {"T":1015,"ok":1,"amg":1,"as":1,"rad":1,"oled":1,"imu":1,"ina":1,"eyes":1,"tof":1}   1 = on, 0 = off
 //          "ok":0 and "fail":["as",...] if a chip did not answer the change. The switch is set anyway: an "off"
 //          sensor is not read whatever happened, and an "on" one starts over on its next read.
 //
@@ -26,9 +28,36 @@
 //         On: powerUp (the saved configuration) and an immediate read.
 // The P1 sensors (amg, as, rad) answer their read commands (T:149, T:150, T:151) with "ok":0,"err":-7 while off,
 // and the poller (T:152) skips them but keeps their interval, so switching one on resumes its reads. T:1001 and
-// T:1012 carry "off":[...] while anything is off. The JD eyes are not a sensor: {"T":154,"on":0} darkens them.
+// T:1012 carry "off":[...] while anything is off.
+//   eyes  JD eyes: first a wind-down (owner: "an emote a few times indicating it is tired and going into sleep
+//         mode"): tired, sleepy, tired, sleepy, asleep, about 12 s (EYES_WIND), then the emote engine off and all
+//         18 LEDs dark, exactly as {"T":154,"on":0}. The reply says "eyes":0 at once and "wind":ms while the
+//         wind-down plays. Any T:154 emote or switch, a raw eyes command, or "eyes":1 stops it (the eyes then stay
+//         on). If the engine is already off (T:154 "on":0 or a raw eyes picture) they go dark at once. On: as
+//         {"T":154,"on":1}, back to the emote shown before the wind-down (or auto's pick).
+//         The eyes chip has no sleep mode: dark LEDs are the saving. "eyes" in the reply is the emote engine's
+//         state (T:1013 "on"), so it also reads 0 while a raw eyes command (T:147, T:148, T:153) owns the LEDs;
+//         "eyes":0 darkens those too. Not in the "off" lists (T:1013 says it). Any T:154 or raw eyes command lights
+//         them again.
 
 #define FEEDBACK_SENSOR_POWER 1015
+
+// Eyes wind-down before dark: each emote held by hand (as {"T":154,"e":n,"ms":0}) for its time, blending into the
+// next. Emote names from eyes_emote.h EMO_NAME.
+struct EyesWind { const char* emote; uint16_t ms; };
+const EyesWind EYES_WIND[] = {{"tired", 2400}, {"sleepy", 2400}, {"tired", 2200}, {"sleepy", 2400}, {"asleep", 3000}};
+const int8_t EYES_WIND_N = sizeof(EYES_WIND) / sizeof(EYES_WIND[0]);
+int8_t eyesWindStep = -1;                 // step playing, -1 = none
+uint8_t eyesWindId = 0, eyesWindPrev = 0; // the emote set for this step; the emote shown before the wind-down
+uint32_t eyesWindAt = 0;                  // when this step ends
+
+uint32_t eyesWindLeftMs() {
+  if (eyesWindStep < 0) { return 0; }
+  int32_t left = (int32_t)(eyesWindAt - millis());
+  uint32_t ms = left > 0 ? left : 0;
+  for (int8_t k = eyesWindStep + 1; k < EYES_WIND_N; k++) { ms += EYES_WIND[k].ms; }
+  return ms;
+}
 
 void sensorPowerFill(JsonDocument& doc) {
   doc["amg"] = amgOff ? 0 : 1;
@@ -37,6 +66,8 @@ void sensorPowerFill(JsonDocument& doc) {
   doc["oled"] = oledOff ? 0 : 1;
   doc["imu"] = imuOff ? 0 : 1;
   doc["ina"] = inaOff ? 0 : 1;
+  doc["eyes"] = (eyesEngineOn && eyesWindStep < 0) ? 1 : 0;
+  if (eyesWindStep >= 0) { doc["wind"] = eyesWindLeftMs(); }
   doc["tof"] = 1;
 }
 
@@ -112,17 +143,73 @@ bool inaPower(bool on) {
   return i2cProbe(INA219_ADDRESS);
 }
 
+// The same steps as {"T":154,"on":0} in eyesEmoteCmd (eyes_emote_ctrl.h).
+void eyesGoDark() {
+  eyesEngineOn = false;                   // always, so a raw eyes animation or frame is stopped and darkened too
+  eyesAnimStop();
+  eyesEmoteDark();
+  emoFlashStop();
+}
+
+// Ends the wind-down: the hand-held emote is let go and the emote shown before it put back.
+void eyesWindEnd() {
+  eyesWindStep = -1;
+  if (emoAuto.manual == eyesWindId) { emoAuto.manual = 0; }
+  emoAuto.shown = eyesWindPrev;
+}
+
+void eyesWindShow() {
+  int id = emoByName(EYES_WIND[eyesWindStep].emote);
+  if (id < 1) { eyesWindEnd(); eyesGoDark(); return; }   // name not in this engine: straight to dark
+  emoManual(id, -1.0f);                   // held until changed
+  eyesWindId = (uint8_t)id;
+  eyesWindAt = millis() + EYES_WIND[eyesWindStep].ms;
+}
+
+// loop(): steps the wind-down, non-blocking.
+void sensorSleepLoop() {
+  if (eyesWindStep < 0) { return; }
+  if (!eyesEngineOn || emoAuto.manual != eyesWindId) { eyesWindStep = -1; return; }   // something else took the eyes
+  if ((int32_t)(millis() - eyesWindAt) < 0) { return; }
+  if (++eyesWindStep < EYES_WIND_N) { eyesWindShow(); return; }
+  eyesWindEnd();
+  eyesGoDark();
+}
+
+bool eyesPower(bool on) {
+  if (on) {
+    if (eyesWindStep >= 0) { eyesWindEnd(); }   // woken during the wind-down: the engine is still on
+    if (!eyesEngineOn) { eyesAnimStop(); eyesEngineOn = true; emoBackoffUntil = 0; emoFails = 0; }
+  } else if (eyesWindStep < 0) {
+    if (eyesEngineOn && i2cPresent(EYES_ADDR)) {
+      emoFlashStop();
+      eyesWindPrev = emoAuto.shown;
+      eyesWindStep = 0;
+      eyesWindShow();
+    } else {
+      eyesGoDark();
+    }
+  }
+  return i2cProbe(EYES_ADDR);
+}
+
 void sensorPowerCmd(JsonDocument& cmd) {
+  bool eyesOff = !eyesEngineOn || eyesWindStep >= 0;
   struct { const char* key; bool* off; bool (*set)(bool); } sw[] = {
     {"amg", &amgOff, amgPower}, {"as", &asOff, asPower}, {"rad", &radOff, radPower},
     {"oled", &oledOff, oledPower}, {"imu", &imuOff, imuPower}, {"ina", &inaOff, inaPower},
+    {"eyes", &eyesOff, eyesPower},
   };
-  const char* failed[8];
+  bool all = cmd["all"].is<int>();
+  const char* failed[10];
   uint8_t nf = 0;
   for (auto& s : sw) {
-    if (!cmd[s.key].is<int>()) { continue; }
-    bool on = cmd[s.key].as<int>() != 0;
-    if (on == !*s.off) { continue; }      // already so
+    bool on;
+    if (cmd[s.key].is<int>()) { on = cmd[s.key].as<int>() != 0; }
+    else if (all) { on = cmd["all"].as<int>() != 0; }
+    else { continue; }
+    bool eyesDarken = !on && s.set == eyesPower && eyesWindStep < 0;   // dark even if a raw command stopped the engine
+    if (on == !*s.off && !eyesDarken) { continue; }  // already so
     if (!s.set(on)) { failed[nf++] = s.key; }
   }
   if (cmd["tof"].is<int>() && cmd["tof"].as<int>() == 0) { failed[nf++] = "tof"; }

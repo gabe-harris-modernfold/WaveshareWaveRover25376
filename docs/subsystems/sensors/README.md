@@ -435,8 +435,10 @@ Over HTTP, `T:152` returns its `T:1012` reply as the body (2026-12-20).
 
 `firmware/wave_rover/sensor_sleep.h`: `{"T":156,"amg":0,"as":0,"rad":0,"oled":0,"imu":0,"ina":0}` puts each chip on
 the ESP32 bus into its own low-power mode (any subset; 1 switches it back on, `{"T":156}` only reports) → `T:1015`.
-From Python: `commands.sensor_power(amg=False, as7341=False)` (`core/wave_rover/commands.py`; `None` keeps a chip's
-state, no arguments only reports).
+**Sleep mode:** `{"T":156,"all":0}` switches every key below off at once, the JD eyes included (`"all":1` wakes them
+all; a key given with it wins, e.g. `"ina":1` keeps the battery voltage coming). Only the ToF keeps running.
+From Python: `commands.sensor_power(amg=False, as7341=False)` (`None` keeps a chip's state, no arguments only
+reports) and `commands.sleep_mode()` / `sleep_mode(False)` / `sleep_mode(ina=True)` (`core/wave_rover/commands.py`).
 None of them has its own power switch: everything on P1 shares the driver board's 3.3 V through the passive splitter,
 and the IMU and INA219 are on the board. So "off" is the chip's sleep mode, not zero current; to cut a P1 sensor
 completely, unplug its lead.
@@ -449,6 +451,7 @@ completely, unplug its lead.
 | `oled` | SSD1306 | Display off + charge pump off; the firmware keeps drawing into its RAM | module not measured ⚠️ |
 | `imu` | QMI8658C + AK09918C | Accel + gyro disabled, magnetometer power-down; all IMU values freeze (fused angles, the Deck's gyro, auto emote's picked-up detection) | not measured ⚠️ |
 | `ina` | INA219 (0x42) | Power-down mode; `v` freezes | ≈ 1 mA → 6 µA |
+| `eyes` | JD eyes (0x50) | A wind-down first (owner: "an emote a few times indicating it is tired"): *tired*, *sleepy*, *tired*, *sleepy*, *asleep*, about 12 s, the reply's `wind` counting it down; then the emote engine off and all 18 LEDs dark, as `T:154` `"on":0`. A `T:154` emote or switch, a raw eyes command or `"eyes":1` stops the wind-down and leaves them on. With the engine already off (a raw `T:147`/`148`/`153` picture) they go dark at once. The chip has no sleep mode; any eyes command lights them again. Not in the `off` lists: `T:1013` `on` says it | the LEDs' share, not measured ⚠️ |
 | `tof` | SEN0628 | **Refused**: no low-power command is known in the DFRobot protocol. It ranges all the time (< 80 mA, the largest load on P1) | n/a |
 
 While off, a sensor is never read: its own command replies `err` −7, the `T:152` poller skips it but keeps its interval
@@ -467,6 +470,17 @@ switches everything on again.
 
 Not checked: the current each switch saves ⚠️ (nothing measured; the figures above are datasheet values), whether
 the OLED goes dark (nobody was watching it) ⚠️, and a switch-on after a long sleep ⚠️ (this one lasted about 10 s).
+
+**Eyes and sleep mode, tried on the unit (2026-12-20).** `"all":0` answered `ok` 1 with all seven at 0 and `T:1013`
+`on` 0; `"eyes":0` again answered `ok`; `"all":1` brought all seven back (`T:1013` `on` 1, the AS7341 read again);
+`"all":0,"ina":1` left only the INA219 on. The rover was left asleep and still was 8 s later (the Deck was
+connected and did not relight the eyes). That the LEDs really went dark was seen by the owner only before this build,
+with `T:154` `"on":0`, the same steps ⚠️.
+
+**Wind-down, tried on the unit (2026-12-20).** Read back from `T:1013` every 0.3 s: *tired* at 0.1 s, *sleepy* 2.7 s,
+*tired* 4.9 s, *sleepy* 7.4 s, *asleep* 9.6 s, dark (`on` 0) by 12.5 s; the `T:1015` reply said `wind` 12400. Woken
+after: back to auto emote (*calm*, idle). `"eyes":1` at 3 s and a `T:154` *happy* at 2 s each stopped it, and the eyes
+were still on 12–13 s later. How the emotes look while winding down was not watched ⚠️.
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

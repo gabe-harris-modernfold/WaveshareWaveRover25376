@@ -150,20 +150,35 @@ def sensor_stream(tof: int | None = None, amg: int | None = None, as7341: int | 
 
 
 def sensor_power(amg: bool | None = None, as7341: bool | None = None, rad: bool | None = None,
-                 oled: bool | None = None, imu: bool | None = None, ina: bool | None = None) -> Cmd:
+                 oled: bool | None = None, imu: bool | None = None, ina: bool | None = None,
+                 eyes: bool | None = None) -> Cmd:
     """Switch I2C chips on (True) or into their own low-power mode (False) (T:156, replies T:1015).
 
     amg AMG8833 sleep, as7341 AS7341 LEDs off + power off, rad C4001 stop, oled SSD1306 display + charge pump off,
-    imu QMI8658C + AK09918C off (r/p/y and the raw values freeze), ina INA219 power-down (v freezes).
+    imu QMI8658C + AK09918C off (r/p/y and the raw values freeze), ina INA219 power-down (v freezes),
+    eyes JD eyes: tired, sleepy, tired, sleepy, asleep (about 12 s, the reply's "wind" ms), then dark with the emote
+    engine off (as eyes_engine(on=False)); any eyes command during or after lights them again.
     Arguments left as None keep their state; with none given the board only reports. While off, T:149/150/151
     reply err -7, the T:152 poller skips the sensor, and T:1001/T:1012 list it under "off". RAM only: all on
     after a reset. The SEN0628 ToF has no low-power mode, so there is no tof argument (the firmware refuses
     "tof":0). Project firmware only (sensor_sleep.h).
     """
     cmd: Cmd = {"T": 156}
-    for key, v in (("amg", amg), ("as", as7341), ("rad", rad), ("oled", oled), ("imu", imu), ("ina", ina)):
+    for key, v in (("amg", amg), ("as", as7341), ("rad", rad), ("oled", oled), ("imu", imu), ("ina", ina),
+                   ("eyes", eyes)):
         if v is not None:
             cmd[key] = 1 if v else 0
+    return cmd
+
+
+def sleep_mode(asleep: bool = True, **keep: bool) -> Cmd:
+    """Sleep mode (T:156 "all"): every switch of sensor_power off at once, eyes included; asleep=False wakes all.
+
+    Keyword overrides use sensor_power's names and win for that one, e.g. sleep_mode(ina=True) keeps the battery
+    voltage coming. The ToF keeps running (no low-power mode). Project firmware only (sensor_sleep.h).
+    """
+    cmd: Cmd = {"T": 156, "all": 0 if asleep else 1}
+    cmd.update({k: v for k, v in sensor_power(**keep).items() if k != "T"})
     return cmd
 
 
