@@ -14,6 +14,7 @@ import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
 import perception as pc  # noqa: E402
 import heat_flow as hf  # noqa: E402
+import track_spin as ts  # noqa: E402
 import preview  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -1119,6 +1120,122 @@ def test_scan_spin_turns_only_while_a_is_held_and_maps_the_ways_out():
         link.close()
 
 
+def test_tracking_spin_is_tapped_on_works_in_bursts_and_every_stop_switches_it_off():
+    """The one thing a tap can set moving. Sim only: the demo rover turns but does not travel, so the creep is seen
+    as wheel commands, never as a range that closes."""
+    app, link, pad, tr = make()
+    demo = pc.demo_scene
+    keep = (ts.ARM_S, ts.PERIOD_S, ts.SETTLE_S, ts.CREEP_MAX_M)
+    pc.demo_scene = lambda t, mode=1, yaw=30.0: demo(1.47, mode, yaw)   # the demo person stood still: 19 degrees to
+    spot = centre(rd.CONTACT_RECT)                                      # the right of the first heading, 2.5 m off
+    wheels = lambda: [(m["L"], m["R"]) for m in tr.log if m.get("T") == 1]
+    stopped = lambda: not link.spin.active and last_drive(tr) == (0.0, 0.0)
+
+    def arm():
+        """Back to the start, trigger let go, and the card tapped: on, and nothing moves yet."""
+        pad.ax.update(rt=0.0, ly=0.0)
+        app.mode, app.focused, app.tof_big, tr.fail, tr.yaw = "scope", True, False, False, 30.0
+        app.tspin.stop()
+        assert wait(lambda: step(app, 1) or (link.ok and stopped() and app.track_look().fix["thermal"]), 6.0)
+        assert app.tap(*spot) and app.tspin.on and app.tspin.phase == ts.WAIT
+        step(app, 1)
+        assert app.status == "TRACK ON" and app.drive == (0.0, 0.0)
+
+    try:
+        ts.ARM_S, ts.PERIOD_S, ts.SETTLE_S, ts.CREEP_MAX_M = 0.4, 30.0, 1.0, 0.12
+        assert wait(lambda: link.ok)
+        app.tap(*spot)                                               # the dash: the card is not there
+        assert not app.tspin.on
+        app.mode = "scope"
+        for x in range(10, rd.W, 30):                                # on the SCOPE page only the CONTACT card does it,
+            for y in range(10, rd.H, 30):                            # ... and not while the ToF card covers the page
+                for big in (False, True):
+                    app.mode, app.tof_big = "scope", big
+                    app.tspin.stop()
+                    app.tap(x, y)
+                    rx, ry, rw, rh = rd.CONTACT_RECT
+                    assert app.tspin.on == (not big and rx <= x < rx + rw and ry <= y < ry + rh), (x, y, big)
+        app.tspin.stop()
+        app.mode, app.tof_big = "scope", False
+        step(app, 1)
+        tr.fail = True                                               # no link: the tap does nothing
+        assert wait(lambda: step(app, 1) or not link.ok, 6.0)
+        app.tap(*spot)
+        assert not app.tspin.on
+        arm()
+        shown = []
+        text = app.text
+        app.text = lambda txt, *a, **k: shown.append(txt) or text(txt, *a, **k)
+        app.draw()
+        app.text = text
+        assert any(t.startswith("TRACK ") and t.endswith(" s") for t in shown) and "TRACK: ARMED" in shown, shown
+        # a burst with nothing held: it turns clockwise to the person, stands still, then creeps straight at them
+        assert wait(lambda: step(app, 1) or app.status == "TRACK: TURN", 3.0) and app.spin_dps < 0.0
+        assert not pad.ax["rt"] and not any(pad.btn.values())
+        assert wait(lambda: step(app, 1) or app.status == "TRACK: MOVE", 12.0), (app.status, app.tspin.note)
+        assert abs(tr.yaw - 49.0) <= ts.AIM_DEG, tr.yaw              # the person is on the nose
+        assert wait(lambda: step(app, 1) or any(l == r and l > 0.0 for l, r in wheels()[-3:]))
+        assert wait(lambda: step(app, 1) or app.tspin.phase == ts.WAIT, 4.0) and app.tspin.note == "MOVED CLOSER"
+        assert wait(lambda: step(app, 1) or stopped()) and app.tspin.on
+        n = len(tr.log)
+        step(app, 90)                                                # between bursts it stands still
+        assert app.status == "TRACK ON" and not any(m.get("T") == 1 and (m["L"] or m["R"]) for m in tr.log[n:])
+        assert 20.0 < app.tspin.due_in(time.monotonic()) < 30.0
+        assert app.tap(*spot) and not app.tspin.on                   # a second tap: off
+        step(app, 1)
+        assert app.status == "SQUEEZE TO GO"
+        # B, mid-turn: stopped at once and off for good
+        arm()
+        assert wait(lambda: step(app, 1) or (app.status == "TRACK: TURN" and (link.gz or 0.0) < -5.0), 3.0)
+        app.on_button("b")
+        assert not app.tspin.on and app.tspin.why == "STOPPED: B"
+        assert wait(lambda: step(app, 1) or stopped(), 0.5)
+        step(app, 60)
+        assert not app.tspin.on and app.drive == (0.0, 0.0) and app.status == "SQUEEZE TO GO"
+        # each of these switches it off too, and it does not come back by itself
+        for stop in ("page", "settings", "focus", "pad", "link"):
+            arm()
+            assert wait(lambda: step(app, 1) or app.status == "TRACK: TURN", 3.0), stop
+            if stop == "page":
+                app.on_button("y")
+            elif stop == "settings":
+                app.on_button("back")
+            elif stop == "focus":
+                app.focused = False
+            elif stop == "pad":
+                app.pad = None
+            else:
+                tr.fail = True
+                assert wait(lambda: step(app, 1) or not link.ok, 6.0)
+            step(app, 1)
+            assert not app.tspin.on and app.drive == (0.0, 0.0), stop
+            app.pad, app.focused, tr.fail = pad, True, False
+            app.mode = "scope" if stop != "settings" else app.mode
+            if stop == "settings":
+                app.on_button("b")
+                app.mode = "scope"
+            assert wait(lambda: step(app, 1) or link.ok)
+            step(app, 30)
+            assert not app.tspin.on and app.drive == (0.0, 0.0), stop
+        # a trigger takes the rover over at once and only pauses it: a fresh countdown from letting go
+        ts.PERIOD_S = 1.5
+        arm()
+        assert wait(lambda: step(app, 1) or app.status == "TRACK: TURN", 3.0)
+        pad.ax.update(rt=1.0, ly=-1.0)
+        step(app)
+        assert app.tspin.on and app.tspin.phase == ts.WAIT and "PAUSED" in app.tspin.note
+        assert app.status == "DRIVING" and app.drive[0] > 0.0 and app.drive[1] == 0.0
+        pad.ax.update(rt=0.0, ly=0.0)
+        step(app)
+        assert app.status == "TRACK ON" and app.drive == (0.0, 0.0) and 0.3 < app.tspin.due_in(time.monotonic()) <= 1.5
+        tr.yaw = 30.0
+        assert wait(lambda: step(app, 1) or app.status == "TRACK: TURN", 3.0)     # ... and then it carries on
+    finally:
+        pc.demo_scene = demo
+        ts.ARM_S, ts.PERIOD_S, ts.SETTLE_S, ts.CREEP_MAX_M = keep
+        link.close()
+
+
 def blob(col, row=3.0, peak=30.0, base=21.0, cols=8, rows=8):
     """A thermal frame: a warm round blob centred on (col, row) over an even room."""
     return [base + (peak - base) * 2.0 ** -(((c - col) ** 2 + (r - row) ** 2) / 1.2)
@@ -1225,6 +1342,47 @@ def test_scope_thermal_card_glides_between_readings():
         sn.clear()
         app.draw()                                                   # the readings stopped: the flow forgets them
         assert app.heat_flow.b is None
+    finally:
+        link.close()
+
+
+def test_scope_tof_depth_card_is_a_grey_picture_white_near_black_far():
+    assert pc.depth_shade(0) == pc.depth_shade(pc.TOF_NONE_MM) == pc.depth_shade(pc.TOF_MIN_MM - 1) == 0.0   # no reading
+    assert abs(pc.depth_shade(1000) - 0.5) < 1e-9 and pc.depth_shade(pc.TOF_MIN_MM) > 0.9
+    shades = [pc.depth_shade(mm) for mm in range(pc.TOF_MIN_MM, pc.TOF_NONE_MM, 20)]
+    assert all(a > b for a, b in zip(shades, shades[1:]))            # nearer is always brighter
+    app, link, pad, tr = make()
+    try:
+        app.mode, app.cfg["tof_flip"] = "scope", ""
+        shown = []
+        text = app.text
+        app.text = lambda txt, *a, **k: shown.append(txt) or text(txt, *a, **k)
+        near = ([400] * 4 + [3600] * 4) * 8                          # a thing 0.4 m off on the left, 3.6 m on the right
+        near[7], near[15] = pc.TOF_NONE_MM, 0                        # ... and two zones that read nothing
+        near[60] = 50                                                # ... and one that reads the rover's own nose
+        link.senses.add_frame(time.monotonic(), {"tof": {"d": list(near)}})
+        app.draw()
+        key = app.depth_img[0]
+        assert key[0] == key[56] == 174 and key[4] == key[63] == 13 and key[7] == key[15] == 0, key
+        assert key[60] == 0, key                                     # the nose is left out, not drawn white
+        x, y, w, h = rd.TOF_RECT
+        left, right = app.screen.get_at((x + 37, y + 255)), app.screen.get_at((x + 238, y + 255))
+        assert left[0] == left[1] == left[2] > 150 and right[0] == right[1] == right[2] < 40, (left, right)   # greys
+        assert "0.40 m" in shown and "ToF DEPTH" in shown, shown     # the crosshair on the nearest thing, with its distance
+        seen = []                                                    # the thing goes: its grey fades down, no jump
+
+        def faded() -> bool:
+            link.senses.add_frame(time.monotonic(), {"tof": {"d": [3600] * 64}})
+            app.draw()
+            seen.append(app.depth_img[0][0])
+            return seen[-1] == 13
+
+        assert wait(faded), seen
+        assert all(a >= b for a, b in zip(seen, seen[1:])) and any(13 < v < 174 for v in seen), seen
+        link.senses.clear()                                          # the readings stop: no picture is made up
+        del shown[:]
+        app.draw()
+        assert app.depth_px is None and "NO DATA" in shown, shown
     finally:
         link.close()
 

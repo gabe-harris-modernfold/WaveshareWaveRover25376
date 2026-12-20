@@ -3,6 +3,7 @@
     python deck/preview.py out.png                         # the SCOPE page in the demo room
     python deck/preview.py out.png --page tof              # ... with the ToF DEPTH card opened out
     python deck/preview.py out.png --page scan             # ... after a scan spin of the demo room
+    python deck/preview.py out.png --page track            # ... with the tracking spin switched on (CONTACT card)
     python deck/preview.py out.png --page tof --tof real1  # a ToF frame recorded off the rover, in place of the demo's
     python deck/preview.py out.png --tof frame.json        # your own: a JSON list of 64 mm, as the rover sends them
 
@@ -31,7 +32,7 @@ FRAMES = {
               4000, 4000, 4000, 597, 606, 4000, 4000, 1456, 4000, 4000, 4000, 646, 627, 395, 4000, 4000,
               4000, 4000, 39, 22, 604, 4000, 4000, 4000, 4000, 13, 25, 602, 584, 4000, 4000, 4000],
 }
-PAGES = ("main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan")
+PAGES = ("main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan", "track")
 
 
 def tof_frame(name: str) -> list:
