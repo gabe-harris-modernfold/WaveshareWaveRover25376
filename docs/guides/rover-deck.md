@@ -67,10 +67,44 @@ bash deck/install.sh
 4. Right-click it in the library, Properties, Controller: pick the **Gamepad** layout.
 5. Switch to Gaming Mode. It is in your library under Non-Steam. Artwork can be added by hand or from SteamGridDB.
 
-To update, `git pull` and run the installer again.
+To update, `git pull` and run the installer again, or push the update from the PC (next section).
 
 The installer also writes `~/.local/share/applications/rover-deck.desktop`. For an icon on the Desktop Mode desktop, copy
 it to `~/Desktop/` and make it executable (`chmod +x`); the first launch asks whether to run it.
+
+## Update from the PC (`deck/deploy.py`)
+
+One command on the PC updates the Deck:
+
+```bash
+python deck/deploy.py                  # committed files (HEAD)
+python deck/deploy.py --working-tree   # also uncommitted edits to tracked files
+python deck/deploy.py --shot scope.png # and bring back the Deck's own frame of the SCOPE page
+```
+
+It sends the files the app needs (`deck/`, `core/wave_rover`, `local/{_common,compass,gamepad_map}.py`,
+`local/requirements-gamepad.txt`) over SSH into the folder the Deck's launchers already run, reruns `install.sh`,
+points the Desktop launcher at that folder, compiles everything and renders one headless SCOPE frame from the demo rover
+(with a throwaway `HOME`, so `deck.json` is untouched). The Deck folder gets a `.deployed` file holding the commit. If
+Rover Deck is open, it says so: close it and start it again. Host defaults to `steamdeck` (`--host` or
+`ROVER_DECK_HOST` to change it). About 17 s on home Wi-Fi.
+
+Why it works this way: it only connects **outward** from the PC, so a PC whose firewall blocks incoming connections
+(a Public Wi-Fi profile without admin rights) is fine, and the Deck needs **no sudo** password.
+
+### One-time setup on the Deck: key-only SSH on port 2222
+
+`deck/setup_ssh.sh` runs the stock OpenSSH server as the `deck` user on port 2222 (ports below 1024 need root), as a
+systemd **user** service, so it comes back at every boot. Passwords are off; only the PC's key gets in.
+
+1. On the PC: `python deck/deploy.py --make-bootstrap setup.sh` writes `setup.sh` with this PC's public key inside.
+2. Get `setup.sh` onto the Deck. With no SSH yet, either a USB stick, or **LocalSend** (install it from Discover in
+   Desktop Mode, no sudo needed, and send the file to the Deck by its IP address; accept it on the Deck). It lands in
+   `~/Downloads`.
+3. On the Deck, in Konsole: `bash ~/Downloads/setup.sh`. It ends with `SSH on port 2222: active`.
+
+Verified on a Steam Deck on 2026-12-20. Undo with `systemctl --user disable --now sshd-user.service`. The server has no
+SFTP, so plain `scp` fails; `deploy.py` streams through `ssh` instead.
 
 ## Use
 
