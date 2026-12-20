@@ -77,6 +77,8 @@ void jsonCmdReceiveHandler(){
 												eyesEmoteCmd(jsonCmdReceive);break;
 	case CMD_NTP_TIME:
 												ntpCmd(jsonCmdReceive);break;
+	case CMD_SENSOR_POWER:
+												sensorPowerCmd(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:

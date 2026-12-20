@@ -149,6 +149,24 @@ def sensor_stream(tof: int | None = None, amg: int | None = None, as7341: int | 
     return cmd
 
 
+def sensor_power(amg: bool | None = None, as7341: bool | None = None, rad: bool | None = None,
+                 oled: bool | None = None, imu: bool | None = None, ina: bool | None = None) -> Cmd:
+    """Switch I2C chips on (True) or into their own low-power mode (False) (T:156, replies T:1015).
+
+    amg AMG8833 sleep, as7341 AS7341 LEDs off + power off, rad C4001 stop, oled SSD1306 display + charge pump off,
+    imu QMI8658C + AK09918C off (r/p/y and the raw values freeze), ina INA219 power-down (v freezes).
+    Arguments left as None keep their state; with none given the board only reports. While off, T:149/150/151
+    reply err -7, the T:152 poller skips the sensor, and T:1001/T:1012 list it under "off". RAM only: all on
+    after a reset. The SEN0628 ToF has no low-power mode, so there is no tof argument (the firmware refuses
+    "tof":0). Project firmware only (sensor_sleep.h).
+    """
+    cmd: Cmd = {"T": 156}
+    for key, v in (("amg", amg), ("as", as7341), ("rad", rad), ("oled", oled), ("imu", imu), ("ina", ina)):
+        if v is not None:
+            cmd[key] = 1 if v else 0
+    return cmd
+
+
 def eyes_frame_string(left: list, right: list | None = None) -> str:
     """Encode an eyes frame for T:153: each eye is 9 (r, g, b) tuples, levels 0-7, row-major from the top-left.
 

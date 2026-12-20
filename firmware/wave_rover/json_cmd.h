@@ -432,6 +432,10 @@
 // {"T":155}  {"T":155,"srv":"pool.ntp.org"}  {"T":155,"tz":"UTC0"}  {"T":155,"on":0}  {"T":155,"epoch":1766234567.25}  {"T":155,"sync":1}
 #define CMD_NTP_TIME 155
 
+// Sensors on or off, each in its own low-power mode; 0 off, 1 on (project addition, see sensor_sleep.h)
+// {"T":156}  {"T":156,"amg":0,"as":0,"rad":0,"oled":0,"imu":0,"ina":0}
+#define CMD_SENSOR_POWER 156
+
 
 // append a new step at the end of the mission, using the step input.
 // {"T":222,"name":"mission_a","step":"{\"T\":104,\"x\":235,\"y\":0,\"z\":234,\"t\":3.14,\"spd\":0.25}"}

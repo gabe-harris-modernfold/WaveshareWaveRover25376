@@ -13,7 +13,14 @@ void imu_init() {
 }
 
 
+// project: switched off with {"T":156,"imu":0} (sensor_sleep.h). While off, and for IMU_WAKE_MS after it is switched
+// back on (the gyro needs tens of ms to start), the chips are not read: every IMU value stays at its last reading.
+bool imuOff = false;
+uint32_t imuWakeAt = 0;
+#define IMU_WAKE_MS 100
+
 void updateIMUData() {
+	if (imuOff || (int32_t)(millis() - imuWakeAt) < 0) { return; }
 	imuDataGet( &stAngles, &stGyroRawData, &stAccelRawData, &stMagnRawData);
 
 	ax = stAccelRawData.X;

@@ -28,5 +28,6 @@ void imuDataGet(EulerAngles *pstAngles,
 void imuAHRSupdate(float gx, float gy, float gz, float ax, float ay, float az, float mx, float my, float mz);
 float invSqrt(float x);
 float imuTempGet();  // project: QMI8658 chip temperature, deg C
+bool imuPowerSet(bool on);  // project: accel/gyro/magnetometer on or off (sensor_sleep.h)
 
 #endif

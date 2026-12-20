@@ -110,7 +110,7 @@ void emoFillInputs(EmoIn& in, uint32_t now) {
 
 // Light flashes: put the level the engine wants on the AS7341 board's white LEDs. Called once per engine step.
 void emoLedService(uint32_t now) {
-  bool there = i2cPresent(AS7341_ADDR);
+  bool there = i2cPresent(AS7341_ADDR) && !asOff;   // switched off with T:156: no flashes
   asLedBusy = there && emoFlash.kind != 0;      // the poller holds its next spectral reading while a pattern plays
   uint8_t want = there ? emoFlash.ma : 0;
   if (asLedMa == 0xFF) { want = 0; }            // a write failed: get the LEDs off before anything else

@@ -90,6 +90,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // wall-clock time: SNTP over the STA link, or set by the host, {"T":155} (project addition).
 #include "ntp_time.h"
 
+// sensors on or off, each in its own low-power mode, {"T":156} (project addition).
+#include "sensor_sleep.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
