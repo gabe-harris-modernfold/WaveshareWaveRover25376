@@ -520,6 +520,12 @@ class RealPad:
             return False
 
 
+def mix(a: tuple, b: tuple, k: float) -> tuple:
+    """Colour a on its way to colour b: k = 0 is a, 1 is b."""
+    k = min(1.0, max(0.0, k))
+    return tuple(int(x + (y - x) * k) for x, y in zip(a, b))
+
+
 def vgraph_view(pts, now: float, prev=None, ease: float = VG_EASE) -> tuple:
     """(seconds, low V, high V) for the voltage graph. Time covers the readings (VG_MIN_T to VHIST_S); volts cover
     their lowest to highest with a fifth of the range spare at each side, at least VG_MIN_SPAN tall, so a flat
@@ -573,6 +579,9 @@ class App:
         self.heat_img: tuple = (None, None)     # ... the smooth picture of the newest frame (without numpy)
         self.heat_flow = heat_flow.HeatFlow() if heat_flow else None   # ... and the frames in between readings
         self.tof_big = False          # SCOPE page: the ToF DEPTH card opened out over the page (a tap on it)
+        self.tof_steady = pc.Steady()   # ... the ToF frames steadied and eased, so the views do not flash
+        self.glides: dict = {}        # ... and other drawn values on their way to what was read (glide())
+        self.fades: dict = {}         # ... and ones that also fade in and out (appear())
         self.plan_goal = pc.PLAN_FAR_M   # the top-down plan: how far ahead it should show, metres ...
         self.plan_m: Optional[float] = None   # ... and how far it shows now, eased toward that
         self.scan: Optional[pc.Scan] = None   # SCOPE page: the last scan spin's all-round map, until the rover drives off
@@ -1486,9 +1495,14 @@ class App:
         sn = self.link.senses
         tof, amg, spec, rad = (sn.get(k, now) for k in pc.KEYS)
         t = pc.orient(amg.get("t"), str(self.cfg.get("amg_flip", pc.AMG_FLIP))) if amg else None
-        zones = self.zones_of(tof)
+        d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
+        gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else 0.0
+        self.tof_steady.push(sn.last.get("tof", (None,))[0], d, now, self.tof_height(), self.tof_own(),
+                             turning=abs(gz) > pc.TOF_TURN_DPS)
+        calm = self.tof_steady.view(now)                      # the frame steadied and eased: what the views draw
+        zones = calm.zones if calm else None
         hot = pc.hot_spot(t)
-        fix = pc.assess(pc.tof_ranges(zones), hot, rad)
+        fix = pc.assess(pc.tof_ranges(self.zones_of(tof)), hot, rad)   # (the verdict reads the frames as they come)
         glide = self.heat_glide(t, now)
         hot_g, fix_g = hot, fix
         if hot and glide and glide.hot:                       # the bearing line glides with the thermal card
@@ -1497,12 +1511,12 @@ class App:
         any_data = any((tof, amg, spec, rad))
         hdg, hdg_text = self.heading(now)
         if self.tof_big:
-            self.draw_tof_big(zones, fix_g, hot_g, rad, any_data, now, hdg_text or "NO COMPASS")
+            self.draw_tof_big(calm, fix_g, hot_g, rad, any_data, now, hdg_text or "NO COMPASS")
             return
         self.panel(40, 110, 1200, 650, "PERCEPTION")
         self.status_chip()
         self.draw_thermal(60, 166, 276, 290, t, hot, glide, now)
-        self.draw_depth(*TOF_RECT, zones, now)
+        self.draw_depth(*TOF_RECT, calm, now)
         self.draw_light(944, 166, 276, 290, spec, now)
         self.draw_contact(944, 466, 276, 278, fix, rad, hot, zones, t, now)
         if hdg is None:
@@ -1510,7 +1524,33 @@ class App:
             self.text("NO COMPASS", 30, FAINT, 640, 204, "center")
         else:
             self.draw_compass(346, 166, 588, 76, hdg)
-        self.draw_plan(pg.Rect(346, 250, 588, 494), zones, fix_g, hot_g, rad, any_data, now, hdg_text)
+        self.draw_plan(pg.Rect(346, 250, 588, 494), calm, fix_g, hot_g, rad, any_data, now, hdg_text)
+
+    def glide(self, key: str, value, now: float, tau: float = 0.25):
+        """A drawn number on its way to the one just read, so it slides instead of jumping (perception.ease). None
+        forgets it: the next value starts where it is."""
+        if value is None:
+            self.glides.pop(key, None)
+            return None
+        shown, at = self.glides.get(key, (None, now))
+        shown = pc.ease(shown, float(value), min(0.25, now - at), tau)
+        self.glides[key] = (shown, now)
+        return shown
+
+    def appear(self, key: str, value, now: float, tau: float = 0.25) -> tuple:
+        """glide() for a thing that comes and goes: (the number as drawn, 0..1 how much of it is there). It fades in
+        when a value comes and out, where it last was, when the value goes; (None, 0.0) once it has gone."""
+        shown, level, at = self.fades.get(key, (None, 0.0, now))
+        dt = min(0.25, now - at)
+        if value is None:
+            level -= dt / pc.TOF_FADE_S
+            if shown is None or level <= 0.0:
+                self.fades.pop(key, None)
+                return None, 0.0
+        else:
+            level, shown = min(1.0, level + dt / pc.TOF_FADE_S), pc.ease(shown, float(value), dt, tau)
+        self.fades[key] = (shown, level, now)
+        return shown, level
 
     def heading(self, now: float) -> tuple:
         """The compass heading if it is fresh, and the words for it: (degrees or None, "HDG 045° NE" or "")."""
@@ -1533,7 +1573,7 @@ class App:
         self.heat_flow.push(stamp, t, 8, str(self.cfg.get("amg_flip", pc.AMG_FLIP)))
         return self.heat_flow.view(now)
 
-    def draw_plan(self, area, zones, fix: dict, hot, rad, any_data: bool, now: float, foot: str = "") -> None:
+    def draw_plan(self, area, calm, fix: dict, hot, rad, any_data: bool, now: float, foot: str = "") -> None:
         """What is ahead, from above and to scale, the rover at the bottom with its nose up. Green is open space out
         to each ToF column's nearest wall (a thick yellow bar); what lies behind a wall stays dark. The two white
         lines are the path the rover sweeps if it drives straight on, the red bar across them is where it ends, with
@@ -1541,11 +1581,15 @@ class App:
         (it has no bearing), the thermal hot spot a dashed bearing line. The view is 4 m, or 2 m once a wall is close.
         After a scan spin (hold A) the rover moves to the middle and the plan shows all round it, 4 m each way: what
         the spin saw in dimmer green and yellow, turning as the rover turns, with a bright green arc on the rim at each
-        opening and how wide it is. The map goes once the rover has driven off the spot."""
+        opening and how wide it is. The map goes once the rover has driven off the spot.
+        calm is the ToF frame steadied and eased (perception.Steady): walls and the path's end slide to where they
+        are read, and come and go by fading, so nothing flashes."""
         pg, s = self.pg, self.screen
+        zones = calm.zones if calm else None
         walls = pc.tof_nearest(zones) or [None] * 8
+        drawn = calm.walls if calm else [(None, 0.0)] * 8     # each column's wall as drawn: (metres, 0..1 there)
         self.plan_goal = pc.plan_range(min((z.x for z in walls if z), default=None), self.plan_goal)
-        self.plan_m = self.plan_goal if self.plan_m is None else self.plan_m + 0.12 * (self.plan_goal - self.plan_m)
+        self.plan_m = self.glide("plan", self.plan_goal, now, 0.3)   # the zoom glides between the two
         pg.draw.rect(s, BLK, area, border_radius=8)
         inner = area.inflate(-8, -8)
         tail = 0.27                                           # metres kept behind the ToF, for the rover itself
@@ -1568,7 +1612,7 @@ class App:
         s.set_clip(inner)
         pg.draw.polygon(s, VIEW_FLOOR, [at(0, 0), at(top, -top * th), at(top, top * th)])   # the ToF's view: not known
         step = math.radians(pc.TOF_FOV / 8)
-        ahead, what = pc.tof_ahead(zones)
+        ahead, what, said = (calm.ahead, calm.what, calm.said) if calm else (None, "", None)
         ways = []
         if scan:
             turn = self.scan_from - self.link.turned          # degrees the nose has turned clockwise since the scan began
@@ -1587,7 +1631,7 @@ class App:
         if zones is not None:
             for c in range(8):                                # open space out to each column's nearest wall
                 t0, t1 = math.tan(-4 * step + c * step), math.tan(-3 * step + c * step)
-                xe = min(walls[c].x, top) if walls[c] else top
+                xe = min(drawn[c][0], top)
                 pg.draw.polygon(s, SEEN if any(zones[c::8]) else OPEN, [at(0, 0), at(xe, xe * t0), at(xe, xe * t1)])
         grid = 0.5 if (self.plan_goal <= pc.PLAN_NEAR_M and not scan) else 1.0
         for i in range(1, int(top / grid) + 1):               # a line across every half metre (every metre zoomed out)
@@ -1599,12 +1643,12 @@ class App:
         beam = tuple(int(c * (0.6 + 0.4 * math.sin(now * 4.0))) for c in OD_COL) if here else CHIP
         for side in (-1, 1):                                  # the radar's beam edges
             pg.draw.line(s, beam, at(0, 0), ray(side * pc.RAD_FOV / 2, top * 2), 3 if here else 1)
-        for z in zones or ():
-            if z and z.kind == "drop" and z.near < top:       # no floor where there should be some
+        for z, lv in (calm.drawn if calm else ()):
+            if z.kind == "drop" and z.near < top:             # no floor where there should be some
                 a, b, f = z.y0 / z.x, z.y1 / z.x, min(z.far, top)
                 hole = [at(z.near, z.near * a), at(z.near, z.near * b), at(f, f * b), at(f, f * a)]
-                pg.draw.polygon(s, HOLE, hole)
-                pg.draw.polygon(s, BAD, hole, 2)
+                pg.draw.polygon(s, mix(SEEN, HOLE, lv), hole)
+                pg.draw.polygon(s, mix(SEEN, BAD, lv), hole, 2)
         over = pc.tof_nearest(zones, ("over",)) or [None] * 8
         thick = 8.0 / k
         for c in range(8):
@@ -1613,16 +1657,21 @@ class App:
                 for i in range(3):
                     y0, y1 = (o.y0 + (o.y1 - o.y0) * (i + f) / 3 for f in (0.15, 0.85))
                     pg.draw.line(s, MUTED, at(o.x, y0), at(o.x, y1), 3)
-            if z and z.x < top:                               # the wall: a bar across its column, its face at z.x
-                pg.draw.polygon(s, YEL, [at(z.x, z.y0), at(z.x, z.y1), at(z.x + thick, z.y1), at(z.x + thick, z.y0)])
+            wx, lv = drawn[c]
+            if lv > 0.0 and wx < top:                         # the wall: a bar across its column, its face at wx
+                y0, y1 = wx * math.tan(-4 * step + c * step), wx * math.tan(-3 * step + c * step)
+                pg.draw.polygon(s, mix(SEEN, YEL, lv), [at(wx, y0), at(wx, y1), at(wx + thick, y1), at(wx + thick, y0)])
         hw = pc.PATH_HALF_M
         xe = top if ahead is None else min(ahead, top)
         for side in (-1, 1):                                  # the rover's own path
             pg.draw.line(s, INK, at(0, side * hw), at(xe, side * hw), 2)
         mark = None                                           # the contact, where both range and bearing are known
-        if fix["range"] is not None and fix["bearing"] is not None:
-            reach = (top - 0.05 - 30 / k) / max(0.3, math.cos(math.radians(fix["bearing"])))
-            mark = ray(fix["bearing"], min(fix["range"], reach))   # past the top edge: held at the edge
+        both = fix["range"] is not None and fix["bearing"] is not None
+        mr, mark_lv = self.appear("mark_m", fix["range"] if both else None, now)
+        mb, _ = self.appear("mark_deg", fix["bearing"] if both else None, now)
+        if mr is not None and mb is not None:                 # (it slides to a new place, and fades in and out)
+            rim = (top - 0.05 - 30 / k) / max(0.3, math.cos(math.radians(mb)))
+            mark = ray(mb, min(mr, rim))                      # past the top edge: held at the edge
         if ahead is not None and ahead < top:
             pg.draw.line(s, BAD, at(ahead, -hw), at(ahead, hw), 7)
             (lx, ly), side = at(ahead, hw), "midleft"
@@ -1632,22 +1681,22 @@ class App:
                     lx, side = min(at(ahead, -hw)[0] - 12, mark[0] - 34), "midright"
                 else:
                     lx = max(lx, mark[0] + 34)
-            words = f"{ahead:.2f} m" + (" DROP" if what == "drop" else "")
+            words = "" if said is None else f"{said:.2f} m" + (" DROP" if what == "drop" else "")
             for dx, dy, col in ((1, 2, BLK), (0, 0, INK)):
                 self.text(words, 34, col, lx + dx, ly + dy, side)
 
         rng = fix.get("radar_m", rad.get("range") if rad else None) if (fix["mode"] == 1 and fix["radar"]) else None
-        rng = rng if isinstance(rng, (int, float)) else None
+        rng, rng_lv = self.appear("radar", rng if isinstance(rng, (int, float)) else None, now)
         aim = hot.get("bearing", fix["bearing"]) if hot else None   # the hot spot's bearing
         if rng is not None and rng * math.cos(math.radians(pc.RAD_FOV / 2)) < top:   # range but no bearing: an arc
-            pg.draw.lines(s, INK, False, [ray(b, rng) for b in range(-50, 51, 5)], 3)
+            pg.draw.lines(s, mix(VIEW_FLOOR, INK, rng_lv), False, [ray(b, rng) for b in range(-50, 51, 5)], 3)
         if hot:                                               # thermal: the hot spot's bearing, dashed
             heat, r0 = pc.heat_colour(0.78), 0.3
-            reach = top / max(0.3, math.cos(math.radians(aim)))
-            while r0 < reach:
+            rim = top / max(0.3, math.cos(math.radians(aim)))
+            while r0 < rim:
                 pg.draw.line(s, heat, ray(aim, r0), ray(aim, r0 + 9 / k), 3)
                 r0 += 22 / k
-        if mark is None and rng is not None:
+        if mark is None and rng is not None and rng_lv >= 0.5:
             ly = max(inner.y + 30, oy - rng * k - 6)
             self.text(f"RADAR {rng:.1f} m", 26, INK, ox, ly, "midbottom")
         if mark:
@@ -1655,9 +1704,9 @@ class App:
             agree = fix.get("hold", fix["agree"])              # (a tracker holds the level, so the marks do not flicker)
             col = (FAINT, YEL, OD_COL, GOOD)[agree]
             for r in (16, 11):
-                pg.draw.circle(s, BLK, (mx, my), r)
-            pg.draw.circle(s, INK, (mx, my), 7)
-            if agree >= 2:                                    # two sensors agree: bracket it; three: locked on
+                pg.draw.circle(s, BLK, (mx, my), max(1, round(r * mark_lv)))
+            pg.draw.circle(s, INK, (mx, my), max(1, round(7 * mark_lv)))
+            if agree >= 2 and both and mark_lv >= 0.5:        # two sensors agree: bracket it; three: locked on
                 g = 20 + (0 if agree == 3 else int(3 * (1 + math.sin(now * 6.0))))
                 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                     px, py = mx + sx * g, my + sy * g
@@ -1665,9 +1714,10 @@ class App:
             side = "midleft" if mx <= ox else "midright"
             lx = mx + (30 if mx <= ox else -30)
             for dx, dy, c2 in ((1, 2, BLK), (0, 0, INK)):
-                self.text(f"{'~' if fix.get('range_src') == 'size' else ''}{fix['range']:.1f} m", 28, c2, lx + dx,
-                          my - 10 + dy, side)
-            if agree == 3:
+                if both and mark_lv >= 0.5:
+                    self.text(f"{'~' if fix.get('range_src') == 'size' else ''}{fix['range']:.1f} m", 28, c2, lx + dx,
+                              my - 10 + dy, side)
+            if agree == 3 and both and mark_lv >= 0.5:
                 self.text("LOCK", 24, GOOD, lx, my + 12, side)
         if hot:
             hx, hy = ray(aim, (top - 0.05 - 14 / k) / max(0.3, math.cos(math.radians(aim))))
@@ -1766,20 +1816,20 @@ class App:
         v = self.cfg.get("tof_self_m")
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_SELF_M
 
-    def draw_depth(self, x: int, y: int, w: int, h: int, zones, now: float) -> None:
+    def draw_depth(self, x: int, y: int, w: int, h: int, calm, now: float) -> None:
         """The ToF card: the drive view, and how far the rover's path is open. A tap opens it out (draw_tof_big)."""
-        if zones is None:
+        if calm is None:
             self.card(x, y, w, h, "ToF DEPTH")
             self.text(self.link.senses.why_not("tof", now), 26, FAINT, x + w // 2, y + h // 2 + 16, "center")
             return
-        ahead, what = pc.tof_ahead(zones)
-        if ahead is None:
+        said, what = calm.said, calm.what
+        if said is None:
             self.card(x, y, w, h, "ToF DEPTH", "OPEN", GOOD)
         else:
-            self.card(x, y, w, h, "ToF DEPTH", f"{'DROP ' if what == 'drop' else ''}{ahead:.2f} m", BAD if what == "drop" else INK)
-        self.drive_scene(self.pg.Rect(x + 8, y + 40, w - 16, h - 48), zones, False)
+            self.card(x, y, w, h, "ToF DEPTH", f"{'DROP ' if what == 'drop' else ''}{said:.2f} m", BAD if what == "drop" else INK)
+        self.drive_scene(self.pg.Rect(x + 8, y + 40, w - 16, h - 48), calm, False)
 
-    def draw_tof_big(self, zones, fix: dict, hot, rad, any_data: bool, now: float, foot: str) -> None:
+    def draw_tof_big(self, calm, fix: dict, hot, rad, any_data: bool, now: float, foot: str) -> None:
         """The ToF card opened out between the two caution tapes: the drive view on the left, the plan on the right."""
         pg, s = self.pg, self.screen
         x, y, w, h = BIG_RECT
@@ -1788,24 +1838,26 @@ class App:
         self.text("TAP TO CLOSE", 24, FAINT, (r.right if r else x + 190) + 18, y + 16)
         self.status_chip()
         view = pg.Rect(x + 8, y + 52, 652, h - 60)
-        if zones is None:
+        if calm is None:
             self.text(self.link.senses.why_not("tof", now), 34, FAINT, view.centerx, view.centery, "center")
         else:
-            self.drive_scene(view, zones, True)
+            self.drive_scene(view, calm, True)
         pg.draw.rect(s, CHIP, view, 1, border_radius=6)
-        self.draw_plan(pg.Rect(view.right + 8, view.y, x + w - 16 - view.right, view.h), zones, fix, hot, rad, any_data,
+        self.draw_plan(pg.Rect(view.right + 8, view.y, x + w - 16 - view.right, view.h), calm, fix, hot, rad, any_data,
                        now, foot)
         pg.draw.rect(s, YEL_DIM, BIG_RECT, 2, border_radius=12)
 
-    def drive_scene(self, area, zones, big: bool) -> None:
+    def drive_scene(self, area, calm, big: bool) -> None:
         """The ToF's frame as the driver would see it from a seat raised just behind the rover, in perspective: the
         floor runs away to a horizon with a line across every half metre, and each zone's return stands on it where
         it is, as a block one zone wide. Near things are big and far things small; a little dimmer with distance, in
         one colour. Solid blocks are in the way. Hollow ones are overhead. Green floor has been seen, a red patch is a
         drop. The two white lines are the path the rover sweeps if it drives straight on; the red bar is where it
-        ends, with the distance. Returns from the rover's own nose are left out."""
+        ends, with the distance. Returns from the rover's own nose are left out.
+        calm is the frame steadied and eased (perception.Steady): a block slides to where it is read, rises out of the
+        floor when it comes and sinks back when it goes; floor and drops fade in and out."""
         pg, s = self.pg, self.screen
-        ahead, what = pc.tof_ahead(zones)
+        ahead, what, said = calm.ahead, calm.what, calm.said
         f_px = area.h / 1.48                                  # focal length: the view runs 0.70 below centre, 0.78 above
         cx, cy = area.centerx, area.y + 0.78 * f_px
         th = math.tan(math.radians(pc.TOF_FOV / 2))
@@ -1834,36 +1886,39 @@ class App:
                 self.text(f"{m:g} m", 24 if big else 18, MUTED if whole else FAINT, a[0] - 6, a[1], "midright")
                 last = a[1]
         drop_at = None
-        for z in zones:                                       # the floor it has seen, and where there is none
-            if z is None or z.kind not in ("floor", "drop"):
+        for z, lv in calm.drawn:                              # the floor it has seen, and where there is none
+            if z.kind not in ("floor", "drop"):
                 continue
             a, b, n = z.y0 / z.x, z.y1 / z.x, z.near
             f = min(z.far, far) if (z.kind == "drop" or z.far < far) else min(far, max(z.x, n * 1.15))
             pts = [at(n, n * a), at(n, n * b), at(f, f * b), at(f, f * a)]
             if z.kind == "floor":
-                face(SEEN, pts, SEEN_EDGE)
+                face(mix(VIEW_FLOOR, SEEN, lv), pts, mix(VIEW_FLOOR, SEEN_EDGE, lv))
             else:
-                face(HOLE, pts, BAD, 2)
-                if drop_at is None or n < drop_at[0]:
+                face(mix(VIEW_FLOOR, HOLE, lv), pts, mix(VIEW_FLOOR, BAD, lv), 2)
+                if lv >= 0.5 and (drop_at is None or n < drop_at[0]):
                     drop_at = (n, at((n + f) / 2, (n + f) / 2 * (a + b) / 2))
         hw = pc.PATH_HALF_M
         xe = far if ahead is None else ahead
         for side in (-1, 1):                                  # the rover's own path
             pg.draw.line(s, INK, at(0, side * hw), at(xe, side * hw), 3 if big else 2)
-        for z in sorted((z for z in zones if z and z.kind in ("wall", "over")), key=lambda z: (-z.x, -z.z1)):
+        blocks = [(z, lv) for z, lv in calm.drawn if z.kind in ("wall", "over")]
+        for z, lv in sorted(blocks, key=lambda b: (-b[0].x, -b[0].z1)):
             lit = 0.32 + 0.68 * math.exp(-z.x / 1.3)          # furthest first; dimmer with distance
-            base = 0.0 if z.kind == "wall" else z.z0          # a wall stands on the floor, overhead hangs
-            pts = [at(z.x, z.y0, base), at(z.x, z.y1, base), at(z.x, z.y1, z.z1), at(z.x, z.y0, z.z1)]
-            if z.kind == "wall":
+            if z.kind == "wall":                              # a wall stands on the floor (and rises out of it)
+                top = z.z1 * lv
+                pts = [at(z.x, z.y0), at(z.x, z.y1), at(z.x, z.y1, top), at(z.x, z.y0, top)]
                 face(tuple(int(c * lit) for c in YEL), pts, BLK)
                 pg.draw.line(s, INK, pts[0], pts[1], 3 if big else 2)   # where it meets the floor
-            else:
-                face(tuple(int(c * lit * 0.22) for c in YEL), pts, tuple(int(c * lit * 0.75) for c in YEL))
+            else:                                             # overhead hangs (and fades in)
+                pts = [at(z.x, z.y0, z.z0), at(z.x, z.y1, z.z0), at(z.x, z.y1, z.z1), at(z.x, z.y0, z.z1)]
+                face(tuple(int(c * lit * 0.22 * lv) for c in YEL), pts, tuple(int(c * lit * 0.75 * lv) for c in YEL))
         if ahead is not None:                                 # where the path ends
             a, b = at(ahead, -hw), at(ahead, hw)
             pg.draw.line(s, BAD, a, b, 8 if big else 5)
             for dx, dy, col in ((1, 2, BLK), (0, 0, INK)):
-                self.text(f"{ahead:.2f} m", 44 if big else 26, col, b[0] + (14 if big else 8) + dx, b[1] + dy, "midleft")
+                self.text("" if said is None else f"{said:.2f} m", 44 if big else 26, col,
+                          b[0] + (14 if big else 8) + dx, b[1] + dy, "midleft")
         if drop_at and big:
             self.text("DROP", 30, INK, drop_at[1][0], drop_at[1][1], "center")
 
@@ -1880,10 +1935,10 @@ class App:
         s.set_clip(None)
         if not big:
             return
-        if ahead is None:
+        if said is None:
             cap, val, col = "PATH", "OPEN", GOOD
         else:
-            cap, val, col = ("DROP AHEAD", f"{ahead:.2f} m", BAD) if what == "drop" else ("AHEAD", f"{ahead:.2f} m", INK)
+            cap, val, col = ("DROP AHEAD", f"{said:.2f} m", BAD) if what == "drop" else ("AHEAD", f"{said:.2f} m", INK)
         self.text(cap, 28, MUTED, area.x + 16, area.bottom - 112)
         self.text(val, 84, col, area.x + 14, area.bottom - 92)
         key = ((YEL, BLK, "IN THE WAY"), (tuple(int(c * 0.22) for c in YEL), YEL_DIM, "OVERHEAD"),
@@ -1920,6 +1975,8 @@ class App:
         sx, sw = x + 14, 84
         pg.draw.rect(s, (28, 27, 23), (sx, sy, sw, tall), border_radius=4)
         shares = pc.spectrum_shares(sp)
+        if shares is not None:                                # (a reading a second: the stack slides between them)
+            shares = [self.glide(f"light{i}", v, now, 0.3) for i, v in enumerate(shares)]
         if shares is None:
             self.text("DARK", 26, FAINT, sx + sw // 2, sy + tall // 2, "center")
         else:
@@ -1941,7 +1998,7 @@ class App:
         for i, (key, label, col) in enumerate(pc.CHANNELS[8:]):   # clear and NIR: how bright, against full scale
             bx = x + w - 62 + i * 32
             pg.draw.rect(s, (28, 27, 23), (bx, sy, 18, tall), border_radius=3)
-            bar = max(3, round(tall * min(1.0, num(key) / full)))
+            bar = max(3, round(tall * self.glide(f"light-{key}", min(1.0, num(key) / full), now, 0.3)))
             pg.draw.rect(s, col, (bx, sy + tall - bar, 18, bar), border_radius=3)
             self.text(label, 20, FAINT, bx + 9, sy + tall + 6, "midtop")
         self.text("nm, SHARE OF COLOUR", 20, FAINT, sx, sy + tall + 6)

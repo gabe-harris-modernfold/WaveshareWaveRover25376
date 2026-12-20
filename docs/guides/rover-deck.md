@@ -330,6 +330,22 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   - The 0.25 m for overhead is a guess at what the rover passes under.
   - The row at the horizon cannot tell a low thing more than about 0.7 m away from the floor behind it. That is the
     sensor: 8 rows over 60°.
+- **The ToF views are steadied and eased (2026-12-20, the user's request; `Steady` in `deck/perception.py`).** Drawn
+  straight from the frames, five a second, the drive view and the plan flashed: readings jitter, and a zone at the
+  edge of something flips between floor, wall and nothing. Two things are now kept apart.
+  - *What is there.* Each zone takes the middle one of its last 3 readings, so one stray reading changes nothing. A
+    zone takes up a wall at once, and a drop unless it holds a wall; it gives either up only after 0.6 s without it
+    (`TOF_HOLD_S`). So a zone that flickers shows the thing steadily. While the rover turns faster than 20°/s the
+    picture changes anyway, and readings are taken as they come.
+  - *What is drawn.* Every frame of the screen moves a little toward what is there: a block or the plan's wall bar
+    slides to its new distance, quicker coming nearer (0.12 s) than going away (0.35 s). A block rises out of the floor
+    when it comes and sinks back when it goes; floor, drops and the plan's bars fade, over 0.25 s. The red stop bar
+    slides too. The printed distance does not roll: it changes only when the reading has moved 2 cm, and then at once.
+    The radar's arc and the contact mark slide the same way.
+  - The price is time ⚠️ (reasoned from the code, not timed on the rover): a wall shows 0.2 to 0.4 s after the sensor
+    first sees it, 0.2 s later than before, and one that has gone stays 0.6 s longer. At 0.5 m/s the rover covers
+    0.1 m in that extra 0.2 s. The scan spin and the person tracker still use the frames as they come. The numbers are
+    the `TOF_MEDIAN`, `TOF_HOLD_S`, `TOF_EASE_S` and `TOF_FADE_S` constants.
 - **ToF DEPTH opened out (2026-12-20).** A tap on the ToF DEPTH card opens it over everything between the two caution
   tapes: the drive view on the left with the distance ahead in large figures and a key, the plan on the right. A tap
   anywhere on it closes it. It changes only what is drawn: the header buttons, B and the trigger work as before, and

@@ -44,6 +44,15 @@ TOF_OVER_M = 0.25             # a thing whose underside is higher than this is o
                               # passes under (hood knee 123 mm, cad params): drawn hollow, never counted as in the way
 TOF_FLOOR_K = (0.8, 1.25)     # a zone that looks at the floor reads between its nearest and furthest floor; nearer
                               # than 0.8 of the nearest is a thing standing on it, past 1.25 of the furthest a drop ⚠️
+TOF_MEDIAN = 3                # the views take the middle one of this many readings a zone (5 a second, so a
+                              # change shows 0.2 to 0.4 s after it happens): one stray reading changes nothing
+TOF_HOLD_S = 0.6              # ... and what a zone showed stays this long after the zone stops reading it, unless
+                              # something nearer the driver's worry takes its place (a wall, then a drop, then the rest)
+TOF_TURN_DPS = 20.0           # turning faster than this the picture changes anyway: readings are taken as they come
+TOF_EASE_S = (0.12, 0.35)     # what is drawn closes on what is read with these time constants: coming nearer, going away
+TOF_FADE_S = 0.25             # a thing rises into the picture, and sinks out of it, over this long
+TOF_SAY_M = 0.02              # a printed distance changes only once it is this far out; a zone's own distance once
+TOF_SAME_PART = 0.02          # ... it is this far out or this share of itself, whichever is more (the rest is jitter)
 PATH_HALF_M = 0.115           # half the path the rover sweeps: 0.170 m over the tyres (track 0.1267 + tyre 0.0433,
                               # robot-spec) and 30 mm to spare each side
 VIEW_CAM = (0.35, 0.45, 35.0)  # the ToF DEPTH view's camera: metres behind the ToF, metres up, degrees looking down
@@ -118,6 +127,19 @@ class Zone(NamedTuple):
     far: float      # math.inf: it reaches the horizon)
 
 
+def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M) -> Zone:
+    """Zone i of the oriented frame (row 0 looks up, column 0 left) with a return x metres straight ahead."""
+    step = math.radians(TOF_FOV / 8.0)
+    half = math.radians(TOF_FOV / 2.0)
+    a0 = -half + (i % 8) * step                       # the zone's left edge, radians right of the nose
+    hi = half - (i // 8) * step                       # its top edge, radians above level
+    lo = hi - step
+    near = height / math.tan(-lo) if lo < -1e-9 and height > 0 else 0.0
+    far = 0.0 if not near else height / math.tan(-hi) if hi < -1e-9 else math.inf
+    return Zone(kind, x, x * math.tan(a0), x * math.tan(a0 + step), max(0.0, height + x * math.tan(lo)),
+                height + x * math.tan(hi), near, far)
+
+
 def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M) -> Optional[list]:
     """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing.
 
@@ -131,31 +153,23 @@ def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M) -> Optio
     The row at the horizon cannot tell a low thing from the floor behind it: that is the sensor, not this code."""
     if d is None:
         return None
-    step = math.radians(TOF_FOV / 8.0)
-    half = math.radians(TOF_FOV / 2.0)
     out = []
     for i, mm in enumerate(d):
         if not tof_ok(mm):
             out.append(None)
             continue
-        x = mm / 1000.0
-        a0 = -half + (i % 8) * step                   # the zone's left edge, radians right of the nose
-        hi = half - (i // 8) * step                   # its top edge, radians above level
-        lo = hi - step
-        near = height / math.tan(-lo) if lo < -1e-9 and height > 0 else 0.0
-        far = 0.0 if not near else height / math.tan(-hi) if hi < -1e-9 else math.inf
-        if x < own:
+        z = zone_at(i, "", mm / 1000.0, height)
+        if z.x < own:
             kind = "self"
-        elif not near:
-            kind = "over" if height + x * math.tan(lo) > TOF_OVER_M else "wall"
-        elif x < TOF_FLOOR_K[0] * near:
+        elif not z.near:                              # looking level or up (z0 is its underside there)
+            kind = "over" if z.z0 > TOF_OVER_M else "wall"
+        elif z.x < TOF_FLOOR_K[0] * z.near:
             kind = "wall"
-        elif x > TOF_FLOOR_K[1] * far:
+        elif z.x > TOF_FLOOR_K[1] * z.far:
             kind = "drop"
         else:
             kind = "floor"
-        out.append(Zone(kind, x, x * math.tan(a0), x * math.tan(a0 + step), max(0.0, height + x * math.tan(lo)),
-                        height + x * math.tan(hi), near, far))
+        out.append(z._replace(kind=kind))
     for i in range(55, -1, -1):                       # bottom row upward: overhead with a wall right under it at the
         z, under = out[i], out[i + 8]                 # same distance is that wall carrying on up
         if z and under and z.kind == "over" and under.kind == "wall" and abs(z.x - under.x) <= max(0.15, 0.15 * z.x):
@@ -208,6 +222,121 @@ def tof_ahead(zones, half: float = PATH_HALF_M) -> tuple:
         if z.y0 * at / z.x <= half and z.y1 * at / z.x >= -half and (best[0] is None or at < best[0]):
             best = (at, z.kind)
     return best
+
+
+def ease(shown: Optional[float], goal: float, dt: float, tau=TOF_EASE_S) -> float:
+    """`shown` moved toward `goal` over dt seconds: an exponential glide, quicker when the goal is the nearer one.
+    tau = (seconds when coming nearer, seconds when going away), or one number for both."""
+    if shown is None:
+        return goal
+    fast, slow = tau if isinstance(tau, tuple) else (tau, tau)
+    out = goal + (shown - goal) * math.exp(-max(0.0, dt) / (fast if goal < shown else slow))
+    return goal if abs(out - goal) < 0.002 else out
+
+
+TOF_RANK = {"wall": 3, "drop": 2, "floor": 1, "over": 1}     # what the driver has to know about first
+
+
+class Calm(NamedTuple):
+    """The ToF frame as the views draw it at one moment (Steady.view)."""
+    zones: list             # the 64 steadied Zones (None where a zone sees nothing): what is there
+    drawn: list             # (Zone, 0..1) for everything in the picture: a Zone on its way in, out or along
+    walls: list             # per column, (metres to the nearest wall as drawn, 0..1 how much of a wall is there)
+    ahead: Optional[float]  # where the rover's path ends as drawn, metres; None once it is open as far as the ToF sees
+    what: str               # ... and what ends it: "wall", "drop", or "" when the path is open
+    said: Optional[float]   # ... and the distance to print; None when the path is open
+
+
+class Steady:
+    """The ToF frames made calm enough to drive by. As they come, five a second, each zone's reading jitters, and a
+    zone at the edge of something flips between floor, wall and nothing, so a picture drawn straight from them
+    flashes. This keeps two things apart:
+      what is there   each zone's middle reading of the last TOF_MEDIAN, sorted by tof_zones, and then held: a zone
+                      takes up a wall at once, a drop unless it holds a wall, and gives either up only after
+                      TOF_HOLD_S without it. While the rover turns the readings are taken as they come.
+      what is drawn   every frame of the screen moves a little toward what is there (ease), and a thing rises into
+                      the picture or sinks out of it over TOF_FADE_S. Nothing jumps.
+    The price is time ⚠️: a wall shows 0.2 to 0.4 s after the sensor first sees it (0.2 s more than unsteadied), and one
+    that has gone stays TOF_HOLD_S longer. Distances coming nearer are followed faster than ones going away."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self) -> None:
+        self.stamp = None
+        self.past: list = []                 # the last TOF_MEDIAN frames, oldest first
+        self.zones: Optional[list] = None
+        self.since = [0.0] * 64              # when each zone last read what it is showing
+        self.height = TOF_HEIGHT_M
+        self.shown: dict = {}                # (zone, kind) -> [0..1 how far it is in the picture, metres as drawn]
+        self.cols: list = [[None, 0.0] for _ in range(8)]   # per column: [metres as drawn, 0..1]
+        self.end: Optional[float] = None     # the path's end as drawn
+        self.said: Optional[float] = None
+        self.at: Optional[float] = None      # when view() last ran
+        self.fed = 0.0                       # ... and when push() last took a frame
+
+    def push(self, stamp, d, now: float, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M,
+             turning: bool = False) -> None:
+        """Take in the newest oriented frame (each stamp once). None empties it: the sensor has gone quiet."""
+        if d is None:
+            self.reset()
+            return
+        if stamp == self.stamp and self.zones is not None:
+            return
+        if now - self.fed > 1.0:             # the page was away: what it knew is old
+            self.reset()
+        self.stamp, self.height, self.fed = stamp, height, now
+        self.past = ([] if turning else self.past[-(TOF_MEDIAN - 1):]) + [list(d)]
+        mid = []
+        for i in range(64):
+            ok = sorted(f[i] for f in self.past if tof_ok(f[i]))
+            mid.append(ok[(len(ok) - 1) // 2] if 2 * len(ok) > len(self.past) else TOF_NONE_MM)
+        new = tof_zones(mid, height, own)
+        if self.zones is None or turning:
+            self.zones, self.since = new, [now] * 64
+            return
+        for i, z in enumerate(new):
+            was = self.zones[i]
+            kind, held = z.kind if z else "", was.kind if was else ""
+            if kind == held:                             # the same thing: follow it once it has really moved
+                self.since[i] = now
+                if z and abs(z.x - was.x) > max(TOF_SAY_M, TOF_SAME_PART * was.x):
+                    self.zones[i] = z
+            elif TOF_RANK.get(kind, 0) >= TOF_RANK.get(held, 0) or now - self.since[i] >= TOF_HOLD_S:
+                self.zones[i], self.since[i] = z, now
+
+    def view(self, now: float) -> Optional[Calm]:
+        """What to draw at `now`: call it once a screen frame. None until a frame has come."""
+        if self.zones is None:
+            return None
+        dt = 0.0 if self.at is None else min(0.25, max(0.0, now - self.at))
+        self.at = now
+        fade = dt / TOF_FADE_S
+        want = {(i, z.kind): z.x for i, z in enumerate(self.zones) if z and z.kind != "self"}
+        for key, x in want.items():
+            cur = self.shown.get(key)
+            if cur is None:                              # new: it starts flat, where it was read
+                self.shown[key] = [0.0, x]
+            else:
+                cur[0], cur[1] = min(1.0, cur[0] + fade), ease(cur[1], x, dt)
+        for key in [k for k in self.shown if k not in want]:
+            self.shown[key][0] -= fade
+            if self.shown[key][0] <= 0.0:
+                del self.shown[key]
+        drawn = [(zone_at(i, kind, x, self.height), lv) for (i, kind), (lv, x) in self.shown.items()]
+        reach = TOF_NONE_MM / 1000.0
+        for c, z in enumerate(tof_nearest(self.zones)):
+            col = self.cols[c]
+            col[0] = ease(col[0], z.x if z else reach, dt)
+            col[1] = min(1.0, col[1] + fade) if z else max(0.0, col[1] - fade)
+        ahead, what = tof_ahead(self.zones)
+        self.end = ease(self.end, reach if ahead is None else ahead, dt)
+        if ahead is None:
+            self.said = None
+        elif self.said is None or abs(ahead - self.said) > TOF_SAY_M:
+            self.said = ahead
+        return Calm(list(self.zones), drawn, [tuple(c) for c in self.cols],
+                    self.end if self.end < reach - 0.05 else None, what, self.said)
 
 
 class Scan:

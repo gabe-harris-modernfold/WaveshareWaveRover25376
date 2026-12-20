@@ -960,6 +960,77 @@ def test_tof_zones_tell_floor_walls_drops_and_the_rover_apart():
     assert pc.plan_range(1.6, 2.0) == 2.0 and pc.plan_range(1.6, 4.0) == 4.0       # in between: it stays as it was
 
 
+def test_tof_views_are_steadied_and_eased_so_they_do_not_flash():
+    h = pc.TOF_HEIGHT_M
+    floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]
+    room = [pc.TOF_NONE_MM] * 32 + [floor[r] for r in range(4) for _ in range(8)]   # an empty floor, nothing ahead
+    wall = [min(v, 1000) for v in room]                              # a wall 1 m out, square on
+    st, clock = pc.Steady(), [0.0, 0]
+
+    def run(frames, turning: bool = False) -> list:
+        """The rover sends these frames 0.2 s apart; the screen draws 60 times a second. Every view drawn."""
+        out = []
+        for d in frames:
+            clock[1] += 1
+            st.push(clock[1], d, clock[0], turning=turning)
+            for _ in range(12):
+                out.append(st.view(clock[0]))
+                clock[0] += 1 / 60
+        return out
+
+    assert st.view(0.0) is None                                      # nothing has come yet
+    views = run([room] * 3)
+    v = views[0]
+    assert v.said is None and v.ahead is None and v.what == "" and all(lv == 0.0 for _, lv in v.drawn)
+    assert {z.kind for z, _ in views[5].drawn} == {"floor"} and all(0.0 < lv < 1.0 for _, lv in views[5].drawn)
+    assert all(lv == 1.0 for _, lv in views[-1].drawn)               # the floor fades in, it does not pop
+    blip = list(room)                                                # one stray reading changes nothing
+    blip[27] = 600
+    assert all(v.zones[27] is None and v.said is None for v in run([blip, room, room]))
+    # A wall that stays is taken up on its second frame, and the picture moves to it without a jump.
+    assert all(v.said is None for v in run([wall]))                  # the first frame: it could be a stray one
+    views = run([wall] * 5)
+    v = views[0]
+    assert v.zones[27].kind == "wall" and v.said == 1.0 and v.what == "wall"
+    assert all(lv == 0.0 for z, lv in v.drawn if z.kind == "wall")   # the blocks start flat on the floor ...
+    levels = [min(lv for z, lv in v.drawn if z.kind == "wall") for v in views]
+    assert levels == sorted(levels) and 0.0 < levels[4] < 1.0 and levels[-1] == 1.0   # ... and rise out of it
+    ends = [v.ahead for v in views]
+    assert ends == sorted(ends, reverse=True) and ends[0] > 2.0 and abs(ends[-1] - 1.0) < 0.01   # the bar slides in
+    assert max(a - b for a, b in zip(ends, ends[1:])) < 0.5          # ... a little each screen frame
+    assert abs(views[-1].walls[3][0] - 1.0) < 0.01 and views[-1].walls[3][1] == 1.0   # the plan's bar does the same
+    # The printed distance keeps still under jitter, and follows a real change at once.
+    jitter = [[min(v0, 1000 + (7, -6, 3, -8, 5)[n % 5]) for v0 in room] for n in range(20)]
+    assert {v.said for v in run(jitter)} == {1.0}
+    views = run([[min(v0, 700) for v0 in room]] * 5)
+    first = next(v for v in views if v.said == 0.7)
+    assert 0.7 < first.ahead <= 1.01 and abs(views[-1].ahead - 0.7) < 0.01   # said at once; drawn on its way there
+    # A wall that flickers in and out stays shown; one that has really gone goes after the hold, by sinking.
+    assert all(v.zones[27].kind == "wall" for v in run([wall if n % 2 else room for n in range(10)]))
+    views = run([room] * 12)
+    left = next(i for i, v in enumerate(views) if v.zones[27] is None)
+    assert pc.TOF_HOLD_S - 0.01 <= (left + 12) / 60 <= pc.TOF_HOLD_S + 0.41, left   # (the last wall frame came 12 before)
+    assert any(z.kind == "wall" and 0.0 < lv < 1.0 for z, lv in views[left].drawn)   # sinking as the zone lets go
+    assert views[left].said is None and views[left].ahead is not None   # the words say OPEN, the bar slides away
+    assert not any(z.kind == "wall" for z, _ in views[-1].drawn) and views[-1].ahead is None
+    # A floor zone that reads far every other frame (no floor there) shows a drop steadily, not a flash of red.
+    edge = list(room)
+    edge[51] = 800
+    seen = [v.zones[51].kind for v in run([edge if n % 2 else room for n in range(12)])][::12]
+    assert seen[:3] == ["floor"] * 3 and set(seen[3:]) == {"drop"}, seen
+    # Turning, the picture changes anyway: readings are taken as they come, with no hold.
+    assert run([wall], turning=True)[0].zones[27].kind == "wall"
+    assert run([room], turning=True)[0].zones[27] is None
+    # The page was away: what it knew is old, so it starts again. The sensor gone quiet empties it.
+    assert run([wall, wall])[-1].zones[27].kind == "wall"
+    clock[0] += 60.0
+    assert run([room])[0].zones[27] is None
+    st.push(-1, None, clock[0])
+    assert st.view(clock[0]) is None
+    assert pc.ease(None, 2.0, 0.1) == 2.0 and pc.ease(2.0, 1.0, 0.0) == 2.0
+    assert 2.0 - pc.ease(2.0, 1.0, 0.1) > pc.ease(1.0, 2.0, 0.1) - 1.0   # coming nearer is followed faster
+
+
 def test_scan_spin_turns_only_while_a_is_held_and_maps_the_ways_out():
     sc = pc.Scan()                                                   # the map by itself: a turn round the demo room
     for off in range(0, 366, 8):
