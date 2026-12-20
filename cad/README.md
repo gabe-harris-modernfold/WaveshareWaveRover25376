@@ -50,7 +50,14 @@ carrier exists. Without it (`stack.carrier=false`) the PCB stands on posts strai
 (`payload.dfr0969_plate_post_h`, 12 mm ⚠️), and you have to drill four Ø3.2 holes. Two of those land on the edges of the
 plate's rear cut-outs.
 
-**Payload stack** (the chosen layout): expansion plate, the DFR0969 on a printed carrier that bolts through the plate's
+**Driver plate** (the owner's current build, 2026-12-19; `driver_plate` group, `DriverPlate`): a printed PETG plate on the
+four 13.21 mm brass standoffs in the deck's expansion-plate holes, in place of the expansion plate. It carries the General
+Driver components down (headers up, Pi Zero on the host header as stock) and the I²C expansion board right in front of it,
+1.1 mm ahead of the board's front-edge USB-C ports, slid right to keep the ESP32 USB-C (beside the TF slot) free. `python cad/driver_plate.py --config cad/config/driver_plate.yaml
+--render` exports the print-ready plate and checks the fit. See
+[driver-plate.md](../docs/subsystems/controller/driver-plate.md).
+
+**Payload stack** (the earlier layout, with the DFR0969 and the LiDAR): expansion plate, the DFR0969 on a printed carrier that bolts through the plate's
 existing holes (no drilling), and the D500 on top, over the rotation centre. All of it sits under a sealed printed hood
 whose ceiling is the LiDAR deck. The hood is in two pieces split at x 0; the LiDAR stays with the front piece, so the
 rear lifts off on its own. Each piece stands on a foam gasket on the roof and is held by two captive M3s in the roof's
@@ -65,11 +72,13 @@ mount in the hood's front piece, around the expansion plate's front flange as it
   cable go back through the flange's camera opening. Flip its zones in software.
 - **AMG8833:** on the rover's left, in card rails, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
   holes into posts from the wall; the rails' back lips are counterbored for the heads.
-- **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 6.1 behind the wall, behind a
+- **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 5.0 behind the wall, behind a
   flared stadium window over the chip and its LEDs. Its hole is only 6.4 under the chip, so the window's lower side
-  leans out at about 16° instead of 35°, to clear the standoff.
-- **C4001 radar:** above the plate on the left, in a channel on the side wall, tilted up 20°, with no hole (it sees
-  through the PETG). One M3 just above its top edge clamps that edge between its head and a boss off the side wall: the
+  leans out at about 20° instead of 35°, to clear the standoff.
+- **C4001 radar:** on the left, in a channel on the side wall, tilted up 20°, with no hole (it sees through the PETG).
+  Its bottom edge is at z 115.7, 9 lower than first placed (owner, 2026-12-20). That is for the driver-plate build: it
+  clears the I²C board's input plug by 2.6, but would clip the old expansion plate and the DFR0969 carrier, which are
+  no longer fitted. One M3 just above its top edge clamps that edge between its head and a boss off the side wall: the
   SEN0610's own mounting holes are not known ⚠️.
 
 - **JD eyes:** under the shell, inside a hollow bump on the nose slope. The bump is part of the hood and its sides taper
@@ -88,10 +97,10 @@ sits screw length − 1.9 behind the wall, which is where the `*_gap` values com
 |---|---|---|---|
 | ToF | 4 × M3 × 6 | 4.4 | × 8 puts the upper heads into the plate flange behind |
 | AMG8833 | 2 × M2.5 × 8 | 6.4 | Ø6 posts, cut flat 0.3 off the Grid-EYE can |
-| AS7341 | 1 × M2.5 × 8 | 6.4 | Ø5 standoff, under the window |
+| AS7341 | 1 × M2.5 × 6 | 4.4 | Ø5 standoff, 5 deep (owner's choice), under the window |
 | C4001 | 1 × M3 × 8 | 6.4 | the board sits 3.5 further back so the boss stays inside the slope |
-| JD eyes, upper | 2 × M3 × 8 | 6.4 | the bump's face moved out to 8.9 from the board's back |
-| JD eyes, lower | 2 × M3 × 4 | 2.4 | the front roof-screw driver paths pass 0.6 past these pilots |
+| JD eyes, upper | 2 × M3 × 9 | 7.4 | the bump's face moved out to 9.9 from the board's back (M3 × 8 also fits: 6.4) |
+| JD eyes, lower | 2 × M3 × 5 | 3.4 | the front roof-screw driver paths: the board sits 22 up the slope (`eye_s`) to clear them |
 | OLED | 2 × M2.5 × 6 | 4.4 | × 8 puts the board 6.1 back and its 45° window then reaches the pilots |
 
 M3 × 8 and M2.5 × 8 give over 2 × the diameter of thread. The AMG8833 sits boxed in at y 41: its inboard edge is 0.28
@@ -106,7 +115,7 @@ view, for the part positions on the boards, which are ⚠️ from photos and dra
 |---|---|---|---|---|
 | ToF | rounded rectangle | 10.7 × 7.3 | 12.4 × 9.0 | 35° (`tof_fov`, 90° diagonal) |
 | AMG8833 | round | Ø7.0 | Ø8.4 | 30° (`amg_fov`, 60° × 60°) |
-| AS7341 | stadium, flat-bottomed | 14.8 × 9.1 | 16.5 × 10.3 | 35° (`as_fov`) sideways and up, about 16° down |
+| AS7341 | stadium, flat-bottomed | 13.3 × 8.4 | 14.9 × 9.6 | 35° (`as_fov`) sideways and up, about 20° down |
 | OLED | rounded rectangle | 28.6 × 11.8 | 31.0 × 14.2 | 45° (`oled_view`), round the active area |
 
 The roof-screw driver paths stay clear. The measured AS7341, AMG8833 and OLED models below are placed in the assembly.

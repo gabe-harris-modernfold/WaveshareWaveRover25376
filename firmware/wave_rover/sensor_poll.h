@@ -15,6 +15,8 @@
 // sensor per loop() pass, so at most one multi-byte read (about 13 ms for a 128-byte frame at 100 kHz) lands in a
 // pass. The radar is read in whatever mode it is in; the poller never changes the radar's mode or the AS7341 gain.
 // The per-sensor commands (T:146, 149, 150, 151) still work: each first finishes its sensor's poller step in flight.
+// Boot warm-up: sensorPollWarmBoot() (end of setup) gets the ToF into 8x8 mode in the background if it is present,
+// so the first T:152 or T:146 does not wait for it. Warm-up readings are not sent (the interval is still 0).
 
 enum { SP_TOF, SP_AMG, SP_AS, SP_RAD, SP_N };
 const char* const SP_KEY[SP_N] = {"tof", "amg", "as", "rad"};
@@ -28,6 +30,7 @@ struct SensorSlot {
   uint32_t nextDue;
   bool fresh;          // a reading not yet sent in T:1001
   bool errFresh;       // an error not yet sent
+  bool warm;           // boot warm-up: run cycles with the interval at 0 until the sensor is ready
   int err;
   uint32_t reads, errors;
 };
@@ -69,10 +72,11 @@ void sensorPoll() {
     spTurn = (spTurn + 1) % SP_N;
     bool idle = spIdle(s);
     uint32_t now = millis();
-    bool due = sp[s].interval && idle && (int32_t)(now - sp[s].nextDue) >= 0;
+    bool due = idle && ((sp[s].interval && (int32_t)(now - sp[s].nextDue) >= 0) || sp[s].warm);
     if (idle && !due) { continue; }                      // nothing to do: give the turn to the next sensor
     if (due) { sp[s].nextDue = now + sp[s].interval; }   // start to start
     int r = spStep(s, due);
+    if (sp[s].warm && (r < 0 || (s == SP_TOF && tofModeSet))) { sp[s].warm = false; }
     if (r == 1) {
       sp[s].reads++;
       sp[s].fresh = sp[s].interval != 0;
@@ -86,6 +90,11 @@ void sensorPoll() {
     }
     return;
   }
+}
+
+// Called at the end of setup(), after the boot bus scan.
+void sensorPollWarmBoot() {
+  if (i2cPresent(TOF_ADDR)) { sp[SP_TOF].warm = true; }
 }
 
 // Called from baseInfoFeedback() (ugv_advance.h) just before T:1001 is serialised.
@@ -123,6 +132,5 @@ void sensorStreamConfig(JsonDocument& cmd) {
   JsonObject reads = doc["reads"].to<JsonObject>();
   JsonObject errs = doc["errs"].to<JsonObject>();
   for (uint8_t s = 0; s < SP_N; s++) { reads[SP_KEY[s]] = sp[s].reads; errs[SP_KEY[s]] = sp[s].errors; }
-  serializeJson(doc, Serial);
-  Serial.println();
+  projReply(doc);
 }

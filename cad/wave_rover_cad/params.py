@@ -705,10 +705,10 @@ class HoodSensors:
     screw_len: tuple[tuple[str, float], ...] = (
         ("tof", 6.0),        # M3. × 8 would put the two upper heads into the plate flange behind (0.15 at a 5.4 gap)
         ("amg8833", 8.0),    # M2.5
-        ("as7341", 8.0),     # M2.5
+        ("as7341", 6.0),     # M2.5. The standoff is 5 deep (owner 2026-12-20), so × 6 leaves 1.2 of pilot past the tip
         ("c4001", 8.0),      # M3, past the board's top edge
-        ("eyes_top", 8.0),   # M3, the two upper holes
-        ("eyes_low", 4.0),   # M3, the two lower holes: the front roof-screw driver paths pass 0.6 past these pilots
+        ("eyes_top", 9.0),   # M3, the two upper holes (owner 2026-12-20: bosses 1 taller; M3 × 8 still fits, 6.4 thread)
+        ("eyes_low", 5.0),   # M3, the two lower holes: eye_s 22 keeps their pilots off the front roof-screw driver paths
         ("oled", 6.0),       # M2.5. × 8 puts the board 6.1 back and its 45° window then reaches the screw pilots
     )
     screw_skin: float = 0.6         # wall left past every pilot
@@ -746,19 +746,21 @@ class HoodSensors:
     # AS7341: rover's right (mirror of the AMG), facing forward, board from Params.as7341 (header edge at the bottom)
     as7341: bool = True
     as_pos: tuple[float, float] = (-42.5, 93.0)     # board centre y, header edge z
-    as_gap: float = 6.1             # sensor face behind the wall's inner face: the M2.5 × 8's standoff length (owner
-    #                                 2026-12-19: purchase over the tightest window; at 1.6 the screw had 1.9 of thread).
+    as_gap: float = 5.0             # sensor face behind the wall's inner face: the standoff's length (owner 2026-12-20:
+    #                                 5 deep; was 6.1 for an M2.5 × 8, and at 1.6 the screw had 1.9 of thread).
     #                                 The hole is only 6.4 under the chip, so the window's lower side is cut to clear the
-    #                                 standoff: the view reaches as_fov sideways and up but about 16° down
+    #                                 standoff: the view reaches as_fov sideways and up but about 20° down
     as_fov: float = 35.0            # window's half-angle over the chip and its two LEDs (design choice: 70° of view)
     as_boss: tuple[float, float] = (5.0, 2.1)       # standoff from the wall to the Ø3 hole: Ø (2 × the screw: any wider
     #                                 and the window's lower side must come up further), M2.5 self-tapping pilot.
     #                                 Not card rails: the 2-pin header and back parts reach within 0.3 of the side edges.
     #                                 M2.5 screw from behind: its Ø4.5 head clears the back parts (nearest at x −2.8, +4.8)
-    # C4001 SEN0610 mmWave radar: above the plate, rover's left, behind the slope, leaning back. Sees through the PETG.
+    # C4001 SEN0610 mmWave radar: over the driver plate (it clips the old EP plate and carrier), rover's left, behind the
+    # slope, leaning back. Sees through the PETG.
     radar: bool = True
     radar_board: tuple[float, float, float] = (22.0, 30.0, 1.6)   # product page; PCB t ⚠️
-    radar_pos: tuple[float, float, float] = (38.5, 40.0, 124.7)   # front face, bottom-edge centre (0.5 above the carrier).
+    radar_pos: tuple[float, float, float] = (38.5, 40.0, 115.7)   # front face, bottom-edge centre (owner 2026-12-20: 9 lower
+    #                                 than the first 124.7, which sat 0.5 above the carrier).
     #                                 3.5 further back than first placed so the 7.3 boss stays inside the slope
     radar_tilt: float = 20.0        # beam above horizontal (the board leans back by as much)
     radar_back: float = 8.0         # ⚠️ ASSUMED depth behind the PCB (Gravity PH2.0 + plug): measure it
@@ -772,8 +774,10 @@ class HoodSensors:
     eyes: bool = True
     eye_board: tuple[float, float, float, float] = (66.0, 33.0, 1.6, 1.9)   # owner calipers 2026-12-19: width, height;
     #                                 PCB t ⚠️, 3528 LED height ⚠️. The back is flat except the connector
-    eye_s: float = 21.0             # board bottom edge, mm up the slope from the knee. Lower and the board's corners and
-    #                                 the cover's standoffs reach the roof-screw driver paths (x ≥ 58.5 at y ±28)
+    eye_s: float = 22.0             # board bottom edge, mm up the slope from the knee (owner 2026-12-20: up 1 from 21 so the
+    #                                 lower bosses can go 1 deeper; at 21 their M3 × 5 pilots reach the front roof-screw
+    #                                 driver paths, x ≥ 58.5 at y ±28). Higher and the bump eats more of the LiDAR mount's
+    #                                 clearance on the lid
     eye_proud: float = 4.0          # board back above the slope's outer face: the 6 deep connector then clears the holder's
     #                                 USB-A (1.6 under the slope skin) by about 0.9
     eye_holes: tuple[float, float, float] = (29.7, 13.2, 5.0)   # ±a, ±b of the four holes from the board centre ⚠️ photo
@@ -789,8 +793,8 @@ class HoodSensors:
     eye_taper: float = 45.0         # the bump's sides slope down to the shell at this angle (owner 2026-12-19: no square
     #                                 edges); hollow inside, so the radar behind the left side looks through 1.2 of PETG
     eye_cover_t: float = 1.2        # the bump's front skin (part of the hood, owner 2026-12-19: no separate cover). It sits
-    #                                 8 + 0.3 + screw_skin = 8.9 out from the board's back, so the upper M3 × 8 get 6.4 of
-    #                                 thread in their bosses; the 4.2 between the LEDs' tops and the skin is solid PETG
+    #                                 9 + 0.3 + screw_skin = 9.9 out from the board's back, so the upper M3 × 9 get 7.4 of
+    #                                 thread in their bosses; the 5.2 between the LEDs' tops and the skin is solid PETG
     #                                 with a light tunnel up to each LED's pocket, so each LED lights its own square
     eye_boss: tuple[float, float, float] = (7.0, 2.7, 5.0)   # boss Ø (from the skin onto the board), M3 pilot Ø, unused
     # stock 0.91" OLED (Params.oled, 46.28 × 14): centre of the REAR wall (the rear piece), landscape, display facing back,
@@ -954,6 +958,74 @@ class I2CHubBoard:
 
 
 @dataclass
+class DriverPlate:
+    """Printed PETG plate on the four brass standoffs in the deck's 86 × 58 expansion-plate holes (Ø2.05, M2.5 tapped).
+    It carries the General Driver for Robots, mounted as stock but higher (components DOWN, the 2 × 20 headers' pins UP,
+    host header on the right), with the I²C expansion board in front of it. Replaces the stock expansion plate
+    (`payload.expansion_plate` is ignored while this is on). Built by wave_rover_cad/driver_plate.py, exported and
+    checked by cad/driver_plate.py. Docs: docs/subsystems/controller/driver-plate.md.
+
+    Components-down with the header on the right puts the two USB-C ports on the board's front edge, under it, so the
+    I²C board sits just ahead of them (hub_x): a USB-C plug no longer fits straight in (owner 2026-12-20).
+    """
+
+    enabled: bool = False
+    standoff_h: float = 13.21       # deck top -> plate underside: two brass standoffs stacked, 13.21 total. Owner 2026-12-19
+    standoff_af: float = 5.0        # ⚠️ hex across flats (usual for M2.5 brass standoffs: the deck holes are M2.5 tapped)
+    # every screw on the plate is M3 × 6 (owner 2026-12-20): ears into the standoffs, board and hub into the posts
+    screw_clear: float = 3.4        # M3 clearance through the ears (M3 × 6 down into the standoff's female top: 3 of
+    #                                 thread). ⚠️ The deck holes are M2.5 tapped, so the standoff tops may be M2.5 too:
+    #                                 an M2.5 screw also passes Ø3.4
+    screw_head_d: float = 5.6       # M3 pan head, ISO 7045 (drawn on the ears, the board and the hub)
+    screw_head_h: float = 2.4
+    t: float = 3.0                  # plate thickness
+    body_rear: float = -67.0        # plate body rear end x (world). The front end follows the I²C board: hub_front_margin
+    hub_front_margin: float = 4.0   # past the I²C board's front edge
+    hub_pad: float = 1.5            # plate margin round the I²C board's outline (where it passes the body's ±body_half_w)
+    body_half_w: float = 38.0       # plate body |y|
+    ear_r: float = 4.5              # round ear round each standoff (centres at x 6.365 / -51.635, y ±43: deck_holes)
+    ear_neck: float = 12.0          # ear width where it joins the body (x)
+    corner_r: float = 2.0           # outline and opening corner radius
+    # driver board: components down, host header on the rover's right (-y), USB-C ports on the front edge (owner 2026-12-19)
+    board_x: float = -33.5          # board centre x: rear edge at -66, just inside the deck's rear bend (-68)
+    board_y: float = 0.0
+    board_post_h: float = 16.0      # plate top -> component face. Owner 2026-12-20: 10 left the wiring under the board
+    #                                 strained, raise 6. (Stock: 10 from the deck underside to the PCB.) Every
+    #                                 underside part (up to 12.9) now clears the plate top
+    post_d: float = 6.4             # printed posts under the board and hub holes. The board's right USB-C shell is 0.54 off
+    #                                 the front-right post at 6.4 (0.24 at 7.0); the pilot leaves a 1.95 wall
+    pilot_d: float = 2.5            # ⚠️ M3 screw threads straight into the PETG post (no insert: an M3 insert's Ø4.0-4.2
+    #                                 pilot would leave 1.1 of wall in a Ø6.4 post). Open to 2.6-2.7 if it is too stiff
+    pilot_depth: float = 6.0        # M3 × 6 through a 1.6 PCB reaches 4.4 into the post: 1.6 spare below the tip
+    header_height: float = 14.0     # female 2 × 20 on the host header, from the PCB's top face (stock model's header_height)
+    female_header: bool = True      # draw it (payload.pi_zero puts the Pi Zero 2 W upside down on it, as stock)
+    # cable opening under the board (x0, x1, y0, y1), minus a pad round each board post: the board's plugs face down
+    # into it and their cables drop through to the deck window
+    board_opening: tuple[float, float, float, float] = (-60.0, -6.5, -34.0, 33.0)
+    post_pad: float = 4.5           # plate kept round each post (radius) where an opening passes it
+    # I²C expansion board in front of the driver board, header face up, long side across the rover. Owner 2026-12-20:
+    # flipped (hub_turn 0, was 180) so the right-angle input points RIGHT (-y), and slid right until its whole header
+    # strip (the six plugs AND the four empty ports' bare pins, 8.5 tall) clears a plug in the ESP32 USB-C (the port
+    # beside the TF slot, y -2.1 … 7.4). It now sits in front of the second USB-C (y -16.5 … -6.9: the LiDAR port, no
+    # LiDAR fitted)
+    # Owner 2026-12-20: I²C board moved back against the driver board and the plate shortened. That gives up the
+    # 22 mm of USB-C plug room the first layout left (the ports point straight at the I²C board's rear edge)
+    hub_x: float = 11.6             # hub centre: rear edge at x 1.0, 1.1 ahead of the USB-C socket fronts (x -0.1); its
+    #                                 headers rise past the driver board's underside, so it cannot tuck under it. Rear
+    #                                 posts at x 4.0, 8.5 ahead of the board's front posts (x -4.5)
+    hub_turn: float = 0.0           # board turned about z (deg): 0 = input header at -y (board frame), 180 = at +y
+    hub_y: float = -19.0            # PCB y -39 … 1: header strip 1.26 clear of an ESP32 USB-C plug overmold (12.2 wide
+    #                                 ⚠️, centred on the socket at y 2.65). Input plug end at y -50.5 (deck edge -68),
+    #                                 above the right front ear. The plate grows a pad under the board (hub_pad)
+    hub_post_h: float = 5.0         # plate top -> hub PCB underside (solder tails ≈ 1.0 below the PCB)
+    # window inside the I²C board's four posts, from the hub centre (dx0, dx1, y0, y1). The cable band that was in front
+    # of the driver board is gone (owner 2026-12-20)
+    hub_window: tuple[float, float, float, float] = (-2.5, 2.5, -12.0, 12.0)   # (dx0, dx1, dy0, dy1) from the hub centre
+    esp32_plug: tuple[float, float, float] = (25.0, 12.2, 6.5)   # ⚠️ USB-C plug keep-out in front of the ESP32 port
+    #                                 (length, width, height of a typical overmold), centred on the socket
+
+
+@dataclass
 class Params:
     wheels: Wheels = field(default_factory=Wheels)
     chassis: Chassis = field(default_factory=Chassis)
@@ -969,6 +1041,7 @@ class Params:
     oled: OLEDBoard = field(default_factory=OLEDBoard)
     i2c_hub: I2CHubBoard = field(default_factory=I2CHubBoard)
     sensors: HoodSensors = field(default_factory=HoodSensors)
+    driver_plate: DriverPlate = field(default_factory=DriverPlate)
 
     # ---- derived datums (base_footprint z) ----
     @property

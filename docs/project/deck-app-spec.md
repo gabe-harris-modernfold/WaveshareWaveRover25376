@@ -65,6 +65,7 @@ page and public distribution through Steam.
 | H3 | Roll, pitch and temperature from `T:1001` |
 | H3a | A voltage graph from `T:1001` `v` (1 reading a second) that zooms itself to the readings: 10 s to 3 min wide, at least 0.05 V tall, and a compass heading tape: magnetic heading from the raw `T:1002` `mx`/`my` with the hard-iron centre removed, blended with `gz`, recalibrated whenever a spin covers most of a circle (`local/compass.py`; added 2026-12-18) |
 | H3b | A DATA page (Y, or the header's DATA button): one card per sensor group (volts, roll and pitch, heading, chip temperature, gyro, accelerometer, magnetometer, wheel power sent), each with a 2 s graph of raw samples above a 10 min graph of one-second averages. Driving carries on underneath. The Deck reads `T:126` every 0.08 s and `T:130` every 0.5 s while it is up (`deck/sensor_log.py`; added 2026-12-18) |
+| H3e | A SCOPE page, the rover's perception (the second press of Y or of the header button; a third returns to the dash): one top-down scope with the compass as its rim, the SEN0628 ToF's 8 columns as a fan, the C4001 radar's range as an arc across its beam and the AMG8833 hot spot as a bearing line, a rotating sweep, and a contact mark that brackets and locks when radar, thermal and ToF agree. Corner cards: smooth thermal picture (°F), ToF depth blocks, the AS7341's colour bands as a stacked histogram, and the CONTACT verdict (0 to 3 sensors agree, range, approaching or leaving). The P1 sensors are read in the background (`T:152`) only while the page is up. The radar is put in speed-and-range mode only while the rover stands still (the change stops the motors for 1.5 s) and put back afterwards. Driving carries on underneath. Run only against the demo rover so far ⚠️ (`deck/perception.py`; added 2026-12-20) |
 | H3c | A BOOST button in the header (tap only): top speed ×1.7 while on (first ×1.5, a little weak), off at every start, never saved, spins unchanged (added 2026-12-18) |
 | H3d | Engine sound: a synthesized V8 that follows the trigger and the speed sent; starts when the link comes up, stalls when it is lost or the app is in the background. BOOST is unmistakable: a bang on engage, supercharger whine, higher revs, the limiter, a blow-off when it ends. Overdrive shifts, hard spins squeal (no brake squeal or tonal chirp: they pinged, removed 2026-12-18); without BOOST the engine is at 80 % (toned down 2026-12-18). A tap on the header's bee turns the whole muscle-car sound off and on ("SOUND OFF" under the bee; the D-pad volume is kept; saved). A sound fault makes the app silent, never stops the driving (added 2026-12-18) |
 | H4 | Stick positions, deadman state, commanded speed and turn rate |
@@ -78,7 +79,7 @@ does not, the screen shows link state from request success only and hides the ba
 | Input | Action |
 |---|---|
 | X | Toggle IO4/IO5 lights |
-| Y | DATA page on and off (replaced the OLED message, 2026-12-18) |
+| Y | Next page: dash, DATA, SCOPE, dash (replaced the OLED message, 2026-12-18; SCOPE added 2026-12-20) |
 | D-pad | Up and down: engine sound volume (OFF, LOW, MED, LOUD, saved; 2026-12-18). Left and right reserved for emotes |
 | Back (View) | Settings |
 | Hold Start 1 s | Quit |

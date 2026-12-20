@@ -15,7 +15,7 @@
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
-| **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (needs a PH2.0 ↔ ZH1.5 4P cable, not in the kit) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
+| **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (female Dupont on this unit: needs a ZH1.5 4P ↔ male Dupont cable) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
 | Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
 
@@ -108,8 +108,13 @@ Board on USB power, sensor on the bench (not mounted, pose not recorded). Four f
   inferred, not documented.
 - **Units: assumed mm**, consistent with the near values, but not yet checked against a target at a known distance ⚠️.
   Also not checked yet: which side is X0 (wave a hand across), and the frame rate.
-- The first `{"T":146}` after boot sets 8×8 mode and blocks about 5 s. The time per later frame is not measured yet ⚠️. The
-  command stops the motors first, because the heartbeat does not run while it waits.
+- Setting 8×8 mode takes about 3.8 s in the module, then the library's 5 s settle: the first reading came 8.8 s after
+  `T:152` (2026-12-20). **The module keeps its mode while it stays powered**, so after an ESP32 reset or reflash it is
+  still in 8×8. Since 2026-12-20 the firmware asks for a frame first and sets the mode only if that frame is not
+  128 bytes, and it runs that check in the background right after boot. Measured after a reflash: first reading 0.17 s
+  after `T:152`, then one every 0.21 s at a 200 ms interval. After a full power cycle the 9 s mode change still happens
+  once, in the background from boot ⚠️ (that path is not yet seen on hardware). `{"T":146}` stops the motors first,
+  because the heartbeat does not run while it waits.
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
@@ -309,12 +314,70 @@ First readings (board on USB power, radar loose on the bench, someone moving in 
 - Not yet checked: range accuracy against a tape, the beam edges, and whether a mode change persists over a power
   cycle ⚠️.
 
+### SEN0610 settings and the noisy speed (2026-12-20, mounted in the hood)
+
+With the radar mounted, rover parked on the desk and the owner seated nearby, speed mode reported one target in
+97 % of readings at 10 Hz. Range 0.1–2.4 m (median 1.2–1.3 m), speed spread over −3.8…+3.8 m/s (median |v| 0.8–2.1 m/s).
+**The speed did not agree with how the range changed**: correlation between the range change per reading and the
+reported speed was +0.28 at 10 Hz and −0.15 at 1 Hz, so polling speed is not the cause. Earlier, on the bench with
+someone walking, speed and range did agree (above). Don't use the speed for tracking until it is checked against a
+known motion (open question 41).
+
+Detection settings (`{"T":150,"cfg":1}`, registers 0x20–0x26 in speed mode, from DFRobot_C4001 `setDetectThres` and
+`setFrettingDetection`):
+
+| Setting | As found | Meaning |
+|---|---|---|
+| `thr` (0x20–21) | 10 | CFAR threshold, raw, 0.1 units, so 1.0. Library allows 0–65535 |
+| `min` / `max` (0x22–25) | 0 / 1200 cm | Detection window; library max 2500 |
+| `micro` (0x26) | 1 | Micro-motion ("fretting") detection on |
+
+- Writing them without saving changes nothing: thresholds of 10, 100, 300 and 1000 with micro-motion off gave the same
+  97 % detection rate and the same speed spread, though the registers read back the new values.
+- A stop/start (`"restart":1`) reloads the module's saved settings (readback back to 10 / 0 / 1200 / 1), so the module
+  runs on what is in its own flash. Every DFRobot setter saves (0x02 ← 0x5C) after writing; the firmware does the same
+  with `"save":1`. **Saving is persistent**; the as-found values above are the ones to write back to undo it.
+
+Saved sweep, same scene (owner seated nearby, 8 s at 10 Hz per setting, each saved and restarted; readback confirmed
+after the restart):
+
+| `thr` | `micro` | Target reported | Median \|speed\| | Range (median) |
+|---|---|---|---|---|
+| 10 | 1 (as found) | 96 % | 1.65 m/s | 0.2–2.0 m (1.2) |
+| 100 / 300 / 1000 | 1 | 62–78 % | 2.8–3.3 m/s | up to 9.7 m (1.5–1.9) |
+| 10 / 30 / 45 | 0 | 84–87 % | 0.7–0.9 m/s | 1.1–10.2 m (1.7–3.4) |
+| 60 | 0 | 27 % | 1.5 m/s | 3.0–6.0 m (4.3) |
+| 80 | 0 | 5 % | 1.0 m/s | 3.0–4.3 m (3.8) |
+| 100 / 300 / 1000 / 3000 | 0 | 0 % | – | – |
+
+With micro-motion on, a higher threshold cuts the detections but makes the speeds worse. With it off, the near target
+at ~1.2 m goes first (by `thr` 60) and everything goes by 100.
+
+Walk tests (owner walking back and forth about 1–4 m in front of the rover, 10 Hz, micro-motion off; the walk path
+was not measured):
+
+| `thr` | Target reported | Median \|speed\| | Notes |
+|---|---|---|---|
+| 100 | 0 % (0 of 387, 40 s) | – | Deaf to a walker, although it gave 0 false targets in the still scene |
+| 80 | 3 % (5 of 193, 20 s) | 0.6 m/s | Two short glimpses at 3.5–4.1 m |
+| 60 | 20 % (39 of 193) | 1.5 m/s | Patchy; speeds up to ±3 m/s |
+| **40** | **75 % (146 of 194)** | **0.60 m/s** | Walking-pace speeds, only 6 of 146 above 2.5 m/s. The speed sign holds for runs of about 0.45 s on average (longest 21 readings), as when walking toward and then away. Range jumps 1–2 m between readings (median 3.0 m), so range change and speed still do not correlate (+0.08) |
+
+Compared with the as-found setting (`thr` 10, micro-motion on: median |speed| 1.65 m/s, spread evenly to ±3.8 m/s),
+**threshold 40 with micro-motion off is saved on the unit (2026-12-20, owner's go-ahead): `thr` 40 (4.0), `min` 0,
+`max` 1200 cm, `micro` 0** (confirmed by readback after the walk). It still reports a target most of the time when a
+person is nearby (85 % with the owner seated, at `thr` 45), so it does not tell walking from sitting. Speed is now
+plausible but range is noisy: smooth both on the server (for example over 0.5–1 s) before using them for tracking.
+Not checked: an empty room, range against a tape, the walk path.
+After a save, two `restart`s in a row left the module silent on I²C (`err` −1) for about 3–5 s; it then came
+back with the saved settings. Leave a few seconds after a save before the next radar command.
+
 ## P1 sensors in T:1001: background reads (project firmware, 2026-12-19)
 
 `firmware/wave_rover/sensor_poll.h`: `{"T":152,"tof":200,"amg":200,"as":1000,"rad":100}` sets a read interval per P1
 sensor (ms, 0 = off, the boot default). The ESP32 then reads them in the background, and each new reading rides once
 in the next `T:1001` under its key (`tof`, `amg`, `as`, `rad`) with the same fields as that sensor's own reply. Each
-sensor is a small state machine stepped once per `loop()` pass, so nothing blocks: the ToF's 5 s mode change, the
+sensor is a small state machine stepped once per `loop()` pass, so nothing blocks: the ToF's 9 s mode change, the
 AMG8833's 300 ms start-up and the AS7341's two 50 ms integrations all run while the loop carries on, and the motors are
 never stopped. The poller reads the radar in its current mode and never changes it.
 
@@ -323,7 +386,8 @@ every 104 ms, against intervals of 200 / 200 / 1000 / 100 ms. No read failed and
 124 to 55 frames/s because the link was full (longest frame 457 bytes), so a client streaming sensors should set an extra
 delay with `T:142` (open question 20). The per-sensor commands (`T:146`, `T:149`, `T:150`, `T:151`) still work while
 the poller runs. An 8×8 ToF frame took 86 ms round trip once the mode was set (the first `T:146` after boot took 8.7 s
-including the mode change).
+including the mode change; since 2026-12-20 that only happens after a power cycle, see the SEN0628 notes above).
+Over HTTP, `T:152` returns its `T:1012` reply as the body (2026-12-20).
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

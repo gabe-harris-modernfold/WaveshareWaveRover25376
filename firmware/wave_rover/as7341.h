@@ -213,7 +213,7 @@ void as7341Feedback(int gain) {
   asSetBits(0x80, 0x02, false);                               // stop integrating
   if (err != 0) {
     if (err == -1) { as7341Ready = false; }                   // bus error: re-init next time
-    Serial.println("{\"T\":1009,\"ok\":0,\"err\":" + String(err) + "}");
+    projReply("{\"T\":1009,\"ok\":0,\"err\":" + String(err) + "}");
     return;
   }
   memcpy(asLo, lo, sizeof(lo));
@@ -223,6 +223,5 @@ void as7341Feedback(int gain) {
   doc["T"] = 1009;
   doc["ok"] = 1;
   as7341Fill(doc.as<JsonObject>());
-  serializeJson(doc, Serial);
-  Serial.println();
+  projReply(doc);
 }

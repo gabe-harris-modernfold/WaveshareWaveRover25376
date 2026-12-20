@@ -9,10 +9,10 @@ expansion plate as it is mounted (owner: "work around the plate"):
                   Its zones arrive upside down: flip them in software.
     AMG8833       rover's left of the ToF, in card rails from the wall, flared round window over the Grid-EYE lens; two M2.5
                   screws through its holes into posts (the rails' back lips counterbored for the heads).
-    AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 6.1 behind the
+    AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 5.0 behind the
                   wall, flared stadium window over the chip and its two LEDs, its lower side cut to clear the standoff.
-    C4001 radar   above the plate on the left, behind the slope, tilted up; an L channel on the side wall holds its bottom
-                  and outer edges, and one M3 just above its top edge clamps that edge between its head and a boss (the
+    C4001 radar   on the left, over the driver plate, behind the slope, tilted up; an L channel on the side wall holds its
+                  bottom and outer edges, and one M3 just above its top edge clamps that edge between its head and a boss (the
                   SEN0610's own holes are not known). No hole: it sees through the PETG.
     JD eyes       under the shell, in a bump that is part of the hood, on the nose slope. A flush slope has no room: the
                   board needs about 5.5 under the skin and the holder's USB-A is 2.8 under it (owner chose the bump over

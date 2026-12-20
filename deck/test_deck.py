@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import pygame  # noqa: E402
 import rover_deck as rd  # noqa: E402
 import engine_sound as es  # noqa: E402
+import perception as pc  # noqa: E402
 
 rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no test ever writes the real config
 
@@ -753,7 +754,8 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         assert app.mode == "data"
         step(app, 1)
         assert link.imu_poll_s == rd.DATA_IMU_POLL_S                   # reads faster for the 2 s graphs
-        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"   # the header button toggles back
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "scope"  # the header button steps on: SCOPE, then the dash
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"
         step(app, 1)
         assert link.imu_poll_s == rd.IMU_POLL_S
         assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "data"
@@ -770,7 +772,163 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         pad.ax["rt"] = 0.0
         step(app, 1)
         app.on_button("y")
+        app.on_button("y")
         assert app.mode == "main"
+    finally:
+        link.close()
+
+
+def sent(tr, t, **has):
+    """The commands of type t sent so far that carry these fields."""
+    return [m for m in tr.log if m.get("T") == t and all(m.get(k) == v for k, v in has.items())]
+
+
+def test_scope_page_is_the_second_press_and_reads_the_sensors_only_while_up():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        step(app, 1)
+        assert not link.sense_on and not sent(tr, 152)               # the P1 sensors are left alone on the dash
+        app.on_button("y")
+        step(app, 1)
+        assert app.mode == "data" and not link.sense_on
+        app.on_button("y")                                           # the second press: the perception screen
+        step(app, 1)
+        assert app.mode == "scope" and link.sense_on and link.poll_s == rd.SCOPE_POLL_S
+        assert wait(lambda: sent(tr, 152, tof=pc.STREAM_MS["tof"], rad=pc.STREAM_MS["rad"]))
+        now = time.monotonic
+        assert wait(lambda: all(link.senses.get(k, now()) for k in pc.KEYS))   # every sensor's reading arrives
+        assert link.senses.present == set(pc.KEYS)
+        squeeze(app, pad)                                            # driving carries on with the page up
+        assert app.status == "DRIVING" and app.drive == (app.cfg["linear"], 0.0)
+        for x in range(0, rd.W, 40):                                 # taps on the page never reach the controls
+            for y in range(110, rd.H, 40):
+                app.tap(x, y)
+        assert app.mode == "scope" and not app.lights and not app.estop
+        app.on_button("b")                                           # B still stops at once
+        step(app, 1)
+        assert app.drive == (0.0, 0.0)
+        app.on_button("y")                                           # the third press: back to the dash
+        step(app, 1)
+        assert app.mode == "main" and not link.sense_on and link.poll_s == rd.POLL_S
+        assert wait(lambda: sent(tr, 152, tof=0, amg=0, rad=0) and sent(tr, 152)[-1]["as"] == 0)   # reads off again
+    finally:
+        link.close()
+
+
+def test_scope_switches_the_radar_only_at_a_standstill_and_puts_it_back():
+    app, link, pad, tr = make()
+    settle, rd.RADAR_SETTLE_S = rd.RADAR_SETTLE_S, 0.0
+    try:
+        assert wait(lambda: link.ok)
+        assert tr.radar_mode == 0                                    # the fake radar starts in presence mode
+        squeeze(app, pad)
+        app.mode = "scope"
+        now = time.monotonic
+        assert wait(lambda: step(app, 1) or link.senses.get("rad", now()))
+        for _ in range(30):                                          # moving: a mode change would stop the motors,
+            step(app, 1)                                             # so none is asked for
+            time.sleep(0.01)
+        assert app.drive[0] > 0 and not sent(tr, 150) and app.radar_home == 0
+        assert link.senses.get("rad", now())["mode"] == 0
+        pad.ax["rt"] = 0.0                                           # let go: once it stands still the radar goes to
+        assert wait(lambda: step(app, 1) or sent(tr, 150, m=1))      # speed-and-range mode
+        assert wait(lambda: (link.senses.get("rad", now()) or {}).get("mode") == 1)
+        assert app.final_commands() == ({"T": 150, "m": 0},)         # quitting now would put it back
+        step(app, 5)
+        assert len(sent(tr, 150)) == 1                               # asked once, not every frame
+        app.mode = "main"                                            # page closed: back to presence mode
+        assert wait(lambda: step(app, 1) or sent(tr, 150, m=0))
+        assert tr.radar_mode == 0 and app.radar_home is None and app.final_commands() == ()
+        tr.radar_mode = 1                                            # a radar found in range mode is left in it
+        link.senses.clear()
+        app.mode = "scope"
+        assert wait(lambda: step(app, 1) or app.radar_home == 1)
+        app.mode = "main"
+        step(app, 5)
+        time.sleep(0.2)
+        assert len(sent(tr, 150)) == 2 and tr.radar_mode == 1
+    finally:
+        rd.RADAR_SETTLE_S = settle
+        link.close()
+
+
+def test_perception_adds_up_the_sensors():
+    scene = pc.demo_scene(0.0)                                       # a person 1.85 m ahead, dead centre
+    d, t = pc.orient(scene["tof"]["d"]), pc.orient(scene["amg"]["t"])
+    cols, hot = pc.tof_columns(d), pc.hot_spot(t)
+    assert abs(cols[3] - 1.85) < 0.05 and cols[0] > 3.0              # the person, and the wall beside them
+    assert hot and hot["human"] and abs(pc.bearing_of(hot["col"], pc.AMG_FOV)) < 5
+    fix = pc.assess(cols, hot, scene["rad"])
+    assert fix["agree"] == 3 and fix["level"] == "HUMAN LOCK" and fix["what"] == "HUMAN"
+    assert abs(fix["range"] - 1.85) < 0.01 and fix["motion"].startswith("LEAVING")
+    empty = [21.0 + 0.2 * (i % 3) for i in range(64)]
+    wall = [900] * 64
+    none = pc.assess(pc.tof_columns(wall), pc.hot_spot(empty), {"mode": 1, "n": 0})
+    assert none["agree"] == 0 and none["level"] == "NO CONTACT" and none["range"] is None   # a wall is not a person
+    radar = pc.assess(pc.tof_columns([pc.TOF_NONE_MM] * 64), pc.hot_spot(empty), {"mode": 1, "n": 1, "range": 6.0, "speed": -0.4})
+    assert radar["agree"] == 1 and radar["what"] == "MOVEMENT" and radar["motion"] == "APPROACHING 0.4 m/s"
+    assert radar["bearing"] is None and radar["tof_m"] is None       # the radar has no bearing
+    pres = pc.assess(None, pc.hot_spot(t), {"mode": 0, "pres": 1})
+    assert pres["agree"] == 2 and pres["level"] == "TRACKING" and pres["range"] is None
+    kettle = list(empty)
+    kettle[10] = 70.0                                                # too hot to be a person
+    hs = pc.hot_spot(kettle)
+    assert hs and not hs["human"] and pc.assess(None, hs, None)["what"] == "HOT SPOT"
+    assert pc.assess(None, None, None)["agree"] == 0
+    g = list(range(64))
+    assert pc.orient(g, "h")[:8] == [7, 6, 5, 4, 3, 2, 1, 0] and pc.orient(g, "v")[0] == 56
+    assert pc.orient(g, "t")[1] == 8 and pc.orient(g[:10]) is None and pc.orient("x") is None
+    assert pc.tof_columns([500] * 56 + [120] * 8, rows=(0, 7))[0] == 0.5   # the floor row left out
+    fr = [pc.scope_frac(m) for m in (0.0, 0.3, 1.0, 3.5, 12.0, 50.0)]
+    assert fr == sorted(fr) and fr[0] == 0.0 and fr[-2] == fr[-1] == 1.0
+    assert round(pc.c_to_f(37.0), 1) == 98.6
+    shares = pc.spectrum_shares(scene["as"])                         # the stacked histogram's segments
+    assert abs(sum(shares) - 1.0) < 1e-9 and shares.index(max(shares)) == 5 and 0.03 < shares[0] < 0.05
+    assert pc.spectrum_shares({"F1": 0}) is None                     # dark: nothing to stack
+    s = pc.Senses()
+    s.add_frame(10.0, {"T": 1001, "tof": {"err": -5}, "rad": {"mode": 0, "pres": 1}})
+    assert s.get("rad", 10.5) and s.get("rad", 20.0) is None and s.why_not("tof", 10.5) == "ERROR -5"
+    s.add_status({"T": 1012, "present": ["rad", "tof"]})
+    assert s.why_not("amg", 10.5) == "NOT FOUND" and s.why_not("tof", 20.0) == "NO DATA"
+
+
+def test_scope_page_shows_every_sensor_and_says_what_is_missing():
+    app, link, pad, tr = make()
+    try:
+        assert wait(lambda: link.ok)
+        app.mode = "scope"
+        shown = []
+        text = app.text
+        app.text = lambda txt, *a, **k: shown.append(txt) or text(txt, *a, **k)
+        app.draw()                                                   # before any reading: nothing is made up
+        joined = " | ".join(shown)
+        assert "PERCEPTION" in joined and "NO SENSOR DATA" in joined and "NO CONTACT" in joined, joined
+        assert joined.count("NO DATA") >= 5, joined
+        now = time.monotonic
+        assert wait(lambda: step(app, 1) or (all(link.senses.get(k, now()) for k in pc.KEYS)
+                                             and link.senses.get("rad", now())["mode"] == 1
+                                             and link.compass.heading is not None))
+        del shown[:]
+        app.draw()
+        joined = " | ".join(shown)
+        for title in ("THERMAL", "ToF DEPTH", "LIGHT", "CONTACT", "HUMAN LOCK", "3 OF 3 AGREE", "GAIN 128x", "HDG 0", "680", "19%",
+                      "SHARE OF COLOUR"):
+            assert title in joined, (title, joined)
+        assert "°F" in joined and "°C" not in joined, joined         # this page is in Fahrenheit
+        assert "NO DATA" not in joined and "NO COMPASS" not in joined, joined
+        app.cfg.update(tof_flip="hv", amg_flip="t", tof_rows=[0, 6])  # the mounting options draw too
+        app.draw()
+        link.senses.clear()                                          # readings stop (sensor unplugged): they go stale
+        link.senses.add_status({"present": ["tof"]})
+        link.sense_on = False
+        time.sleep(0.3)
+        link.senses.clear()
+        link.senses.add_status({"present": ["tof"]})
+        del shown[:]
+        app.draw()
+        joined = " | ".join(shown)
+        assert "NOT FOUND" in joined and "NO SENSOR DATA" in joined, joined
     finally:
         link.close()
 

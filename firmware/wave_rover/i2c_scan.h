@@ -114,5 +114,5 @@ void i2cScanFeedback(bool quick) {
   i2cHexList(out, "new", map, prev, true);
   i2cHexList(out, "lost", prev, map, true);
   out += "}";
-  Serial.println(out);
+  projReply(out);
 }

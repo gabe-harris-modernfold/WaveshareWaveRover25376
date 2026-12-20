@@ -73,15 +73,15 @@ and upgrade options. Sources: product page, wiki, General Driver and UPS 3S wiki
 | Motor A (encoder) | **JST PH2.0** 6P | 6 | M+, M−, Vcc, GND, Enc A (GPIO 34), Enc B (GPIO 35) | Encoder motor (DCGM-N20-EN). Unused on stock WAVE ROVER ⚠️ (may carry the 2nd motor of each pair) |
 | Motor B (encoder) | **JST PH2.0** 6P | 6 | Same, encoder GPIO 27 / 16 | Same |
 | ST3215 servo bus | 3-pin bus-servo connector (Waveshare / Feetech style, **5264-3P 2.5 mm** ⚠️) | 3 | V+ (battery), GND, half-duplex data | ST3215 daisy chain, pan-tilt, RoArm-M2 |
-| PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R) |
+| PWM servo | 3-pin 2.54 mm header | 3 | Signal GPIO 4, 5 V, GND | Small servos only (WP90; not MG996R). On this unit IO4 is on the 1 × 6 signal housing and 5 V / GND on the 1 × 3 power housing (GND, 5 V, 3V3), both female Dupont (owner, 2026-12-19; 1 × 6 order ⚠️, [controller](subsystems/controller/README.md#dupont-breakouts-on-this-unit-owner-2026-12-19)) |
 | I²C expansion | 4-pin (**PH2.0 4P** ⚠️) | 4 | 3V3, GND, SDA 32, SCL 33 | OLED cable |
-| LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | LD19 / D500 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with the LD19, **not** with the D500 kit) |
+| LiDAR | **JST PH2.0** 4P (printed on schematic) | 4 | 5 V, GND, LiDAR TX → CP2102N; RX unconnected | Stock: LD19 / D500 via **PH2.0 4P ↔ ZH1.5 4P** cable (ships with the LD19, **not** with the D500 kit). **This unit: H7 is on a female Dupont housing** (owner, 2026-12-19), so the LiDAR needs a **ZH1.5 4P ↔ male Dupont** cable instead |
 | USB (ESP32) | **USB Type-C** | n/a | CP2102 to ESP32 UART0: flash and JSON | The USB-C nearest the TF slot (verified 2026-12-17). Reaching it requires removing the top panel |
 | USB (LiDAR) | **USB Type-C** | n/a | CP2102 LiDAR passthrough to host | n/a |
 | Antenna | **IPEX1 / U.FL** | 1 | 2.4 GHz WiFi / BT | External dipole / FPC |
 | Host header | **2 × 20 2.54 mm** female (Raspberry Pi pinout) | 40 | 5 V out, GND, ESP32 UART0 TX/RX (Pi pins 10/8), I²C | Pi mounts upside down; Jetson via adapter |
 | Header 2 | 2 × 20 2.54 mm (second footprint) | 40 | Alt host (Horizon Sunrise X3 Pi) / breakout | n/a |
-| Expansion header P3 | 7-pin | 7 | GPIO5, GPIO16, GPIO27, LiDAR TX, power | Jumpers / custom IO (on the General Driver, IO4/IO5 are raw GPIO; the 12 V MOSFET switch outputs exist only on the ROS Driver board) |
+| Expansion header P3 | 7-pin | 7 | GPIO5, GPIO16, GPIO27, LiDAR TX, power | Jumpers / custom IO (on the General Driver, IO4/IO5 are raw GPIO; the 12 V MOSFET switch outputs exist only on the ROS Driver board). **This unit:** broken out with the H2 pins onto a 1 × 6 signal housing (IO4, IO5, IO16, IO27, LiDAR TX, U0RX by elimination ⚠️, order not recorded) + a 1 × 3 power housing (GND, 5 V, 3V3), both female Dupont (owner, 2026-12-19) |
 | microSD | Push-push TF slot | n/a | FAT32, HSPI | microSD card (not included) |
 | Buttons | Tactile | n/a | RESET (EN), DOWNLOAD (GPIO 0) | n/a |
 | Power switch | Slide | n/a | External power on/off | n/a |

@@ -12,6 +12,7 @@ void webCtrlServer(){
 
   server.on("/js", [](){
     String jsonCmdWebString = server.arg(0);
+    jsonInfoHttp.clear();   // project: a command that sets no reply returns null, not a stale one (boot mission)
     deserializeJson(jsonCmdReceive, jsonCmdWebString);
     jsonCmdReceiveHandler();
     serializeJson(jsonInfoHttp, jsonFeedbackWeb);
