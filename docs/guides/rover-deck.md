@@ -152,7 +152,7 @@ only points the way:
 | Hold **A** on the SCOPE page | Scan spin: one slow turn on the spot while the ToF maps the openings round the rover. It turns only while A is held (see the SCOPE page below) |
 | **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
 | **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round |
-| **D-pad** left / right | The rover's face on the JD eyes: **AUTO** (the rover picks its own emote, the default), then each of the 20 emotes held by hand (CALM … DETERMINED), round and round. A tap on the row steps to the next. Not saved: the Deck starts on AUTO and sends its choice whenever the link comes up. Needs the project firmware with `T:154` ([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-20-animated-emotes-2026-12-20)) |
+| **D-pad** left / right | The rover's face on the JD eyes: **AUTO** (the rover picks its own emote, the default), then each of the 21 emotes held by hand (CALM … ALARMED), round and round. A tap on the row steps to the next. Not saved: the Deck starts on AUTO and sends its choice whenever the link comes up. Needs the project firmware with `T:154` ([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20)) |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 
@@ -323,8 +323,15 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   - The height, 0.096 m, is from the hood model (`tof_z` 94.0 mm + `tof_probe_b` 2.3 mm,
     `cad/wave_rover_cad/params.py`). Two frames read off the rover on 2026-12-20 agree with it: the bottom row read
     0.196 and 0.200 m, which puts the floor 0.097 and 0.099 m below. `"tof_height_m"` in `deck.json` overrides it.
-  - The reading is taken as the distance straight ahead, the way the VL53L7CX reports it, not along the zone's line of
-    sight. Not checked on this module; the two differ by 10 % at most.
+  - The reading is taken as the distance along the sensor's axis, the way the VL53L7CX reports it, not along the zone's
+    line of sight. Not checked on this module; the two differ by 10 % at most. Level, that is the distance straight
+    ahead; leaned up, `row_ahead` converts it row by row.
+  - The pitch (2026-12-20). Level, the four lower rows (0 to 30° down) all meet the floor, from 0.2 m out to the
+    horizon, so half the frame is floor. The next hood leans the board back 15° (`sensors.tof_tilt` in
+    `cad/wave_rover_cad/params.py`), which leaves two rows on the floor, from 0.36 m out, and puts the top row 41° up.
+    `"tof_pitch_deg"` in `deck.json` (default 0, `TOF_PITCH_DEG`) tells the app how far up it looks: **set it to 15
+    once that hood is on**. Left at 0 with the leaned hood, the floor in row 6 reads as a drop. Not checked on the
+    rover ⚠️.
   - The rover itself: in both frames the same few zones, low on the right of the picture, read 0.02 to 0.09 m in two
     different scenes, so part of the rover (the hood's edge, or a cable) sits in the ToF's view. The zones next to
     them read 0.10 to 0.17 m both times: a zone half blocked reads a mix of the block and what is behind it. So a
@@ -451,8 +458,9 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   value read, in the bottom row, so drawn as read the scene is upside down. Left-right is not checked on the rover ⚠️:
   hold a warm hand to the rover's left; if it shows on the right of the card, set `"amg_flip": "hv"`. The demo rover
   sends both arrays' frames in the sensors' own order, so it stays upright with the defaults.
-  `"tof_height_m"` (default 0.096) is how high the ToF sits and `"tof_self_m"` (default 0.10) how near a return has
-  to be to count as the rover itself: see "How the ToF frame is read" above.
+  `"tof_height_m"` (default 0.096) is how high the ToF sits, `"tof_pitch_deg"` (default 0; 15 for the leaned hood)
+  how far above level it looks, and `"tof_self_m"` (default 0.10) how near a return has to be to count as the rover
+  itself: see "How the ToF frame is read" above.
 - **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover
   (`--demo`, a made-up person pacing in front of a wall), so the picture orientation, the vote thresholds, how many
   readings a second arrive over Wi-Fi, and whether the extra I²C reads make driving any less smooth are all open.

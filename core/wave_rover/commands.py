@@ -197,11 +197,11 @@ def eyes_animation(frames: list, ms: int = 100, loops: int = 0, force: bool = Fa
     return cmd
 
 
-# The emote engine's 20 emotes, id 1-20 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
+# The emote engine's 21 emotes, id 1-21 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
 EYES_EMOTES = ("calm", "happy", "excited", "love", "curious", "thinking", "scanning", "focused", "surprised", "startled",
-               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined")
-# Light flashes on the AS7341 board's white LEDs, ids 1-6 (firmware eyes_emote.h FL_NAME)
-EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade")
+               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined", "alarmed")
+# Light flashes on the AS7341 board's white LEDs, ids 1-7 (firmware eyes_emote.h FL_NAME)
+EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade", "landing")
 
 
 def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_ms: int | None = None,
@@ -209,13 +209,13 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 flashes: bool | None = None, flash: int | str | None = None) -> Cmd:
     """JD RGB Eyes emote engine (T:154, replies T:1013). Project firmware only. With no arguments it only reports.
 
-    emote: 1-20 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
+    emote: 1-21 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
     0 = until changed) and auto then carries on; with auto off it stays.
     auto: True lets the rover pick the emote from what it is doing (the boot default), False stops that.
     on: False switches the engine off and the eyes dark, True switches it back on.
     brightness: master brightness, 0-100 percent.  names: ask for the list of emote names in the reply.
     flashes: False stops auto emote flashing the AS7341 board's white LEDs at the moments it notices, True (the
-    boot default) allows it.  flash: play one light flash now, 1-6 or a name from EYES_FLASHES."""
+    boot default) allows it.  flash: play one light flash now, 1-7 or a name from EYES_FLASHES."""
     cmd: Cmd = {"T": 154}
     if emote is not None:
         if isinstance(emote, str):
@@ -223,7 +223,7 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 raise ValueError(f"eyes emote must be one of {', '.join(EYES_EMOTES)}")
             emote = EYES_EMOTES.index(emote) + 1
         if not 1 <= int(emote) <= len(EYES_EMOTES):
-            raise ValueError("eyes emote must be 1-20")
+            raise ValueError(f"eyes emote must be 1-{len(EYES_EMOTES)}")
         cmd["e"] = int(emote)
     if hold_ms is not None:
         if not 0 <= int(hold_ms) <= 3600000:
@@ -245,7 +245,7 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 raise ValueError(f"eyes flash must be one of {', '.join(EYES_FLASHES)}")
             flash = EYES_FLASHES.index(flash) + 1
         if not 1 <= int(flash) <= len(EYES_FLASHES):
-            raise ValueError("eyes flash must be 1-6")
+            raise ValueError(f"eyes flash must be 1-{len(EYES_FLASHES)}")
         cmd["flash"] = int(flash)
     if names:
         cmd["list"] = 1

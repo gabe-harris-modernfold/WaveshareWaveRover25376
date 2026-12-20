@@ -12,16 +12,18 @@ Needs a C++ compiler (Visual Studio Build Tools, g++ or clang++; found the same 
 |---|---|
 | `python firmware/eyes_sim/eyes_sim.py sheet` | `out/emotes.png`: one row per emote, frames 0.32 s apart |
 | `python firmware/eyes_sim/eyes_sim.py gif happy` | `out/happy.gif`: one emote for 12 s (`--seconds`, `--seed`; a name or 1–20) |
-| `python firmware/eyes_sim/eyes_sim.py gif cycle` | All 20 in turn, 4 s each: shows the blends |
+| `python firmware/eyes_sim/eyes_sim.py gif cycle` | All 21 in turn, 4 s each: shows the blends |
 | `python firmware/eyes_sim/eyes_sim.py gif tour` | Auto emote through a scripted day (12 minutes, a large file) |
+| `python firmware/eyes_sim/eyes_sim.py gif alarmed --seconds 8` | The flashing red crosses shown while the rover is picked up |
 | `python firmware/eyes_sim/eyes_sim.py timeline` | Which emote auto picks in that day, when and why, and each light flash it fires |
-| `python firmware/eyes_sim/eyes_sim.py flashes` | The six light-flash patterns for the AS7341 board's white LEDs: LED current at each 40 ms step |
+| `python firmware/eyes_sim/eyes_sim.py flashes` | The seven light-flash patterns for the AS7341 board's white LEDs: LED current at each 40 ms step |
 | `python firmware/eyes_sim/eyes_sim.py stats` | Per emote: LED writes per second, bus share, distinct frames, repeated 2 s windows |
 | `python firmware/eyes_sim/test_eyes.py` | The checks (names match firmware, simulator and `core`; bus budget; no loops; blends; auto triggers) |
 
 The scripted day (`tour` in `eyes_sim.cpp`): idle, cruising, flat out, reversing, spinning, one bump, three bumps,
-picked up, shaken, upside down, link lost while driving, pushing against a wall, a warm body, radar presence, low
-battery, tipped over, then left alone until it sleeps and is driven again.
+turned by hand, shaken, upside down, link lost while driving, pushing against a wall, a warm body, radar presence, low
+battery, tipped over, then left alone until it sleeps, driven again, and at the end picked up (714 s), held and set down
+(720.3 s).
 
 ## Limits
 

@@ -71,9 +71,10 @@ Pushing trash is limited the same way as dragging. Hitch height and skid-steer t
 | JD RGB Eyes (owned, wired 2026-12-19) | Two 3 × 3 RGB matrices, 18 LEDs, 8 g, 3.3 V I²C ([JD RGB Eyes](../subsystems/payloads/jd-rgb-eyes.md)) | On the ESP32 bus at 0x50 via the P1 header (owner, 2026-12-19), which avoids the HUSKYLENS 2 clash on Pi bus 3. Needs a firmware change. Coloured pixels only, no sound |
 
 **First version built and flashed (2026-12-20; commands checked on the unit, and the owner says the eyes look good):** the ESP32 firmware has an emote engine for the JD eyes with
-20 animated emotes and an auto emote that works with no link, from the wheels, IMU, battery and heartbeat; a server or
+20 animated emotes and an auto emote that works with no link, from the wheels, IMU, battery and heartbeat (a 21st,
+flashing red crosses while it is picked up, was added later that day and is not flashed yet); a server or
 the Deck can set an emote or switch auto off with `T:154`
-([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-20-animated-emotes-2026-12-20)).
+([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20)).
 
 Design idea (not decided): the **server decides the emotional state** from what the rover is doing; the **robot renders it
 locally** (a small state code, so idle animations still run if Wi-Fi drops). States worth expressing: roaming, found the
