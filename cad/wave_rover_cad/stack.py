@@ -520,7 +520,9 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
     s = p.stack
     zb, zl = wall_bottom(p), lid_underside(p)
     F = _front_region(p)
-    region = prism_xy(list(F.exterior.coords)[:-1], zb - 70, deck_top(p) + 5)   # low enough for the pod's rear apron (z 31)
+    # low enough for the pod's rear apron (z 31); high enough for the eye bump, which stands 9 proud of the slope and so
+    # rises 8.7 over the lid's front edge
+    region = prism_xy(list(F.exterior.coords)[:-1], zb - 70, deck_top(p) + 40)
     front, rear = hood.intersect(region), hood.cut(region)
     w, th, clr = s.seam_lap
     inner = Polygon(wrap_outline(p)).buffer(-s.wrap_t, join_style=2)
@@ -688,8 +690,6 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
         for name, shape in (covers(p).items() if p.stack.covers else ()):
             out[name] = (shape, TPU_C, TPU_DENSITY)
         out["stack_gasket"] = (gasket(p), GASKET_C, 0.15)
-        if hood_sensors.active(p) and p.sensors.eyes:
-            out["stack_eye_cover"] = (hood_sensors.eye_cover(p), hood_sensors.COVER_C, PETG_DENSITY)
     return out
 
 

@@ -696,6 +696,8 @@ class HoodSensors:
 
     enabled: bool = True
     clr: float = 0.3                # fit clearance round boards in rails, pockets and the eye cover ⚠️
+    win_margin: float = 0.5         # every sensor window's edge past its field of view, for the ⚠️ part positions on the
+    #                                 boards (lens, probe, chip): grow it if a reading shows the shell's edge
     rail: tuple[float, float, float] = (2.0, 1.2, 1.9)   # card rails: wall, grip over the PCB edge, slot width (PCB 1.6)
     # SEN0628 8×8 ToF (DFRobot dimension drawing). UPSIDE DOWN (probe edge at the bottom): its J1 (PH2.0, 6.4 tall, 14.3..19.8
     # from the probe edge) and plug then sit in the plate flange's camera opening and the cable goes straight back through it
@@ -709,7 +711,8 @@ class HoodSensors:
     tof_boss: tuple[float, float, float] = (6.0, 2.7, 4.0)   # boss Ø, M3 self-tapping pilot Ø, depth from the PCB face
     #                                 (0.6 of the wall left; M3 × 5 ⚠️)
     tof_probe_b: float = 2.3        # ⚠️ VL53L7CX (6.4 × 3.0 × 1.75) centre from the probe edge: drawing puts it at the edge
-    tof_window: tuple[float, float] = (13.0, 9.0)   # probe window: 60° × 60° (90° diagonal) past a 2.9 deep opening ⚠️
+    tof_fov: float = 35.0           # probe window's half-angle: VL53L7CX 90° diagonal field of view (35.3° per axis for a
+    #                                 square view). The window starts at the module's 6.4 × 3.0 top and flares out at it
     tof_usb: str = "pocket"         # USB-C on the tab: "pocket" (0.6 relief in the wall) or "open" (plug from outside)
     # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, in card rails, header edge
     # at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
@@ -717,12 +720,16 @@ class HoodSensors:
     amg_pos: tuple[float, float] = (42.5, 92.0)     # board centre y, header edge z. Outer board edge 0.3 off the side wall
     amg_gap: float = 4.8            # PCB face behind the wall's inner face (Grid-EYE package 4.3 proud); at this depth the
     #                                 side wall's front corner (r 4.8 inside) no longer narrows the space
-    amg_window: float = 10.0        # round window Ø (60° × 60°)
+    amg_fov: float = 30.0           # round window's half-angle: Grid-EYE 60° × 60°. It starts round the lens (Ø3.9 over its
+    #                                 2.9 × 2.6 window) at the can's top and flares out at it
+    amg_boss: tuple[float, float] = (4.2, 2.1)   # posts from the wall to the board's two Ø3 holes: Ø (the Grid-EYE can's
+    #                                 edge is 0.3 inside it), M2.5 self-tapping pilot Ø. The rails locate, the screws hold
     # AS7341: rover's right (mirror of the AMG), facing forward, board from Params.as7341 (header edge at the bottom)
     as7341: bool = True
     as_pos: tuple[float, float] = (-42.5, 93.0)     # board centre y, header edge z
-    as_gap: float = 4.8
-    as_window: tuple[float, float] = (11.0, 7.0)    # slot over the chip and its two LEDs: width, height
+    as_gap: float = 1.6             # sensor face behind the wall's inner face: its tallest face parts (header solder stubs,
+    #                                 1.0) clear by 0.6. Close to the wall so a tight window still gives a wide view
+    as_fov: float = 35.0            # window's half-angle over the chip and its two LEDs (design choice: 70° of view)
     as_boss: tuple[float, float] = (5.0, 2.1)       # standoff from the wall to the Ø3 hole: Ø, M2.5 self-tapping pilot.
     #                                 Not card rails: the 2-pin header and back parts reach within 0.3 of the side edges.
     #                                 M2.5 screw from behind: its Ø4.5 head clears the back parts (nearest at x −2.8, +4.8)
@@ -732,6 +739,11 @@ class HoodSensors:
     radar_pos: tuple[float, float, float] = (42.0, 40.0, 124.7)   # front face, bottom-edge centre (0.5 above the carrier)
     radar_tilt: float = 20.0        # beam above horizontal (the board leans back by as much)
     radar_back: float = 8.0         # ⚠️ ASSUMED depth behind the PCB (Gravity PH2.0 + plug): measure it
+    radar_screw: tuple[float, float] = (4.3, 1.7)   # retaining M3: inboard of the outer edge (its head then clears
+    #                                 the side rail by 0.3), its centre above the top
+    #                                 edge (shank 0.2 clear of the edge; the pan head clamps 1.0 of the board). The SEN0610's
+    #                                 own holes are not known ⚠️: measure them and the screw can go through one instead
+    radar_boss: tuple[float, float, float] = (6.0, 2.7, 5.0)   # boss Ø, M3 self-tapping pilot Ø, boss length
     # JD RGB eyes (EZ-Robot "Revolution Eyes" board), on a plinth proud of the nose slope, upright (connector edge down)
     eyes: bool = True
     eye_board: tuple[float, float, float, float] = (66.0, 33.0, 1.6, 1.9)   # owner calipers 2026-12-19: width, height;
@@ -744,12 +756,16 @@ class HoodSensors:
     #                                 (≈ 3.3 in from each edge); Ø owner calipers
     eye_leds: tuple[float, float, float] = (19.5, 7.7, 7.7)     # ⚠️ photo: eye centres ±a, LED pitch across and up
     eye_led_b: float = 16.9         # ⚠️ photo: middle LED row above the connector edge
-    eye_led_hole: float = 3.2       # hole in the cover over each LED; 0 = solid skin (the LEDs glow through it)
+    eye_led_hole: float = 0.0       # hole Ø in the bump's skin over each LED; 0 = no holes, the LEDs glow through a
+    #                                 pocket that leaves eye_skin (owner 2026-12-19: eyes under the shell, glow through)
+    eye_skin: float = 0.6           # PETG left over each LED (light filament reads best ⚠️ untested)
     eye_conn: tuple[float, float, float, float] = (14.0, 7.0, 6.0, 0.7)   # back connector + side-entry plug envelope:
     #                                 width, height from the bottom edge, depth, centre a. ⚠️ owner: allow 18 for the cable
-    eye_wall: float = 1.2           # plinth and cover walls
-    eye_cover_t: float = 1.2
-    eye_boss: tuple[float, float, float] = (7.0, 2.7, 5.0)   # plinth boss / cover standoff Ø, M3 pilot Ø, pilot depth
+    eye_wall: float = 1.2           # the bump's walls
+    eye_taper: float = 45.0         # the bump's sides slope down to the shell at this angle (owner 2026-12-19: no square
+    #                                 edges); hollow inside, so the radar behind the left side looks through 1.2 of PETG
+    eye_cover_t: float = 1.2        # the bump's front skin (part of the hood, owner 2026-12-19: no separate cover)
+    eye_boss: tuple[float, float, float] = (7.0, 2.7, 5.0)   # boss Ø (from the skin onto the board), M3 pilot Ø, unused
     # stock 0.91" OLED (Params.oled, 46.28 × 14): centre of the REAR wall (the rear piece), landscape, display facing back,
     # its +x end (driver end ⚠️) to the rover's right. The front wall has no 14 mm strip left (ToF up to z 116, knee 123)
     oled: bool = True
@@ -759,6 +775,8 @@ class HoodSensors:
     oled_gap: float = 3.0           # PCB display face behind the wall's inner face: the glass (1.5 proud) sits 1.5 back in
     #                                 its window, and the bosses get 3.9 of thread
     oled_boss: tuple[float, float] = (5.5, 2.1)     # standoff Ø, M2.5 self-tapping pilot Ø (the holes are Ø3.0)
+    oled_view: float = 45.0         # window's half-angle round the active area (pixels), so the glass border stays hidden.
+    #                                 Centred on Params.oled.active_dx, which depends on the driver end ⚠️
 
 
 @dataclass

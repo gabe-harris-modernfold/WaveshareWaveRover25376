@@ -59,7 +59,7 @@ def main(argv=None) -> int:
         c = math.radians(centre)
         ax.text(apex[0] + 0.75 * r * math.cos(c), apex[1] + 0.75 * r * math.sin(c), label, color=col, fontsize=7, ha="center")
 
-    side(a0, 0.01, "y = 0: SEN0628 ToF (upside down; plug through the plate flange's opening), the JD eye plinth + cover, the OLED (rear)")
+    side(a0, 0.01, "y = 0: SEN0628 ToF (upside down; plug through the plate flange's opening), the JD eyes under the shell's bump, the OLED (rear)")
     x1 = stack.wrap_x1(p)
     if s.tof:
         cone(a0, (x1, s.tof_z + s.tof_probe_b), 0, 60, 80, "#1f5fbf", "ToF 60°")
@@ -86,7 +86,7 @@ def main(argv=None) -> int:
             for xc in (62.0, 59.5):
                 draw(af, loops(m, (xc, 0, 0), (1, 0, 0), (1, 2)), colour(n), alpha=0.35, lw=0.5, ls="--")
     for n, m in meshes.items():   # the eye board seen square to the slope would be foreshortened: cut it at its mid-plane
-        if n.startswith(("sensor_jd_eyes", "stack_eye_cover")):
+        if n.startswith("sensor_jd_eyes"):
             f = hood_sensors.eye_frame(p)
             draw(af, loops(m, tuple(f.o + f.n * 2.5), tuple(f.n), (1, 2)), colour(n), alpha=0.5, lw=0.5)
     for x, y in p.stack.seal_screws:

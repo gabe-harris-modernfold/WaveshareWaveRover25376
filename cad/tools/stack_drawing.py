@@ -28,8 +28,8 @@ COL = {"upper_shell": "#3a3a40", "top_window": "#6a6a78", "expansion_plate": "#a
        "dfr0969_cell": "#2b4f9e", "dfr0969_usb": "#bbb", "dfr0969_switches": "#666", "stack_deck": "#cdb276", "stack_hood_rear": "#b99f66", "stack_lidar_mount": "#e2c98c",
        "stack_gasket": "#777", "stack_plug": "#222", "stack_grommet": "#222", "stack_caps": "#222",
        "d500_body": "#151515", "d500_head": "#151515", "d500_window": "#7a1f2a", "tub_web": "#555", "antenna": "#333",
-       "stack_eye_cover": "#2a2a2e", "sensor_tof": "#1f5fbf", "sensor_amg8833": "#c0392b", "sensor_as7341": "#138d75",
-       "sensor_c4001": "#7d3c98", "sensor_jd_eyes": "#2e8b57", "sensor_oled": "#34495e"}
+       "sensor_tof": "#1f5fbf", "sensor_amg8833": "#c0392b", "sensor_as7341": "#138d75",
+       "sensor_c4001": "#7d3c98", "sensor_jd_eyes": "#2e8b57", "sensor_oled": "#34495e", "sensor_screw": "#9aa0a6"}
 
 
 def colour(name: str) -> str | None:

@@ -61,17 +61,36 @@ interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_draw
 **Hood sensors** (box hood only, `sensors` group, `HoodSensors`; `wave_rover_cad/hood_sensors.py`). Five of the six I²C boards
 mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece:
 
-- **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a probe window. Its plug and
+- **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a flared probe window. Its plug and
   cable go back through the flange's camera opening. Flip its zones in software.
-- **AMG8833:** on the rover's left, in card rails, behind a Ø10 window over the lens.
-- **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, behind a slot over the chip and
-  its LEDs.
+- **AMG8833:** on the rover's left, in card rails, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
+  holes into posts from the wall; the rails' back lips are counterbored for the heads.
+- **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 1.6 behind the wall, behind a
+  flared stadium window over the chip and its LEDs.
 - **C4001 radar:** above the plate on the left, in a channel on the side wall, tilted up 20°, with no hole (it sees
-  through the PETG).
-- **JD eyes:** on a plinth 4 mm proud of the nose slope, under a separate cover (`stack_eye_cover`) with a hole over
-  each LED. Four M3 screws go through the cover and board into the plinth.
-- **OLED (stock 0.91"):** at the centre of the rear wall at z 145, landscape, facing back, its glass in a window, on two
+  through the PETG). One M3 just above its top edge clamps that edge between its head and a boss off the side wall: the
+  SEN0610's own mounting holes are not known ⚠️.
+
+- **JD eyes:** under the shell, inside a hollow bump on the nose slope. The bump is part of the hood and its sides taper
+  at 45° (`eye_taper`) down into the slope and lid. The board goes in from inside, held by four M3 screws into bosses
+  under the face. The LEDs glow through 0.6 mm of PETG, with no holes (`eye_skin`; set `eye_led_hole` to cut holes).
+- **OLED (stock 0.91"):** at the centre of the rear wall at z 145, landscape, facing back, its pixels in a flared window, on two
   M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off.
+
+Every board is held only by screws and slots. `hood_sensors.screws()` models each screw (ISO 7045 pan heads), so the fit
+check covers the heads against each board's back-side parts.
+
+Each window is cut to its sensor's field of view and no bigger (`Frame.flare`): it starts just round the part that looks
+out (the ToF's VL53L7CX, the Grid-EYE lens, the AS7341 chip and its LEDs, the OLED's pixels) and its sides lean out at
+the view's half-angle through the wall, so it reads as a bevelled frame. `sensors.win_margin` (0.5) is the edge past the
+view, for the part positions on the boards, which are ⚠️ from photos and drawings; grow it if a reading shows the shell.
+
+| Window | Shape | Inner face | Outer face | Half-angle |
+|---|---|---|---|---|
+| ToF | rounded rectangle | 9.7 × 6.3 | 11.4 × 8.0 | 35° (`tof_fov`, 90° diagonal) |
+| AMG8833 | round | Ø5.5 | Ø6.9 | 30° (`amg_fov`, 60° × 60°) |
+| AS7341 | stadium | 8.5 × 4.9 | 10.2 × 6.6 | 35° (`as_fov`) |
+| OLED | rounded rectangle | 26.4 × 9.6 | 28.8 × 12.0 | 45° (`oled_view`), round the active area |
 
 The roof-screw driver paths stay clear. The measured AS7341, AMG8833 and OLED models below are placed in the assembly.
 `cad/tools/sensor_drawing.py` draws sections through each sensor and front and rear views of the windows

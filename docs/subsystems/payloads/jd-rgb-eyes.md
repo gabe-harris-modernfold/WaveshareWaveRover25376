@@ -39,11 +39,16 @@ The owned unit is the **bare board**: EZ-Robot "Revolution Eyes" (silkscreen "ez
 | Connector | 4-pin JST-PH-style housing on the back, plug entering from the side: the cable leaves parallel to the board. **Allow about 18 mm for the connector and cable** (owner) | back photo, owner |
 | Thickness | PCB plus LEDs about 3.5 mm ⚠️ (standard 1.6 PCB, 1.9 LED). The published 9.4 mm likely includes the connector | estimate |
 
-**Hood mount (CAD, 2026-12-19):** the board sits upright (connector edge down) on a plinth standing 4 mm proud of the box
-hood's nose slope, under a separate printed cover with a hole over each LED. Four M3 screws go through the cover, the
-board's Ø5 holes and into the plinth's bosses. The connector and cable drop through a slot into the hood. Why a plinth:
-the board is wider than the gap between the two front roof-screw driver paths, and the battery holder's USB-A end sits
-1.6 mm under the slope skin. Model: `cad/wave_rover_cad/hood_sensors.py`, sizes in `params.HoodSensors`.
+**Hood mount (CAD, 2026-12-19):** the board sits under the shell, upright (connector edge down), inside a bump on the
+box hood's nose slope. The bump is part of the hood, not a separate cover. Its face stands 9 mm proud of the slope, and its
+sides taper at 45° down into the slope (and, at the top, down onto the lid). It is hollow with 1.2 mm walls. The board
+goes in from inside the hood, LEDs first, and four M3 screws through its Ø5 holes hold it to bosses hanging from the
+face. There are no LED holes: each LED sits under a pocket that leaves 0.6 mm of PETG, so the eyes glow through the shell
+(owner's choice). A light filament colour will read best ⚠️ (untested). The connector and cable drop into the hood.
+Sleeves carry the two front roof-screw driver paths through the bump's lower corners.
+
+Why a bump rather than a flush slope: the board needs about 5.5 mm under the skin, and the battery holder's USB-A port is
+only 2.8 mm under it. Model: `cad/wave_rover_cad/hood_sensors.py`, sizes in `params.HoodSensors`.
 
 ## Electrical and optical
 
