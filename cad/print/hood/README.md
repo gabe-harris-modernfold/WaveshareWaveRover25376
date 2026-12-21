@@ -4,31 +4,29 @@ The sealed two-piece hood over the deck, for the current build: driver plate on 
 plate, no DFR0969, no LiDAR. It carries the six I²C boards: in the front piece the SEN0628 ToF, AMG8833, AS7341,
 C4001 radar and JD eyes; in the rear piece the OLED. Exported 2026-12-20 by `python cad/tools/hood_print.py`
 (config `cad/config/hood_driver_plate.yaml`; sizes, volumes and fixings in `report.json`), re-exported 2026-12-21 after
-the first print (below). Design notes:
+the first print, and again the same day with every roof screw going in from below and the LiDAR opening closed (all
+below). Design notes:
 [cad/README.md](../../README.md) ("Hood sensors") and `cad/wave_rover_cad/hood_sensors.py`, `stack.py`.
 
 ⚠️ Printed once (2026-12-21, the earlier files): it warped, needed support at the bottom, and the seam lap snapped off
 while the supports came out. These files fix all three (next section) but are not yet reprinted. Fit-checked in CAD
-against the driver plate, driver board, I²C board and Pi Zero.
+against the driver plate, driver board, I²C board and Pi Zero (room kept for it; none is fitted yet).
 
 | File | Print | What it is |
 |---|---|---|
 | `hood_front.stl` | 1 | Front piece: the five front sensor mounts and windows, the eye bump, the two front roof-screw bosses, the lap flanges that slide inside the rear piece |
-| `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, the two bosses under the lid onto the rear standoffs |
-| `lid_plug.stl` | 1 | Plug for the lid's LiDAR opening, holding the OLED flat, display up (below) |
-| `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each front roof-screw boss |
+| `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, the two rear roof-screw bosses (shorter, under the driver plate) |
+| `roof_spacers.stl` | 1 (4 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
-| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam, the spacer rings dropped 10 mm under the front bosses |
-| `lid_plug_preview.png` | | The plug with the OLED on it, from above and from inside the hood |
+| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam, the spacer rings dropped 10 mm under the bosses |
 | `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
 Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing below it: x forward, y to the rover's left.
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 74.4 × 136.0 × 85.2 mm | 43.2 cm³, about 55 g |
-| Rear | 68.6 × 136.0 × 72.5 mm | 33.2 cm³, about 42 g |
-| Lid plug | 63.4 × 67.1 × 11.4 mm | 6.1 cm³, about 8 g |
+| Front | 74.4 × 136.0 × 85.2 mm | 47.8 cm³, about 61 g |
+| Rear | 68.6 × 136.0 × 72.5 mm | 35.8 cm³, about 46 g |
 
 ## Printing
 
@@ -47,6 +45,33 @@ and let the walls print solid.
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## LiDAR opening closed (2026-12-21)
+
+The owner asked to close the lid's LiDAR opening until the LiDAR is bought (`stack.lidar_hole: false` in the config).
+
+- **The lid is whole**, 1.2 mm like the rest. The front piece's lap under the lid now runs the full width of the seam,
+  where it used to stop at the opening. The cross-section just behind the seam grows from 335 to 470 mm².
+- **The eye bump's back face is closed too.** It was cut back to clear the opening's front edge, which would have left a
+  hole over the lid.
+- **No lid plug.** The OLED goes back on the rear wall's standoffs, behind the window there.
+- **To bring the opening back** when the LiDAR arrives, set `stack.lidar_hole: true` and run `hood_print.py`. The
+  opening, the LiDAR mount and the lid plug all return as before. The files with the opening are also in git, in the
+  commits before this change.
+
+## Roof screws from below, no rear standoffs (2026-12-21)
+
+The owner asked for no screws from above and for the rear standoffs to go.
+
+- **All four roof screws go up from inside the shell**, through the tub web and the roof into a blind Ø2.5 pilot,
+  9 mm deep, in each boss (`stack.screws_from` "below"). The lid has no screwdriver holes now, so the hood has four
+  fewer openings to seal. The eye bump has lost the sleeves that kept the front pair's driver paths open.
+- **The rear piece takes the two rear roof screws again**, in place of the 50 mm standoffs on the plate's rear ears.
+  Those screws sit under the driver plate, so the rear bosses stop 0.5 mm short of its underside (12.7 mm above the
+  roof, not 14). A vertical rib ties each one to the rear wall, in place of the 45° corbel that would have risen into
+  the plate. The rear wall stays back at x −68.6, and the OLED stays at its raised height.
+- **The plate's rear ears get their M3 × 6 back.** No standoffs are needed.
+- Fit check: clear of everything, both pieces. The only new overhang is the top of each blind pilot (Ø2.5).
 
 ## What changed after the first print (2026-12-21)
 
@@ -67,53 +92,46 @@ and let the walls print solid.
   hood is on, set `"tof_pitch_deg": 15` in the Deck's `deck.json`.
 - **Rear piece reworked for the driver plate.** The rear wall moved back 2.1 mm (outer face x −68.6, 0.4 mm behind
   the plate's rear end). The roof's flat ends at about −68.4, so the wall's outer 0.2 mm and the gasket's back edge
-  overhang it ⚠️. The two rear roof screws are gone: the rear piece is screwed down onto two standoffs on the plate's
-  rear ears (below). The OLED moved up 6.5 mm to clear the Pi.
-- **The LiDAR opening in the lid is kept** (owner's choice), open, with no LiDAR mount fitted. It is large: about
-  61 × 61 mm, centred on the seam (x −30.4..30.4, y ±30.5), so half of it is in each piece and the inside of the hood is
-  open to the top. `lid_plug.stl` fills it and carries the OLED (next section).
+  overhang it ⚠️. The two rear roof screws were dropped for two standoffs on the plate's rear ears. Those standoffs
+  were dropped again on 2026-12-21 (above). The OLED moved up 6.5 mm to clear the Pi.
+- **The LiDAR opening in the lid was kept** (owner's choice then), open, with no LiDAR mount fitted. It was about
+  61 × 61 mm, centred on the seam (x −30.4..30.4, y ±30.5). `lid_plug.stl` filled it and carried the OLED. Closed on
+  2026-12-21 (above).
 - The lap flanges were loose in the model (0.2 mm off everything); they now grow out of the front piece.
 
-## Lid plug with the OLED
+## Lid plug: not used while the lid is closed
 
-`cad/wave_rover_cad/lid_plug.py`, settings `LidPlug` in `params.py`. Fills the lid's opening flush, with a 3 mm × 1.2 mm
-lip on the lid's top round it, and holds the stock 0.91" OLED under it: display up, the long side across the rover,
-board centre at x 2 (`lid_plug.oled_xy`), on two M2.5 standoffs, its pixels in a flared window (the same window as on
-the rear wall). The lip's front edge stops 0.5 mm behind the eye bump's sloped back face.
-
-- **Held by four snap hooks**, one at the middle of each of the opening's four long edges: 8 wide, 1.2 thick, 9 long
-  below the lid, with a barb that catches 0.5–0.6 mm under the lid ⚠️ (two catch under each piece). Push it down into
-  the opening from the top: the barbs have a lead-in. To take it out, squeeze the hooks in from inside the hood.
-- **Print it top face down** (as exported): the lip and top face lie on the bed, and the hooks and standoffs stand up from
-  it. No supports needed: the barbs' undersides are 2:1 lead-ins.
-- **OLED:** 2 × M2.5 × 6 up through the board into the standoffs. The board passes through the opening, so fit it to
-  the plug first, then push the plug in. Its socket, plug and wires hang 19 mm below the board, ahead of the Pi Zero
-  (fit check: clear of everything). The OLED's cable has to reach the plug, near the middle of the hood, not the rear wall.
-- The rear wall's OLED window and standoffs are still there (owner's choice): with the OLED in the plug, that window is
-  an open slot.
-- ⚠️ Not test-printed. If the hooks don't catch, raise `lid_plug.hook` barb (1.0 now). If the plug is loose in the
-  opening, lower `stack.mount_clearance` (0.4, but that also resizes the opening in the lid).
+The lid plug filled the LiDAR opening and held the OLED flat, display up. With the opening closed there is nothing
+for it to fill, so it is no longer exported. Its design is still in `cad/wave_rover_cad/lid_plug.py` (settings
+`LidPlug` in `params.py`). `hood_print.py` writes `lid_plug.stl` again as soon as `stack.lidar_hole` is true, and the
+last exported files are in git. For now the OLED goes on the rear wall's standoffs, behind its window.
 
 ## Hardware
 
+Roof screws, both pieces (the same at all four corners, x ±61.725, y ±28):
+
+- 4 × M3 × 12 pan-head screws, **up from under the roof**: through the tub web, the roof's Ø3.2 corner hole and the
+  spacer ring, self-tapping about 6.5 mm into the boss's blind Ø2.5 pilot ⚠️ (length from 2 tub web + 2 deck + 1.5
+  spacer). Up to M3 × 14 still stops short of the pilot's 9 mm depth.
+- **Drill the tub web's four corner holes out to Ø3.4 first.** They are Ø2.39 (`geometry/dimensions.md`), made for the
+  stock screws to thread into from above. If a screw threads into the web and the boss both, it clamps nothing: the
+  head has to pull the web, roof and spacer up against the boss. These screws also take over from the stock ones in
+  holding the deck to the tub web.
+- Closed-cell foam gasket tape on the roof under the wall and foot: 6 mm land, 3.0 free, 1.5 compressed ⚠️. The model's
+  gasket outline follows the rear wall. Cut a Ø6.4 hole in it at each of the four screws and drop a spacer ring
+  (`roof_spacers.stl`) into it: the screw goes through the ring, which stops the foam crushing past 1.5 mm
+
 Front piece:
 
-- 2 × M3 × 10 screws through the front bosses into the roof's front corner holes, captive in the Ø2.7 bosses ⚠️ (length
-  from 6 boss + 2 deck + 2 tub web)
-- Closed-cell foam gasket tape on the roof under the wall and foot: 6 mm land, 3.0 free, 1.5 compressed ⚠️. The model's
-  gasket outline follows the new rear wall. Cut a Ø6.4 hole in it at each front screw and drop a spacer ring
-  (`roof_spacers.stl`) into it: the screw goes through the ring, which stops the foam crushing past 1.5 mm
 - Sensor screws, pan heads self-tapping into printed pilots: ToF 4 × M3 × 6, AMG8833 2 × M2.5 × 8, AS7341 1 × M2.5 × 6,
   C4001 radar 1 × M3 × 8, JD eyes 2 × M3 × 8 (upper) + 2 × M3 × 5 (lower)
 
 Rear piece:
 
-- 2 brass standoffs, **50 mm** each from the plate top to the boss (stack them, for example 25 + 25 or 40 + 10, M3
-  male-female). Each one replaces the M3 × 6 in one of the plate's **rear ears** (x −51.6, y ±43): its male thread goes
-  through the 3 mm ear into the deck standoff, which clamps the plate as the screw did. ⚠️ The deck standoffs' top thread
-  may be M2.5, not M3 (`docs/subsystems/controller/driver-plate.md`): match whatever the ear screws thread into
-- 2 × M3 × 12 pan-head screws down through the lid and boss (Ø3.4) into the standoff tops, about 4 mm of thread
 - OLED: 2 × M2.5 × 6 into its standoffs. Unplug it before lifting the rear piece off
+- The driver plate's rear ears keep their M3 × 6. No standoffs are needed.
 
-Fitting order: board screws first, with the shell upside down on the bench. Then fit the plate's rear standoffs and the
-gasket, put the front piece on, then the rear piece (its walls over the front piece's lap flanges), and drive the four screws.
+Fitting order: you need to reach under the roof, so do this with the shell off the tub. First fit the board screws,
+the sensors in both pieces, the gasket and the four spacer rings. Put the front piece on, then the rear piece (its
+walls over the front piece's lap flanges). Then hold both pieces down, turn the shell over and drive the four screws up
+from below.

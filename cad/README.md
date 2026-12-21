@@ -97,15 +97,25 @@ mount in the hood's front piece, around the expansion plate's front flange as it
   M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off. With the driver
   plate it is at z 151.5 (`sensors.oled_z_posts`): at 145 it stands in the Pi Zero.
 
-**Hood on the driver plate** (`cad/config/hood_driver_plate.yaml`, `stack.rear_fix` "auto" → "posts" when
-`driver_plate.enabled`; print files from `python cad/tools/hood_print.py` in `cad/print/hood/`). The plate runs back to
-x −67.0, the driver board to −66.0 and the Pi to −65.7: through the old rear wall (−66.5) and its two rear roof-screw
-bosses. So the rear wall's outer face moves back to −68.6 (`stack.rear_wall_x0`; the roof's flat ends near −68.4 ⚠️),
-the two rear roof screws go, and two bosses under the rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`)
-that replace the M3 × 6 in the plate's rear ears (x −51.635, y ±43); an M3 × 12 goes down through lid and boss into each.
-The front piece keeps its two roof screws. The front piece's seam lap flanges grow out of roots ahead of the seam:
-before, kept 0.2 clear of everything, they were loose solids. Fit check (sensor boards and both pieces against every
-part): clear, except the standoffs against the two ear screws they replace and the unfitted LiDAR mount.
+**Hood on the driver plate** (`cad/config/hood_driver_plate.yaml`; print files from `python cad/tools/hood_print.py`
+in `cad/print/hood/`). The plate runs back to x −67.0, the driver board to −66.0 and the Pi to −65.7, through the old
+rear wall (−66.5). So with the driver plate on, the rear wall's outer face moves back to −68.6 (`stack.rear_wall_x0`;
+the roof's flat ends near −68.4 ⚠️).
+
+**Roof screws from below** (`stack.screws_from` "below", owner 2026-12-21: no screws from above). All four roof
+screws go up from inside the shell: through the tub web (drill its Ø2.39 holes out to Ø3.4), the roof and the spacer
+ring, into a blind Ø2.5 × 9 pilot in each boss (`stack.below_pilot`). The lid then has no screwdriver holes and the
+sensors need no driver paths. The rear pair sits under the plate, so those bosses stop `stack.boss_plate_clr` (0.5)
+short of its underside (12.7 above the roof), and a rib to the rear wall replaces their 45° corbel. With "below",
+`stack.rear_fix` "auto" means screws.
+
+The earlier fixing is still there as `stack.rear_fix` "posts" (with `screws_from` "above"): two bosses under the
+rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`) on the plate's rear ears, with an M3 × 12 down
+through each.
+
+The front piece's seam lap flanges grow out of roots ahead of the seam. Before, kept 0.2 clear of everything, they
+were loose solids. Fit check (sensor boards, both pieces and the lid plug against every part): clear, except the
+unfitted LiDAR mount.
 
 **Printing flat (first print, 2026-12-21).** The pieces print gasket face down, but the boss spigots stood 1.5 below that
 face and the rim's drip lip 1.2: the front piece met the bed on 45 mm², the gasket land floated on supports, and the rim
@@ -118,8 +128,13 @@ fused 6 mm along the walls and 10 mm under the lid ahead of the seam (`stack.sea
 and the wall laps' bottom ends rise 45° so they need no support. Cross-section behind the seam 205 → 335 mm². Fit check
 clear.
 
+**LiDAR opening closed** (`stack.lidar_hole`, owner 2026-12-21: closed until the LiDAR is bought). False leaves the
+lid whole: no mount hole or flange pocket, no `stack_lidar_mount`, no lid plug. The front piece's lid lap runs the
+full width (seam cross-section 335 → 470 mm²). The eye bump also stops clearing the mount, so its back face stays
+closed. The OLED sits on the rear wall. Setting it true brings back the opening, the mount and the plug unchanged.
+
 **Lid plug** (`lid_plug.py`, `LidPlug`, exported as `cad/print/hood/lid_plug.stl` when the centre LiDAR mount's
-opening exists). With no LiDAR the owner kept the opening and asked for a plug that holds the OLED (2026-12-20). The
+opening exists, `stack.lidar_hole`). With no LiDAR the owner kept the opening and asked for a plug that holds the OLED (2026-12-20). The
 body is the LiDAR pad outline (0.4 inside the hole, flush with the lid), plus a 3 mm lip on the lid's top, trimmed 0.5
 behind the eye bump's back face. Four snap hooks sit one at the middle of each long edge (`hook_min_edge` 24); the 19.2 edges are
 left out, as hooks there would flex into the board. The OLED is display up at `oled_xy` (2, 0), on two M2.5 standoffs, in the
@@ -219,6 +234,21 @@ render is exploded. Serve the viewer folder, then open http://localhost:8765:
 ```powershell
 python -m http.server 8765 --directory cad/out/viewer
 ```
+
+For the robot as it is built now (driver plate, sealed hood, no LiDAR, no Pi Zero, no top window), explode that
+config:
+
+```powershell
+python cad/explode.py --config cad/config/hood_driver_plate.yaml
+```
+
+With the driver plate on, the plate and everything on it lift with the shell. The two hood pieces part at the
+seam, each carrying the sensors mounted in it. With `stack.lidar_hole` on, the lid plug and its OLED lift out
+between them. The roof spacer rings show under each piece's bosses. The LiDAR and the Pi Zero 2 W are left out:
+neither is fitted yet. The config still builds them, so the hood's fit check keeps room for them. The shell's smoked
+top window is no longer used either, so it is left out too. The base model keeps it, because `validate.py` checks
+the chassis against the vendor STL. The viewer groups these parts as `plate`, `hood` and `sensors`. It frames the
+camera on the exploded model and always loads fresh files, so a rebuild shows on a plain reload.
 
 `measure_vendor.py` prints every hole, slot and notch of the vendor STL's aluminium panels (section at
 mid-thickness, circle fit). With `--outlines` it regenerates [`outlines.py`](wave_rover_cad/outlines.py).

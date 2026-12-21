@@ -97,7 +97,8 @@ I²C posts (4.0 | 19.2, −2 | −36).
 - The wiring under the board has not been checked again since the posts were raised to 16 mm.
 - The standoffs' hex size (5 mm across flats), their top thread, and the Ø2.5 self-tap pilot are assumptions ⚠️.
 - The sensor hood was laid out round the old expansion plate. Reworked for this plate on 2026-12-20
-  (`cad/config/hood_driver_plate.yaml`, print files in `cad/print/hood/`): the rear wall moved back 2.1 mm, the two
-  rear roof screws were replaced by two 50 mm brass standoffs on this plate's **rear ears** (they take the place of those
-  two ears' M3 × 6 screws) with the rear piece screwed down onto them, and the OLED moved up clear of the Pi. Fit-checked
-  in CAD only ⚠️.
+  (`cad/config/hood_driver_plate.yaml`, print files in `cad/print/hood/`): the rear wall moved back 2.1 mm and the
+  OLED moved up clear of the Pi. The rear piece was first held by two 50 mm standoffs on this plate's rear ears. Since
+  2026-12-21 (owner: no screws from above, standoffs removed) all four roof screws go up from under the roof, so the
+  ears keep their M3 × 6. The rear pair of bosses sits under this plate and stops 0.5 mm short of its underside.
+  Fit-checked in CAD only ⚠️.

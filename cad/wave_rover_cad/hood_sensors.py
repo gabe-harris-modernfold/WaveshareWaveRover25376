@@ -179,7 +179,7 @@ def oled_frame(p: Params) -> Frame:
     s = p.sensors
     from shapely.geometry import Polygon
     x_in = Polygon(_stack().wrap_outline(p)).bounds[0] + p.stack.wrap_t
-    z = s.oled_z_posts if _stack().rear_posts(p) else s.oled_z
+    z = s.oled_z_posts if _stack().rear_wall_back(p) else s.oled_z
     return Frame((x_in + s.oled_gap, 0.0, z), (0, -1, 0), (0, 0, 1))
 
 
@@ -243,12 +243,15 @@ def _envelope(p: Params, lift: float = 1.0) -> cq.Shape:
     return body.cut(ahead)
 
 
-def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape:
-    """Vertical screwdriver paths over the two front roof screws: nothing may stand in them, inside or out."""
+def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape | None:
+    """Vertical screwdriver paths over the two front roof screws: nothing may stand in them, inside or out. None when
+    the screws go in from below (stack.screws_from)."""
     s = p.stack
     zr = _stack().roof_top(p) + s.seal_boss[1]
-    return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1))
-                      for x, y in _stack().seal_screw_xy(p) if x > 0])
+    xy = [(x, y) for x, y in _stack().access_xy(p) if x > 0]
+    if not xy:
+        return None
+    return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1)) for x, y in xy])
 
 
 def _radar_boss(p: Params) -> cq.Shape:
@@ -390,7 +393,8 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
         cuts.append(f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view))
         cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + pilot_end) for a, bb in oled.hole_centres(b)]
-    cuts.append(driver_paths(p))
+    if driver_paths(p) is not None:
+        cuts.append(driver_paths(p))
     return cuts
 
 
@@ -415,10 +419,10 @@ def _eye_outline(p: Params, grow: float) -> tuple[float, float, float, float]:
 def _eye_keepout(p: Params) -> cq.Shape:
     """What the bump must stay out of: the roof-screw driver paths and the LiDAR mount's clearance."""
     st = _stack()
-    k = [driver_paths(p)]
-    if st.centre_mount(p):
+    k = [d for d in (driver_paths(p),) if d is not None]
+    if st.lidar_hole(p):   # closed lid: the bump stays whole, or its back face would open over the lid
         k.append(st.mount_clearance(p))
-    return union_all(k)
+    return union_all(k) if k else None
 
 
 SLEEVE = 1.0     # wall of the sleeves round the driver paths through the eye bump
@@ -495,8 +499,10 @@ def eye_plinth(p: Params) -> cq.Shape:
     # 1.46 from a path, the sleeve takes 1.0 of that); it runs down through the slope skin
     zb = -s.eye_proud - 1.5
     big = 200.0
-    sleeves = driver_paths(p, SLEEVE).intersect(outer).intersect(f.box(-big, big, -big, big, zb, big))
-    return union_all([shell, sleeves]).cut(_eye_keepout(p))
+    paths, keep = driver_paths(p, SLEEVE), _eye_keepout(p)
+    if paths is not None:
+        shell = union_all([shell, paths.intersect(outer).intersect(f.box(-big, big, -big, big, zb, big))])
+    return shell.cut(keep) if keep is not None else shell
 
 
 def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
@@ -513,7 +519,8 @@ def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
     hollow = _eye_inner(p).intersect(f.box(-big, big, -big, big, zb - 1.5, z_in))
     hollow = union_all([hollow, f.box(i0, i1, j0, j1, zb - 1.5, z_in)])   # the board's own space, whatever the taper
     hollow = hollow.cut(union_all(_eye_bosses(p, pcb, z_in + 1)))       # the bosses stand from the board up to the skin
-    hollow = hollow.cut(driver_paths(p, SLEEVE))                         # and the sleeves round the driver paths
+    if driver_paths(p) is not None:
+        hollow = hollow.cut(driver_paths(p, SLEEVE))                     # and the sleeves round the driver paths
     if s.radar:
         hollow = hollow.cut(_radar_boss(p))                              # and the radar's screw boss
     z_led = pcb + s.eye_board[3] + s.clr
