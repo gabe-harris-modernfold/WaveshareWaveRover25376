@@ -184,7 +184,7 @@
 <circle cx="1109" cy="281" r="5.5" class="hole"/>
 <circle cx="1331" cy="281" r="5.5" class="hole"/>
 <text x="1120" y="114" class="xs b" >INA219 #1 · front left</text>
-<text x="1120" y="130" class="xs" >address 0x40: A0 open, A1 open</text>
+<text x="1120" y="130" class="xs" >address 0x48: A0 open, A1 wired to SDA</text>
 <rect x="1122" y="152" width="46" height="40" rx="2" class="chip" />
 <text x="1145" y="206" class="xs" text-anchor="middle" >INA219</text>
 <rect x="1220" y="240" width="52" height="20" rx="2" class="box" fill="#f2f2f2"/>
@@ -465,8 +465,8 @@
 <text x="824" y="1430.0" class="xs" text-anchor="end" >+y left</text>
 <rect x="1230" y="1240" width="500" height="330" rx="6" class="note" />
 <text x="1246" y="1264" class="t b" >Before power-on</text>
-<text x="1246" y="1288" class="xs" >1. Set the addresses with the A0/A1 pads: #1 0x40, #2 0x41, #3 0x44, #4 0x45.</text>
-<text x="1246" y="1309" class="xs" >   0x42 is the driver board's own INA219; keep it clear.</text>
+<text x="1246" y="1288" class="xs" >1. Set the addresses: #1 0x48 (A1 wired to SDA), #2 0x41, #3 0x44, #4 0x45.</text>
+<text x="1246" y="1309" class="xs" >   0x40 is the speech module, 0x42 the driver board's INA219; keep both clear.</text>
 <text x="1246" y="1330" class="xs" >2. Pull-ups: wire everything, power off, measure SDA and SCL to 3V3. About 1.5 kΩ</text>
 <text x="1246" y="1351" class="xs" >   or more: keep them all. Under: take the two 10 k off one sensor at a time.</text>
 <text x="1246" y="1372" class="xs" >3. Each sensor sits in one motor lead: bridge → Vin+ → shunt → Vin− → motor.</text>

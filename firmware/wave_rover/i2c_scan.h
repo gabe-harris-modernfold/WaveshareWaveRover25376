@@ -17,6 +17,7 @@ const I2cKnown I2C_KNOWN[] = {
   {0x30, "tof"},      // DFRobot SEN0628 8x8 ToF (P1)
   {0x39, "spec"},     // AS7341 spectral sensor (P1)
   {0x3C, "oled"},     // SSD1306 128x32 OLED (on board)
+  {0x40, "speech"},   // DFRobot DFR0760 speech synthesis module, I2C mode (P1)
   {0x42, "ina219"},   // INA219 battery monitor (on board)
   {0x50, "eyes"},     // JD RGB eyes (P1)
   {0x69, "thermal"},  // AMG8833 thermal array, AD0 high (P1)

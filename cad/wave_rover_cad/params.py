@@ -1017,6 +1017,126 @@ class I2CHubBoard:
 
 
 @dataclass
+class SpeechSynthBoard:
+    """DFRobot Gravity: Text to Speech Voice Synthesizer Module (DFR0760), the owned board. Wired to the ESP32 I²C
+    bus at 0x40 (owner 2026-12-21) but not mounted, so not placed on the rover yet; `cad/speech_synth.py` builds it on
+    its own.
+
+    Board frame: origin at the board centre on the TOP face (silkscreen side), +z out of it, +y away from the Gravity
+    socket (socket edge at -y). Looking at the top face with the socket at the bottom: D/T, C/R, GND, VCC from left to
+    right (-x to +x), the I2C/UART slide switch at the left, the AOP/AON pads at the right.
+
+    Source: DFRobot dimension drawing DFR0760_gravity-speech-synthesis-module_dimension_V2.0.pdf (linked from the V2.0
+    wiki, but its title block and silkscreen say V1.0, dated 2021-01-05). Outline, holes and PCB thickness are
+    dimensioned there. Everything else was measured off the PDF's vector paths, scaled by the dimensioned 25.0 × 30.0
+    hole spacing (13.18 pt/mm), so x/y positions are good to about ±0.05 mm. Heights are not in the drawing: ⚠️.
+    The owner's board is called v2.2 ⚠️: check the outline against it.
+    """
+
+    size: tuple[float, float] = (32.0, 37.0)   # x, y. Drawing (DFRobot's product page says 42 × 32: the drawing wins)
+    pcb_t: float = 1.6              # drawing title block
+    corner_r: float = 1.75          # drawing vectors (corner arcs Ø3.5)
+    hole_d: float = 3.1             # drawing vectors (M3 clearance)
+    hole_spacing: tuple[float, float] = (25.0, 30.0)   # x, y, centred. Drawing (dimensioned)
+    ring_d: float = 6.0             # drawing vectors: pad ring round each hole (both faces ⚠️)
+    # speaker: round, centred in x, Ø23.0 outline on the top silkscreen, 7 × Ø1.0 holes in a hex cluster under its
+    # centre, + and − wire pads (Ø2.2) at x ±4.9 on the same line (+ at -x)
+    speaker_d: float = 23.0         # drawing vectors
+    speaker_y: float = 6.87         # drawing vectors
+    speaker_h: float = 4.5          # ⚠️ typical 23 mm micro speaker; not in the drawing
+    speaker_face: str = "top"       # owner 2026-12-20: on the top face, with the socket and switch
+    vent_d: float = 1.0             # drawing vectors
+    vent_pitch: float = 1.4         # drawing vectors (hex cluster: centre + 6 round it)
+    spk_pad_x: float = 4.9          # drawing vectors, ± from the centre line
+    spk_pad_d: float = 2.2          # drawing vectors
+    # AOP/AON: two Ø1.5 pads at the right edge (AON above AOP)
+    aout_x: float = 14.28           # drawing vectors
+    aout_y: tuple[float, float] = (5.15, 7.68)   # AOP, AON. Drawing vectors
+    aout_d: float = 1.5             # drawing vectors
+    # Gravity socket: 4-pin 2.0 mm side-entry, opening at the -y edge. Outline x ±6.0, y -18.37 .. -10.77 (12.0 × 7.6)
+    conn_pins: tuple[str, ...] = ("D/T", "C/R", "GND", "VCC")   # -x to +x, drawing silkscreen
+    conn_pitch: float = 2.0         # drawing vectors (pins at x -3, -1, 1, 3)
+    conn_x: tuple[float, float] = (-6.0, 6.0)     # drawing vectors
+    conn_y: tuple[float, float] = (-18.37, -10.77)   # drawing vectors (open face 0.12 inside the board edge)
+    conn_h: float = 4.8             # ⚠️ PH2.0-style side-entry body height; not in the drawing
+    plug: bool = True               # draw the Gravity plug in the socket and its wire stubs
+    plug_out: float = 5.0           # ⚠️ how far the mated plug stands out past the board edge
+    wire_stub: float = 8.0          # ⚠️ straight wire before the bend; a mount needs this much clear past the edge
+    wire_d: float = 1.1             # ⚠️
+    # I2C/UART slide switch (I2C at -x, UART at +x on the silkscreen): body outline, 3 pads above and 3 below
+    switch_x: tuple[float, float] = (-14.38, -7.18)   # drawing vectors
+    switch_y: tuple[float, float] = (-8.25, -4.75)    # drawing vectors
+    switch_h: float = 1.5           # ⚠️ typical SMD slide switch body
+    knob: tuple[float, float, float] = (1.4, 1.15, 1.0)   # x, y from the drawing's filled knob; height above the body ⚠️
+    knob_x: tuple[float, float] = (-13.0, -11.5)   # knob centre x at the I2C and UART ends ⚠️ (drawing shows one)
+    mode: str = "I2C"               # which way the knob is drawn: "I2C" or "UART"
+    # back face (-z): the synthesis chip, amplifier and passives. Not in the drawing: one keep-out slab ⚠️ until the
+    # owner's board is looked at
+    back_keepout: tuple[float, float, float] = (19.0, 24.0, 2.0)   # x, y, h, centred, clear of the Ø6 hole rings
+    #                                 so standoffs can land on them ⚠️
+
+
+@dataclass
+class C4002Board:
+    """DFRobot Fermion C4002 24 GHz mmWave presence sensor (SEN0691), the owned board. Not placed on the rover yet
+    (role and bus not decided, docs/bom.md); `cad/c4002.py` builds it on its own.
+
+    Board frame: origin at the board centre on the ANTENNA face (the face the radar looks out of), +z out of it, +y
+    away from the header edge (header at -y). Looking at the antenna face with the header at the bottom: VIN, GND, RX,
+    TX, OUT from -x to +x, the TX patch top right, the RX patch bottom left, the RUN/OUT LEDs right of centre.
+
+    Source: DFRobot publishes no dimension drawing. Everything in x/y was measured off the wiki's pinout render
+    (https://wiki.dfrobot.com/SKU_SEN0691_C4002_mmWave_Motion_and_Static_Presence_Module, the 552 × 635 PNG), which is
+    a straight top view: the 22 × 26 mm outline (product page) and the 2.54 mm header pitch give the same 27.8 px/mm
+    to 0.2 %, so positions are good to about ±0.1 mm. ⚠️ all the same: check against the board. Heights, PCB thickness
+    and everything on the back are not published: ⚠️.
+    """
+
+    size: tuple[float, float] = (22.0, 26.0)   # x, y. Product page; matches the render
+    pcb_t: float = 1.0              # ⚠️ not published (thin radar boards are often 0.8–1.0; the SEN0610 model uses 1.6)
+    corner_r: float = 2.0           # render (arc fitted to the outline), concentric with the two holes
+    # two mounting holes in the corners at the header edge (none at the top edge)
+    hole_d: float = 2.0             # render: 1.8–2.05 between the ring's inner edges, so M2 ⚠️ (an M2 screw passes
+    #                                 Ø2.2; drill or ream to Ø2.2 if it binds)
+    hole_x: float = 9.0             # ± from the centre line: 2.0 from each side edge (render)
+    hole_from_header_edge: float = 2.0   # render
+    ring_d: float = 3.6             # render: plated ring, both faces ⚠️ (back not shown)
+    # 5-pin header: 2.54 mm pitch, centred (RX on the centre line), between the holes, 1.5 from the edge
+    pins: tuple[str, ...] = ("VIN", "GND", "RX", "TX", "OUT")   # -x to +x seen from the antenna face (silkscreen)
+    pitch: float = 2.54
+    row_from_header_edge: float = 1.5   # render
+    pad_d: float = 1.55             # render
+    pin_hole_d: float = 1.0         # ⚠️ standard for 0.64 mm square pins (render shows ≈0.6 lit, the rest shaded)
+    # header strip: supplied loose. "back" = body on the back, long pins pointing back (the antenna face stays flat for
+    # a window); "front" = body on the antenna face; "none" = bare pads
+    header: str = "back"
+    header_body_h: float = 2.5      # standard pin-header plastic body
+    pin: tuple[float, float, float] = (0.64, 6.0, 1.0)   # square pin side, length past the body, stub past the far face
+    solder_d: float = 1.5           # solder cone base Ø on the far face
+    plug: bool = True               # draw a 1 × 5 Dupont housing on the pins (what a mount must leave room for)
+    plug_h: float = 14.0            # standard 1-row Dupont housing length; the wires leave its end straight
+    # antenna face (+z): two patch antennas, each on a light keep-out panel in the solder mask. Keep metal and
+    # conductive or carbon-filled plastic off them; plain PETG over them is fine (the C4001 sits behind the hood wall)
+    tx_panel: tuple[float, float, float, float] = (2.59, 9.51, 3.10, 11.16)    # x0, x1, y0, y1 (render, upper right)
+    rx_panel: tuple[float, float, float, float] = (-9.36, -2.63, -7.35, 0.47)  # render, lower left
+    tx_patch: tuple[float, float, float, float] = (3.75, 8.57, 4.32, 9.47)     # render: gold patch + feed bar
+    rx_patch: tuple[float, float, float, float] = (-8.53, -3.67, -5.98, -0.83)
+    # small parts on the antenna face: (name, x, y, lx, ly, h) from the board centre. x/y render; heights ⚠️
+    front_parts: tuple[tuple[str, float, float, float, float, float], ...] = (
+        ("led_run", 4.43, -3.93, 1.6, 0.8, 0.6),     # red RUN LED (0603)
+        ("led_out", 4.42, -6.09, 1.6, 0.8, 0.6),     # red OUT LED (0603)
+        ("part_grey", 4.47, -1.52, 2.1, 1.5, 0.9),   # grey body (inductor or crystal ⚠️)
+        ("r_run", 1.86, -3.97, 1.4, 0.7, 0.45),      # 0402 pairs left of the LEDs
+        ("r_out", 1.86, -6.10, 1.4, 0.7, 0.45),
+        ("c_a", 1.86, -0.97, 1.4, 0.7, 0.45),
+        ("c_b", 1.86, -2.31, 1.4, 0.7, 0.45),
+    )
+    # back face (-z): radar SoC, MCU, regulator and passives. Not shown anywhere: one keep-out slab ⚠️ until the owner's
+    # board is looked at. Kept inside the holes and clear of the header pads
+    back_keepout: tuple[float, float, float, float, float] = (-8.5, 8.5, -8.6, 11.0, 1.5)   # x0, x1, y0, y1, h ⚠️
+
+
+@dataclass
 class DriverPlate:
     """Printed PETG plate on the four brass standoffs in the deck's 86 × 58 expansion-plate holes (Ø2.05, M2.5 tapped).
     It carries the General Driver for Robots, mounted as stock but higher (components DOWN, the 2 × 20 headers' pins UP,
@@ -1156,6 +1276,8 @@ class Params:
     amg8833: AMG8833Board = field(default_factory=AMG8833Board)
     oled: OLEDBoard = field(default_factory=OLEDBoard)
     i2c_hub: I2CHubBoard = field(default_factory=I2CHubBoard)
+    speech: SpeechSynthBoard = field(default_factory=SpeechSynthBoard)
+    c4002: C4002Board = field(default_factory=C4002Board)
     sensors: HoodSensors = field(default_factory=HoodSensors)
     lid_plug: LidPlug = field(default_factory=LidPlug)
     driver_plate: DriverPlate = field(default_factory=DriverPlate)

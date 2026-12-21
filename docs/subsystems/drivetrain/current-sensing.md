@@ -115,7 +115,9 @@ to VS+ only**, so the pad-only addresses are:
 
 - **Pi bus 3:** 0x41 is the UPS INA219 and 0x42 is not on this bus, so only **0x40, 0x44, 0x45** are free with pads alone.
   The fourth needs the A1-to-SDA wire (0x48), or put all four on the ESP32 bus instead. Check your breakout's pads first ⚠️.
-- **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), so **0x40, 0x41, 0x44, 0x45** work with pads only.
+- **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), but 0x40 is the DFR0760 speech module (on the bus since
+  2026-12-21), so pads give only **0x41, 0x44, 0x45**; the fourth is 0x48 (A1-to-SDA wire). The
+  [motor card](motor-card.md) uses FL 0x48, FR 0x41, RL 0x44, RR 0x45.
 - Never use 0x41 on Pi bus 3 or 0x42 on the ESP32 bus.
 
 ### Which bus
@@ -123,7 +125,7 @@ to VS+ only**, so the pad-only addresses are:
 | Option | Use when | Notes |
 |---|---|---|
 | **Pi Zero 2 W software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) | Monitoring and logging on the server; no firmware change | Power the modules from **3.3 V**. Bus 3 is already busy (0x2A/0x30/0x39/0x41/0x50/0x69, open question 17); poll the four INA219s at **10–20 Hz** and keep the SEN0628 ToF first in priority. **Never `i2c-1`** |
-| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x3C, 0x42, 0x6B, 0x77: the 0x40/0x44/0x45/0x48 set does not clash. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
+| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40 (speech), 0x42, 0x50, 0x69, 0x6B (bus scan 2026-12-21): use 0x41/0x44/0x45/0x48. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
 
 Recommended: start on **Pi bus 3** (zero firmware work). Move to the ESP32 bus when the reflex layer is written.
 

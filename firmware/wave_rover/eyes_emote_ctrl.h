@@ -1,17 +1,17 @@
 // JD RGB Eyes emote engine on the ESP32: timing, I2C writes and {"T":154}. Project addition, see CHANGES.md.
-// The engine itself (21 emotes, blending, auto emote) is eyes_emote.h, shared with the PC simulator.
+// The engine itself (22 emotes, blending, auto emote) is eyes_emote.h, shared with the PC simulator.
 //
 // {"T":154}                       report only
 // {"T":154,"auto":0|1}            auto emote off / on (on at boot): the rover picks the emote from what it is doing
-// {"T":154,"e":1..21}             show an emote (or "name":"happy"). With auto on it holds for "ms" (default 6000,
+// {"T":154,"e":1..22}             show an emote (or "name":"happy"). With auto on it holds for "ms" (default 6000,
 //                                 0 = until the next T:154 that changes it) and auto then carries on; with auto off
 //                                 it stays. The emote keeps animating either way.
 // {"T":154,"on":0|1}              0: engine off and the eyes dark; 1: engine on again
 // {"T":154,"br":0..100}           master brightness, percent (100 at boot)
 // {"T":154,"fl":0|1}              light flashes off / on (on at boot), see below
-// {"T":154,"flash":1..7}          play one light flash now (or a name: pop, heartbeat, triple, swell, flicker, fade,
-//                                 landing)
-// {"T":154,"list":1}              adds "names": the 21 emote names in id order, and "flashes": the 7 flash names
+// {"T":154,"flash":1..8}          play one light flash now (or a name: pop, heartbeat, triple, swell, flicker, fade,
+//                                 landing, twinkle)
+// {"T":154,"list":1}              adds "names": the 22 emote names in id order, and "flashes": the 8 flash names
 // Reply: {"T":1013,"ok":1,"on":1,"auto":1,"e":7,"name":"scanning","why":"cruising","br":100,"present":1,"nack":0,
 //         "fl":1,"fln":3,"led":1}
 //        "nack" counts LED writes the eyes did not acknowledge since boot.
@@ -29,13 +29,14 @@
 // (10 s after five in a row) before it tries again, so a missing or stuck module cannot stall loop().
 // Nothing here blocks or touches the motors.
 //
-// Light flashes: auto emote also marks the moments it notices (a bump, a hello, the link dropping, low battery...)
-// with a short pattern on the two white LEDs of the AS7341 spectral board, at most 20 mA (AS_LED_MAX_MA). The
-// patterns and where they fire are in eyes_emote.h ("light flashes"). They run only with auto emote on, the eyes
-// engine on and no emote held by hand; "fl":0 switches them off. A level change is three short writes (about 1 ms).
-// Picked up: while it is off the ground auto emote shows "alarmed" (flashing red crosses) over everything else, and
-// when it is set down the "landing" flash fires on these LEDs straight away (eyes_emote.h, emoAutoStep). Both come
-// from the IMU samples fed below, so they need the wheels stopped; neither runs with an emote held by hand.
+// Light flashes: a short pattern on the two white LEDs of the AS7341 spectral board, at most 20 mA (AS_LED_MAX_MA).
+// Auto emote fires one only with its "sparkle" moments (golden glittering eyes, at least 2 min apart, only with
+// somebody in view: "sparkling for you"); events show on the eyes alone. Patterns and rules are in eyes_emote.h ("light flashes").
+// They run only with auto emote on, the eyes engine on and no emote held by hand; "fl":0 switches them off. A level
+// change is three short writes (about 1 ms).
+// Picked up: while it is off the ground auto emote shows "alarmed" (flashing red crosses) over everything else, until
+// it is set down (eyes_emote.h, emoAutoStep). That comes from the IMU samples fed below, so it needs the wheels
+// stopped, and it does not run with an emote held by hand.
 // Spectral readings stay clean: a flash ends a poller reading in flight (it is taken again straight after), the
 // poller waits while a pattern plays, and T:149 switches the LEDs off for its own reading.
 
@@ -213,7 +214,7 @@ void eyesEmoteCmd(JsonDocument& cmd) {
   int e = 0;
   if (!cmd["e"].isNull()) {
     e = cmd["e"] | -1;
-    if (e < 1 || e > EMO_COUNT) { eyesEmoteError("e: 1..21"); return; }
+    if (e < 1 || e > EMO_COUNT) { eyesEmoteError("e: 1..22"); return; }
   } else if (cmd["name"].is<const char*>()) {
     e = emoByName(cmd["name"]);
     if (e < 1) { eyesEmoteError("name: not an emote (list:1 names them)"); return; }
@@ -229,7 +230,7 @@ void eyesEmoteCmd(JsonDocument& cmd) {
   if (!cmd["fl"].isNull() && fl != 0 && fl != 1) { eyesEmoteError("fl: 0 or 1"); return; }
   if (!cmd["flash"].isNull()) {
     flash = cmd["flash"].is<const char*>() ? emoFlashByName(cmd["flash"]) : (cmd["flash"] | -1);
-    if (flash < 1 || flash > FL_COUNT) { eyesEmoteError("flash: 1..7 or a name (list:1 names them)"); return; }
+    if (flash < 1 || flash > FL_COUNT) { eyesEmoteError("flash: 1..8 or a name (list:1 names them)"); return; }
     if (emoFlash.kind || emoFlash.cool > 0) { eyesEmoteError("flash: one is playing"); return; }
   }
 

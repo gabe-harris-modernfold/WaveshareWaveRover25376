@@ -275,7 +275,7 @@
 <text x="700" y="757" class="xs" >toggle at boot: scope it ⚠️</text>
 <rect x="1060" y="83" width="390" height="180" rx="6" class="mod" />
 <text x="1072" y="101" class="xs b" >INA219 breakout #1 front left (CJMCU)</text>
-<text x="1072" y="115" class="xs b" fill="#8a3ac9">address 0x40 (both pads open)</text>
+<text x="1072" y="115" class="xs b" fill="#8a3ac9">address 0x48 (A1 wired to SDA, A0 open)</text>
 <polygon points="1020,215 1012,207.0 985,207.0 985,223.0 1012,223.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
 <text x="1009" y="219" class="s b" text-anchor="end" fill="#c06a00">MA1</text>
 <path d="M1020 215 L1150 215" class="thin"/>
@@ -512,10 +512,10 @@
 <text x="46" y="1148" class="xs" >A wheel that runs backwards: swap its two motor wires.</text>
 <rect x="560" y="860" width="410" height="310" rx="6" class="note" />
 <text x="576" y="884" class="t b" >I²C bus (ESP32 IO32/IO33, 3.3 V)</text>
-<text x="576" y="908" class="xs" >#1 0x40 · #2 0x41 · #3 0x44 · #4 0x45 (A0 adds 1, A1 adds 4).</text>
-<text x="576" y="926" class="xs" >Already on the bus: 0x42 is the driver board's INA219.</text>
-<text x="576" y="944" class="xs" >The DFR0760 speech module is also 0x40: if it ever joins</text>
-<text x="576" y="962" class="xs" >this bus, move #1 to 0x48 (A1 to SDA).</text>
+<text x="576" y="908" class="xs" >#1 0x48 · #2 0x41 · #3 0x44 · #4 0x45 (A0 adds 1, A1 adds 4).</text>
+<text x="576" y="926" class="xs" >Already on the bus: 0x40 DFR0760 speech, 0x42 driver INA219.</text>
+<text x="576" y="944" class="xs" >#1 cannot use 0x40, so wire its A1 to SDA for 0x48</text>
+<text x="576" y="962" class="xs" >(pads alone give only 0x40, 0x41, 0x44, 0x45).</text>
 <text x="576" y="980" class="xs" ></text>
 <text x="576" y="998" class="xs" >Each breakout carries two 10 k pull-ups (2.5 k for four), on</text>
 <text x="576" y="1016" class="xs" >top of the bus's own. Measure SDA and SCL to 3V3, power off:</text>

@@ -157,7 +157,9 @@ def sensor_power(amg: bool | None = None, as7341: bool | None = None, rad: bool 
     amg AMG8833 sleep, as7341 AS7341 LEDs off + power off, rad C4001 stop, oled SSD1306 display + charge pump off,
     imu QMI8658C + AK09918C off (r/p/y and the raw values freeze), ina INA219 power-down (v freezes),
     eyes JD eyes: tired, sleepy, tired, sleepy, asleep (about 12 s, the reply's "wind" ms), then dark with the emote
-    engine off (as eyes_engine(on=False)); any eyes command during or after lights them again.
+    engine off (as eyes_engine(on=False)); any eyes command during or after lights them again. eyes=True plays
+    a wake-up (sleepy, surprised, curious, happy, about 9 s, the reply's "wake" ms) and restarts auto emote's idle
+    clock, also when the eyes are already on.
     Arguments left as None keep their state; with none given the board only reports. While off, T:149/150/151
     reply err -7, the T:152 poller skips the sensor, and T:1001/T:1012 list it under "off". RAM only: all on
     after a reset. The SEN0628 ToF has no low-power mode, so there is no tof argument (the firmware refuses
@@ -260,11 +262,11 @@ def eyes_animation(frames: list, ms: int = 100, loops: int = 0, force: bool = Fa
     return cmd
 
 
-# The emote engine's 21 emotes, id 1-21 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
+# The emote engine's 22 emotes, id 1-22 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
 EYES_EMOTES = ("calm", "happy", "excited", "love", "curious", "thinking", "scanning", "focused", "surprised", "startled",
-               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined", "alarmed")
-# Light flashes on the AS7341 board's white LEDs, ids 1-7 (firmware eyes_emote.h FL_NAME)
-EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade", "landing")
+               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined", "alarmed", "sparkle")
+# Light flashes on the AS7341 board's white LEDs, ids 1-8 (firmware eyes_emote.h FL_NAME)
+EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade", "landing", "twinkle")
 
 
 def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_ms: int | None = None,
@@ -272,13 +274,13 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 flashes: bool | None = None, flash: int | str | None = None) -> Cmd:
     """JD RGB Eyes emote engine (T:154, replies T:1013). Project firmware only. With no arguments it only reports.
 
-    emote: 1-21 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
+    emote: 1-22 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
     0 = until changed) and auto then carries on; with auto off it stays.
     auto: True lets the rover pick the emote from what it is doing (the boot default), False stops that.
     on: False switches the engine off and the eyes dark, True switches it back on.
     brightness: master brightness, 0-100 percent.  names: ask for the list of emote names in the reply.
     flashes: False stops auto emote flashing the AS7341 board's white LEDs at the moments it notices, True (the
-    boot default) allows it.  flash: play one light flash now, 1-7 or a name from EYES_FLASHES."""
+    boot default) allows it.  flash: play one light flash now, 1-8 or a name from EYES_FLASHES."""
     cmd: Cmd = {"T": 154}
     if emote is not None:
         if isinstance(emote, str):

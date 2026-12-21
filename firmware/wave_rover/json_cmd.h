@@ -49,6 +49,10 @@
 // {"T":1017,"s":"tof","now":123456,"cols":["t","d"],"n":150,"more":0,"rows":[[93656,[64 mm]],...]}
 #define FEEDBACK_SENSOR_HIST 1017
 
+// Speech module status (project addition, see speech.h)
+// {"T":1018,"ok":1,"st":"talk","left":120,"q":1024,"err":0}
+#define FEEDBACK_SPEECH 1018
+
 
 
 // ---===< EoAT type settings. >===---
@@ -448,6 +452,10 @@
 // 30 s history of each sensor, read by sensor (project addition, see sensor_hist.h)
 // {"T":158}  {"T":158,"s":"tof"}  {"T":158,"s":"imu","since":123456,"n":50}  {"T":158,"clr":1}
 #define CMD_SENSOR_HIST 158
+
+// DFR0760 speech synthesis module on P1 (project addition, see speech.h)
+// {"T":159,"say":"Hello."}  {"T":159,"v":5,"s":4}  {"T":159,"stop":1}  {"T":159}
+#define CMD_SPEECH 159
 
 
 // append a new step at the end of the mission, using the step input.

@@ -64,8 +64,10 @@ The same circuit as a schematic (nets of the same name connect):
 
 Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → motor M− → back to the bridge.
 
-- **Addresses (ESP32 bus):** FL 0x40, FR 0x41, RL 0x44, RR 0x45, by the A0/A1 pads. All are free on that bus (0x42 is
-  the driver board's INA219). The DFR0760 speech module is also 0x40: if it ever joins this bus, move FL to 0x48 (A1 wired to SDA).
+- **Addresses (ESP32 bus):** FL **0x48** (A1 wired to SDA, A0 open), FR 0x41, RL 0x44, RR 0x45 (A0/A1 pads). 0x40 is
+  taken: the DFR0760 speech module is on the bus there (bus scan 2026-12-21) and its address is not settable ⚠️, so
+  FL moved off it. 0x42 is the driver board's INA219. Pads alone give only 0x40/0x41/0x44/0x45, so FL needs one short
+  wire from its A1 pin to SDA (check the CJMCU pad layout first ⚠️).
 - **Pull-ups:** measure first. With everything on the bus and the power off, measure SDA and SCL to 3V3. About
   1.5 kΩ or more: keep every INA219's two 10 kΩ pull-ups. Under that: take them off one board at a time until it is
   ([how](current-sensing.md#part), open question 17).
@@ -81,7 +83,7 @@ Plan inside the walls, front at the top:
 
 ```
           +y (left)                              -y (right)
- front:   INA FL   (0x40)     TB6612              INA FR   (0x41)
+ front:   INA FL   (0x48)     TB6612              INA FR   (0x41)
  rear:    INA RL   (0x44)     spare: fuse,        INA RR   (0x45)
                               leads to the deck
 ```

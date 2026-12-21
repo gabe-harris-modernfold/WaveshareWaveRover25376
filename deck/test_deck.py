@@ -1769,11 +1769,11 @@ def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
         assert wait(lambda: faces()[-1] == {"T": 154, "e": 1, "auto": 0})
         assert app.control_rows()[rows["face"]][1] == "CALM"
         app.on_hat(-1, 0), app.on_hat(-1, 0)                           # left twice: AUTO, then round to the last one
-        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 21, "auto": 0}])
-        assert app.control_rows()[rows["face"]][1] == "ALARMED"
+        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 22, "auto": 0}])
+        assert app.control_rows()[rows["face"]][1] == "SPARKLE"
         assert app.tap(1000, rd.ROW_Y0 + rows["face"] * rd.ROW_DY + 20)    # a tap on the row: the next one, AUTO again
         assert app.emote == 0 and wait(lambda: faces()[-1] == {"T": 154, "auto": 1})
-        assert len(rd.FACES) == 22 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
+        assert len(rd.FACES) == 23 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
         assert app.drive == (0.0, 0.0) and last_drive(tr) in (None, (0.0, 0.0))    # the face never drives
         app.mode = "settings"
         n = len(faces())

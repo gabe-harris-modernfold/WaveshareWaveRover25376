@@ -4,7 +4,7 @@ A small 3.3 V I²C display of two 3 × 3 RGB LED matrices. It is a display, not 
 for the rover's "face" ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16), BOM upgrade #19).
 
 **Status:** owned and wired on the **ESP32 I²C bus** through the driver board's P1 header, on a Dupont splitter shared
-with the OLED and the SEN0628 ToF (owner, 2026-12-19). It ACKs at 0x50 in the ESP32 bus scan (2026-12-19), and shows the first emote correctly (`{"T":147,"e":1}`, happy: a clean ^ ^, owner 2026-12-19, no NACKs). Not mounted, and the stock firmware never drives it. The project firmware has an [emote engine](#emote-engine-animated-emotes-2026-12-20) with 21 animated emotes (the first 20 flashed 2026-12-20). Every figure below comes from Synthiam and EZ-Robot published documentation (pasted by the owner on 2026-12-16),
+with the OLED and the SEN0628 ToF (owner, 2026-12-19). It ACKs at 0x50 in the ESP32 bus scan (2026-12-19), and shows the first emote correctly (`{"T":147,"e":1}`, happy: a clean ^ ^, owner 2026-12-19, no NACKs). Not mounted, and the stock firmware never drives it. The project firmware has an [emote engine](#emote-engine-animated-emotes-2026-12-20) with 22 animated emotes (all flashed 2026-12-20). Every figure below comes from Synthiam and EZ-Robot published documentation (pasted by the owner on 2026-12-16),
 not from a measurement of a unit ⚠️.
 
 Sources:
@@ -150,9 +150,10 @@ and sets emotes as described here, all 20 emotes were played for 2.5 s each with
 trip is the same with the engine off and with the busiest emote (median 63 ms both ways, 15 samples each). **The owner looked at the eyes on the unit and
 said they look good (2026-12-20)**; no emote was singled out, so that is an overall verdict, not a check of each of the
 20. Pictures in this repo come from the [PC simulator](../../guides/eyes-simulator.md). The auto-emote thresholds are
-still first values to tune on the rover ⚠️. The 21st emote, *alarmed*, and the pick-up / set-down reaction
-([below](#picked-up-and-set-down-2026-12-20)) came later the same day: built and checked in the simulator, firmware
-compiles, **not yet flashed or seen on the unit ⚠️**.
+still first values to tune on the rover ⚠️. Two emotes came later the same day and are flashed too: *alarmed* (the
+pick-up reaction, [below](#picked-up-and-set-down-2026-12-20), tried on the unit) and *sparkle* (the attention
+moment that the light flashes now belong to, [below](#light-flashes-on-the-spectral-boards-leds-2026-12-20); played
+by hand on the unit, the auto moment not yet seen there ⚠️).
 
 **How it works.** An emote is a *pose*, not a list of frames: an eye shape (a brightness for each LED), two colours,
 how much of a moving bright pupil there is, lid droop, breathing depth and rate, blink rate, and a weight for each of
@@ -194,6 +195,7 @@ fades. The level-to-brightness curve of the unit is not measured (`EMO_GAMMA` = 
 | 19 | confused | Mismatched amber and blue eyes looking different ways, glitching | **Link lost**: the heartbeat stopped the motors while driving |
 | 20 | determined | Lowered brow, bright core, pulsing, trembling a little | Wheels over 75 % |
 | 21 | alarmed | Red crosses (X) flashing at about 3 Hz: both together, the eyes in turn, or the two strokes in turn; a dim ember between flashes | **Picked up**: the whole time it is off the ground, over every other emote |
+| 22 | sparkle | Wide golden eyes full of glitter that peaks white, a warm wave through them, the odd wink | **Now and then** (at least 2 min apart) while awake, stopped and content, and **only with somebody in view** (thermal camera): "sparkling for you". With the light flash |
 
 **Auto emote (on at boot).** The rover picks the emote itself, from the PWM last sent to the wheels, the heartbeat,
 the IMU (jolts, turning by hand, being picked up, tilt, upside down), the battery voltage, and, only while the background poller
@@ -222,43 +224,51 @@ a server can still set an emote with `T:154`.
 | `{"T":154,"br":40}` | Master brightness, percent |
 | `{"T":154,"fl":0}` / `{"fl":1}` | Light flashes on the spectral board's LEDs off / on (see below) |
 
-On the Deck: **D-pad left / right** steps AUTO → the 21 emotes ([Rover Deck](../../guides/rover-deck.md)). From Python:
+On the Deck: **D-pad left / right** steps AUTO → the 22 emotes ([Rover Deck](../../guides/rover-deck.md)). From Python:
 `commands.eyes_engine(...)`. `T:147`, `T:148` and `T:153` still draw exactly what they are told and switch the engine
 off while they do; any `T:154` with `on:1`, `auto` or `e` hands the eyes back. The setting is not stored: after a
 power cycle auto emote is on again.
 
-**Light flashes on the spectral board's LEDs (2026-12-20).** Auto emote also marks the *moments* it notices with a
-short pattern on the two white LEDs of the [AS7341 board](../sensors/README.md#as7341-11-channel-spectral-sensor-owned).
-**Status: built and checked in the PC simulator; not yet flashed, so not seen on the unit ⚠️.** Whether this generic
-board's LEDs are wired to the AS7341's LED driver at all is not verified ⚠️: if they are not, nothing lights and
-nothing else changes.
+### Light flashes on the spectral board's LEDs (2026-12-20)
 
-A flash is tied to an event, not to a mood. In `emoAutoStep()` every detected event goes through `emoTransient()`,
-which starts the passing emote; the flash is asked for in the same call. Four standing states that are news (link
-lost, low battery, asleep, upside down) ask for theirs at the point where the standing emote changes. Setting
-the rover down after a pick-up fires *landing* (see [below](#picked-up-and-set-down-2026-12-20)). Idle fidgets
-and everyday states (cruising, obstacle, blocked, dozing) never flash.
+Short patterns on the two white LEDs of the [AS7341 board](../sensors/README.md#as7341-11-channel-spectral-sensor-owned).
+**What a flash means (owner, 2026-12-20): "hey, look at me" or "I'm sparkling for you".** So auto emote fires one only
+with its **sparkle** moment: the eyes go golden and glittering for 4–6.5 s and the light twinkles, swells or beats
+once. Bumps, landings, link loss, low battery and every other event show on the eyes alone. (Earlier the same day the
+light marked each event, which the owner found far too often; then it was spaced 2 min apart; this replaces both.)
+**Status: flashed 2026-12-20; `twinkle` and *sparkle* played by hand on the unit (`fln` counted it, 0 NACKs); nobody
+has yet watched the LEDs light or seen an auto sparkle moment on the unit ⚠️.** Whether this generic board's LEDs are
+wired to the AS7341's LED driver at all is not verified ⚠️: if they are not, nothing lights and nothing else changes.
 
-| # | Flash | What the light does | Fired by |
+**When a sparkle moment comes.** Only with **somebody in view**: the thermal camera sees a warm body right now
+(radar presence alone does not count, nor somebody seen a minute ago). Owner, 2026-12-20: "someone has to be in view
+before a sparkle emote will ever happen". Also only while the rover is awake, stopped and content (the standing emote
+is *calm* or *happy*), not held, nothing else passing, and 20 s after boot. The wait is random, about 2.5 min on
+average and never under 2 min (`EMO_SPARKLE_S`, `EMO_FLASH_SPACING_S`), and it counts down only while somebody is in
+view: alone, it never sparkles and the wait is paused. The eyes look at the person. A warm body appearing ("hello",
+*love*) takes over from a sparkle. The light picks twinkle (about half the time), swell or heartbeat.
+
+| # | Flash | What the light does | Auto uses it |
 |---|---|---|---|
-| 1 | pop | One sharp pop, 80 ms, and a short afterglow | A bump (full); turned by hand (60 %); radar presence appears (35 %) |
-| 2 | heartbeat | A soft pulse, then a stronger one that dies away | A warm body appears ("hello", with *love*) |
-| 3 | triple | Three hard pops, the last held longer | A third bump in about 10 s (with *angry*) |
-| 4 | swell | Comes up and goes down again over about a second | Driving off after 20 s idle; woken from sleep |
-| 5 | flicker | Three uneven stutters, like a failing lamp | Link lost; shaken; turned upside down |
-| 6 | fade | On, then a long fade to dark | Low battery; falling asleep (dim) |
-| 7 | landing | A thud: full at once and falling away, then one small bounce, about 0.5 s | Set down after being picked up |
+| 1 | pop | One sharp pop, 80 ms, and a short afterglow | No (by hand only) |
+| 2 | heartbeat | A soft pulse, then a stronger one that dies away | Sparkle moment (about 1 in 5) |
+| 3 | triple | Three hard pops, the last held longer | No |
+| 4 | swell | Comes up and goes down again over about a second | Sparkle moment (about 1 in 4) |
+| 5 | flicker | Three uneven stutters, like a failing lamp | No |
+| 6 | fade | On, then a long fade to dark | No |
+| 7 | landing | A thud: full at once and falling away, then one small bounce, about 0.5 s | No |
+| 8 | twinkle | Three quick glints at uneven times, the last the brightest, under 1.5 s | Sparkle moment (about half) |
 
 - **Brightness is LED current, not PWM.** The AS7341 sinks the LED current itself: off, or 4 to 20 mA in 2 mA steps
   (nine levels; register 0x74, [datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf)). Both LEDs share the one
   sink, so they always show the same level. 20 mA is the project limit for this board (`AS_LED_MAX_MA`), see the
   [3.3 V note](../sensors/README.md#integration-of-both-both-on-the-esp32-bus-since-2026-12-19). Master brightness (`br`) dims the flashes too.
-- **Variation.** Each play draws its own timing (and, for flicker, its own three levels), so two plays of a pattern
-  differ.
-- **Limits.** A pattern has at most three pulses and lasts under 2 s, 0.6 s of dark follows every pattern, and auto
-  flashes draw on a budget of 5 with one earned back every 8 s. So the light never comes on more than three times in
-  any second, and a rough ride cannot strobe (checked in the simulator, including a run that asks for flashes as fast
-  as they are accepted).
+- **Variation.** Each play draws its own timing (and, for flicker and twinkle, its own levels), so two plays of a
+  pattern differ.
+- **Limits.** A pattern has at most three pulses and lasts under 2 s, and 0.6 s of dark follows every pattern. Auto
+  flashes start **at least 2 minutes apart** (`EMO_FLASH_SPACING_S`, the owner's floor) and draw on a budget of 2 with
+  one earned back every 60 s. Checked in the simulator, including a run that asks for flashes as fast as they are
+  accepted.
 - **When they run.** Only with auto emote on, the eyes engine on and no emote held by hand. `{"T":154,"fl":0}`
   switches them off, `{"fl":1}` on (the boot default, not stored). `{"T":154,"flash":2}` or `"flash":"heartbeat"`
   plays one now, whatever the switch says. From Python: `commands.eyes_engine(flashes=False)`, `eyes_engine(flash="pop")`.
@@ -266,31 +276,40 @@ and everyday states (cruising, obstacle, blocked, dozing) never flash.
   the pattern ends), the poller starts no reading while a pattern plays, and `T:149` switches the LEDs off for its own
   reading. So the Deck's LIGHT card can stall for up to 2 s around a flash but never shows the flash. A level change
   is three short register writes, about 1 ms of bus (estimate, not measured ⚠️).
-- **Simulated day** (`eyes_sim.py timeline`): 21 flashes in the 12-minute scripted day that contains every event.
+- **Simulated** (`test_eyes.py`): the 12-minute scripted day has no light at all (its person is in view only 10 s).
+  In the harness's `company` run (sitting still, a person in view 400 s then gone 400 s, radar on throughout), seeds
+  1, 4 and 7 give 5–8 sparkles in 40 min, every one while the person is in view and at least 2 min apart.
 
 ### Picked up and set down (2026-12-20)
 
-Lift the rover and the eyes turn to **flashing red crosses** (*alarmed*) for as long as it is off the ground; the
-moment it is set down the AS7341 board's white LEDs give one **landing** flash, then the eyes look surprised for a
-second and curious for three. Asked for by the owner (2026-12-20). Everything comes from the IMU samples the emote
-engine already reads every `loop()` pass (`emoImuFeed()`, decided in `emoAutoStep()` in `eyes_emote.h`).
-**Status: simulator and firmware build only; not flashed, and every threshold below is a first estimate ⚠️.**
+Lift the rover and the eyes turn to **flashing red crosses** (*alarmed*) for as long as it is off the ground; when it
+is set down the eyes look surprised for a second and curious for three. Asked for by the owner (2026-12-20), first
+with a *landing* light flash on set-down; that flash was dropped the same day when the light became the sparkle
+moment's alone. Everything comes from the IMU samples the emote engine already reads every `loop()` pass
+(`emoImuFeed()`, decided in `emoAutoStep()` in `eyes_emote.h`).
+
+**On the unit (2026-12-20, owner lifting it, watched over USB serial at about 6 polls a second):**
+- First rule (\|a\| over 1 g + 100 mg without a break for 0.1 s): a tilted lift was caught by the tilt rule 0.6 s
+  after the grab; a straight, level lift was missed (its push came in short bursts). Set-down came 0.5–0.8 s after
+  touchdown, mostly from the rover rocking on its tracks at 3–5 °/s.
+- Second rule (below): **5 of 5 straight lifts caught**, each ending in *set down*; about 0.5–0.7 s from touchdown to
+  *set down* where the log shows the touchdown (the serial poll adds up to 0.16 s). Turning it on the floor still reads as *handled*, not picked up.
+- Measured for the thresholds: on the floor the turn rate read 0.1–0.7 °/s and \|a\| 976–983 mg; held level in a hand
+  0.7–2.5 °/s at its quietest and 15–45 mg of spread between reads.
 
 | Step | Rule (all thresholds `EMO_*` in `eyes_emote.h`) |
 |---|---|
-| Picked up | Wheels not commanded for a second, and one of: \|a\| more than 100 mg above its resting value without a break for 0.1 s (pushed up; a bump rings both ways and is shorter); \|a\| under 400 mg for 60 ms (dropped or thrown); or turned more than 20° from how it last rested while not still, for 0.3 s |
-| While held | *alarmed* over every other emote and passing emote; bumps, shakes and turning by hand are not reported and no other flash fires. `T:1013` `why` reads `picked up` |
-| Set down | Still (turn rate under 3 °/s, no accelerometer axis spreading more than 25 mg in a 40 ms step, \|a\| within 50 mg of rest) for 0.1 s within 0.5 s of a jolt over 80 mg, or still for 1 s (put down gently). Then the *landing* flash, *surprised* ("set down") and *curious* |
-| False alarm | Held for less than 0.6 s: no flash, no surprise |
-| Driving | A drive command ends it at once, with no flash; it is not detected while the wheels are driven (they shake the IMU too much to tell) |
+| Picked up | Wheels not commanded for a second, and one of: upward speed, built up from the acceleration along "down" at rest with gravity taken off and leaking away over 0.5 s, over 0.25 m/s (a bump pushes both ways and adds up to almost nothing); \|a\| under 400 mg for 60 ms (dropped or thrown); or turned more than 20° from how it last rested while not still, for 0.3 s |
+| While held | *alarmed* over every other emote and passing emote; bumps, shakes and turning by hand are not reported and no light flash fires. `T:1013` `why` reads `picked up` |
+| Set down | Not in the first 0.4 s of a hold. Still (mean turn rate under 1.5 °/s, no accelerometer axis spreading more than 20 mg in a 40 ms step, \|a\| within 50 mg of rest) for two 40 ms steps within 0.5 s of a jolt over 80 mg, or still for 1 s (put down gently). Then *surprised* ("set down") and *curious* |
+| False alarm | Held for less than 0.6 s: no surprise |
+| Driving | A drive command ends it at once; it is not detected while the wheels are driven (they shake the IMU too much to tell) |
 
-- The landing flash goes ahead of a pattern already playing and the dark gap after one, and is never refused for the
-  budget. It still needs flashes on (`"fl":1`), auto emote on and no emote held by hand, like the others.
 - Resting \|a\| and attitude are learned whenever the rover is still, so a tilted floor or the boot offsets do not
-  matter. The gyro's torn-read spikes (lone ±16 °/s samples, [IMU notes](../sensors/README.md#9-axis-imu-qmi8658c--ak09918c)) can break one still
-  step, which only delays the landing by 40 ms.
-- Simulated (`eyes_sim.py timeline`): lifted at 714.0 s → *alarmed* at 714.2 s; touched down at 720.3 s → *landing*
-  and *set down* at 720.6 s. How quickly it notices on the unit depends on the real lift, hand tremor and loop rate ⚠️.
+  matter. The gyro's torn-read spikes (lone ±16 °/s samples, [IMU notes](../sensors/README.md#9-axis-imu-qmi8658c--ak09918c);
+  5 in 90 s on 2026-12-20) are averaged into the step's mean, so at most they cost one still step (40 ms).
+- Simulated (`eyes_sim.py timeline`): lifted at 714.0 s → *alarmed* at 714.1 s; touched down at 720.3 s → *set down*
+  at 720.5 s.
 - Spent in a hand perfectly still for a second, it counts as set down (the IMU cannot tell a still hand from a table).
 - Edge: the cross has 10 LEDs and the engine writes at most 8 a step, so on a flash edge one or two corner LEDs
   follow 40 ms late (simulator).
