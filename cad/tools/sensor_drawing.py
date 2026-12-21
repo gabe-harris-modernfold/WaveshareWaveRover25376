@@ -90,7 +90,7 @@ def main(argv=None) -> int:
         if n.startswith("sensor_jd_eyes"):
             f = hood_sensors.eye_frame(p)
             draw(af, loops(m, tuple(f.o + f.n * 2.5), tuple(f.n), (1, 2)), colour(n), alpha=0.5, lw=0.5)
-    for x, y in p.stack.seal_screws:
+    for x, y in stack.seal_screw_xy(p):
         if x > 0:
             af.add_patch(plt.Circle((y, stack.key_hole_z(p, x, y)), p.stack.seal_access / 2, fill=False, ec="k", lw=0.8))
     af.set_aspect("equal"); af.set_xlim(-60, 60); af.set_ylim(85, 180); af.grid(alpha=0.25)
@@ -99,7 +99,8 @@ def main(argv=None) -> int:
     af.set_xlabel("y (mm)"); af.set_ylabel("z (mm)")
 
     # rear view, seen from behind: the rear wall cut at x = -65.9, the OLED behind it (dashed); the rover's right on the right
-    x0 = -x1   # the box hood is symmetric front to back (seal_box -66.5..66.5)
+    from shapely.geometry import Polygon
+    x0 = Polygon(stack.wrap_outline(p)).bounds[0]   # the rear wall's outer face (the cut is 0.6 into the wall)
     for n, m in meshes.items():
         if n.startswith("stack_hood_rear"):
             draw(ar, loops(m, (x0 + 0.6, 0, 0), (1, 0, 0), (1, 2)), colour(n), alpha=0.8, lw=0.5)
@@ -107,7 +108,7 @@ def main(argv=None) -> int:
         if n.startswith("sensor_oled"):
             for xc in (-63.5, -61.5, -58.0):
                 draw(ar, loops(m, (xc, 0, 0), (1, 0, 0), (1, 2)), colour(n), alpha=0.35, lw=0.5, ls="--")
-    for x, y in p.stack.seal_screws:
+    for x, y in stack.seal_screw_xy(p):
         if x < 0:
             r, zr = p.stack.seal_access / 2 + p.sensors.clr, stack.roof_top(p) + p.stack.seal_boss[1]
             ar.add_patch(plt.Rectangle((y - r, zr), 2 * r, 180 - zr, fill=False, ec="k", lw=0.8, ls=":"))

@@ -44,6 +44,11 @@
 // {"T":1014,"ok":1,"on":1,"run":1,"sta":1,"valid":1,"src":"ntp","epoch":1766234567.250,"local":"2026-12-20 09:42:47",...}
 #define FEEDBACK_NTP 1014
 
+// 30 s sensor history: summary, or the readings of one sensor (project addition, see sensor_hist.h)
+// {"T":1017,"win":30000,"now":123456,"s":{"tof":{"n":150,"cap":160,"iv":200,"span":29800,"age":120},...}}
+// {"T":1017,"s":"tof","now":123456,"cols":["t","d"],"n":150,"more":0,"rows":[[93656,[64 mm]],...]}
+#define FEEDBACK_SENSOR_HIST 1017
+
 
 
 // ---===< EoAT type settings. >===---
@@ -439,6 +444,10 @@
 // Firmware update over Wi-Fi: status, nonce, accept, update key (project addition, see ota_update.h)
 // {"T":157}  {"T":157,"nonce":1}  {"T":157,"ok":1}  {"T":157,"key":"<64 hex>"} (USB serial only)
 #define CMD_OTA 157
+
+// 30 s history of each sensor, read by sensor (project addition, see sensor_hist.h)
+// {"T":158}  {"T":158,"s":"tof"}  {"T":158,"s":"imu","since":123456,"n":50}  {"T":158,"clr":1}
+#define CMD_SENSOR_HIST 158
 
 
 // append a new step at the end of the mission, using the step input.
