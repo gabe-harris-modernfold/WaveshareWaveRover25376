@@ -273,7 +273,8 @@ def rim(p: Params) -> cq.Shape:
 
     skirt = frustum(0).cut(frustum(-t45))
     skirt = skirt.intersect(box(0, 0, wb + h / 2, 2 * ex + 2, 2 * ey + 2, h))
-    lip = box(0, 0, (zr + s.rim_lip + wb + s.rim_t) / 2, 2 * ex, 2 * ey, wb + s.rim_t - zr - s.rim_lip)
+    lip_gap = max(s.rim_lip, wb - zr) if s.flat_bottom else s.rim_lip   # flat_bottom: the lip ends level with the gasket face
+    lip = box(0, 0, (zr + lip_gap + wb + s.rim_t) / 2, 2 * ex, 2 * ey, wb + s.rim_t - zr - lip_gap)
     lip = lip.cut(box(0, 0, (zr + wb) / 2 + 2, 2 * ex - 2 * s.rim_t, 2 * ey - 2 * s.rim_t, wb - zr + 10))
     inside = Polygon(wrap_outline(p)).buffer(-0.01)
     return union_all([skirt, lip]).cut(prism_xy(list(inside.exterior.coords)[:-1], zr - 5, deck_top(p) + 5))
@@ -439,7 +440,8 @@ def _seal_fixings(p: Params) -> tuple[list[cq.Shape], list[cq.Shape]]:
         sgn = 1.0 if x > 0 else -1.0
         wall_x = (xmax if x > 0 else xmin) - sgn * s.wrap_t   # inner face of the end wall
         adds.append(cyl(bd, zr + bh - zb, (x, y, zb), (0, 0, 1)))
-        adds.append(cyl(sd, zb - zr + 0.1, (x, y, zr), (0, 0, 1)))
+        if not s.flat_bottom:   # the spigot through the foam to the roof (flat_bottom: a loose spacer ring instead)
+            adds.append(cyl(sd, zb - zr + 0.1, (x, y, zr), (0, 0, 1)))
         adds.append(_corbel(x, y, bd, zr + bh, wall_x, sgn))
         cuts.append(cyl(s.seal_pilot, s.seal_seat + 1, (x, y, zr - 1), (0, 0, 1)))
         cuts.append(cyl(s.seal_cbore, 40, (x, y, zr + s.seal_seat), (0, 0, 1)))
@@ -561,7 +563,9 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
     w, th, clr = s.seam_lap
     inner = Polygon(wrap_outline(p)).buffer(-s.wrap_t, join_style=2)
     band = F.buffer(w, join_style=2).difference(F).intersection(inner)   # strip just behind the seam, inside the walls
-    lid_lap = band.buffer(-clr, join_style=2)
+    # clr off the rear piece's walls only: band.buffer(-clr) also took it off the seam side, so the lid lap stood 0.2
+    # behind its root and hung on the wall laps at its two ends alone (it snapped off in the first print, 2026-12-21)
+    lid_lap = band.intersection(inner.buffer(-clr, join_style=2))
     wall_band = inner.buffer(-clr, join_style=2).difference(inner.buffer(-clr - th, join_style=2)).intersection(band)
     laps = []
     if pod(p):   # the lap follows the skin all round (skirt too) and the seal's shelf and wall, clear of them by clr
@@ -577,19 +581,35 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
         lap = lap.cut(pod_trace.bottom_cut(p))
         front = union_all([front, lap]).cut(mount_clearance(p))
         return front, rear
-    for g, z0, z1 in ((lid_lap, zl - clr - th, zl - clr), (wall_band, zb + s.seal_foot[1] + clr, zl - clr)):
+    zf = zb + s.seal_foot[1]   # top of the foot
+    xs = s.split_x
+
+    def xz_prism(pts):   # profile in (x, z), through every y
+        return cq.Workplane("XZ").polyline(pts).close().extrude(200, both=True).val()
+
+    # The wall laps' bottom ends rise 45° back from the seam: printed gasket face down they grow out of the root, with
+    # nothing to support under them (they used to start flat in the air over the rear piece's foot)
+    chamfer = xz_prism([(xs + 0.01, zf + clr), (xs - w - 1, zf + clr + w + 1.01), (xs - w - 1, zb - 5), (xs + 0.01, zb - 5)])
+    for g, z0, z1, cut in ((lid_lap, zl - clr - th, zl - clr, None), (wall_band, zf + clr, zl - clr, chamfer)):
         for poly in getattr(g, "geoms", [g]):
             if poly.geom_type == "Polygon" and poly.area > 1.0:
-                laps.append(prism_xy(list(poly.exterior.coords)[:-1], z0, z1))
+                lap = prism_xy(list(poly.exterior.coords)[:-1], z0, z1)
+                laps.append(lap.cut(cut) if cut is not None else lap)
     # Roots: the laps keep clr off the walls and the lid, and so, behind the seam, off the front piece too: on their own
-    # they are loose strips (seen in the print export, 2026-12-20). A 3 mm strip just ahead of the seam, inside the front
-    # piece, closes that clr so each lap grows out of the front piece's wall and lid
-    root = F.difference(F.buffer(-3.0, join_style=2))
-    for g, z0, z1 in ((root.intersection(inner.difference(inner.buffer(-clr - th, join_style=2))), zb + s.seal_foot[1] + clr, zl + 0.1),
-                      (root.intersection(inner), zl - clr - th, zl + 0.1)):
+    # they are loose strips (seen in the print export, 2026-12-20). A strip (seam_root: walls, lid) just ahead of the seam, inside
+    # the front piece, closes that clr so each lap grows out of the front piece's wall (from the foot up) and lid. 3 mm
+    # was too little: the 1.2 mm lap snapped off there while the supports came out (owner, 2026-12-21). The lid root's
+    # front end tapers 45° into the lid, so the thickening has no sharp step to crack from
+    Rw, R = s.seam_root
+    root = lambda r: F.difference(F.buffer(-r, join_style=2))
+    d = clr + th
+    taper = xz_prism([(xs - 1, zl + 0.1), (xs - 1, zl - d), (xs + R - d, zl - d), (xs + R, zl), (xs + R, zl + 0.1)])
+    for g, z0, z1, keep in ((root(Rw).intersection(inner.difference(inner.buffer(-d, join_style=2))), zf, zl + 0.1, None),
+                            (root(R).intersection(inner), zl - d, zl + 0.1, taper)):
         for poly in getattr(g, "geoms", [g]):
             if poly.geom_type == "Polygon" and poly.area > 1.0:
-                laps.append(prism_xy(list(poly.exterior.coords)[:-1], z0, z1))
+                r = prism_xy(list(poly.exterior.coords)[:-1], z0, z1)
+                laps.append(r.intersect(keep) if keep is not None else r)
     # the lid lap must not run under the walls' lap twice: union handles the overlap
     front = union_all([front, *laps])
     if centre_mount(p):   # the laps must not run into the mount's hole and flange pocket
