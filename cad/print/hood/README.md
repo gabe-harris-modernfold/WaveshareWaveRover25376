@@ -128,6 +128,9 @@ Front piece:
 - DFR0760 speech module, right side wall over the I²C board's input plug: 4 × M3 × 6 from inside into the 6.24 mm
   bosses, speaker face to the wall (the grille), Gravity socket to the rear. Set its I2C/UART switch to I2C first: it
   faces the wall once fitted. Its cable runs back past the seam, so unplug it before lifting the front piece off
+  ([outside](../../docs/render_speech_mount_outside.png), [inside](../../docs/render_speech_mount_inside.png)).
+  The socket's rear 3 mm stands in the seam root strip, so a 0.3 mm relief is cut there; the root keeps full depth
+  from the seam to x 2.8. The plug clears the seam lap by only 0.14 mm ⚠️: if it rubs, dress the cable inward
 
 Rear piece:
 

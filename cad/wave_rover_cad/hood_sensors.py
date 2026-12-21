@@ -182,12 +182,17 @@ def speech_frame(p: Params) -> Frame:
 def root_relief(p: Params) -> cq.Shape | None:
     """Cut from the front piece after the seam roots go on (stack.split_hood): the DFR0760's Gravity socket stands in
     the right wall's root strip (x 0..6, 2.2 thick), its rear 3 mm. The relief is the socket plus clr all round, so the
-    root keeps its full depth from the seam to x 2.8, where the lap flange grows out of it."""
+    root keeps its full depth from the seam to x 2.8, where the lap flange grows out of it. The two rear screws' pilots
+    run into the strip too (x 5.2..6), so they are cut again here."""
     if not (active(p) and p.sensors.speech):
         return None
-    b, c = p.speech, p.sensors.clr
+    from . import speech_synth
+    b, s = p.speech, p.sensors
+    c, f = s.clr, speech_frame(p)
     (x0, x1), (y0, y1) = b.conn_x, b.conn_y
-    return speech_frame(p).box(x0 - c, x1 + c, y0 - c, y1 + c, 0.0, b.conn_h + c)
+    pilots = [f.cyl(s.speech_boss[1], a, bb, -0.1, screw_len(p, "speech") - b.pcb_t + 0.3)
+              for a, bb in speech_synth.hole_centres(b)]
+    return union_all([f.box(x0 - c, x1 + c, y0 - c, y1 + c, 0.0, b.conn_h + c), *pilots])
 
 
 def speech_grille_ab(p: Params) -> list[tuple[float, float]]:
