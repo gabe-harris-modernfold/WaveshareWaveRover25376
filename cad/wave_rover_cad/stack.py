@@ -115,6 +115,12 @@ def rear_posts(p: Params) -> bool:
     return s.rear_fix == "posts" or (p.driver_plate.enabled and not screws_below(p))
 
 
+def rear_slide(p: Params) -> bool:
+    """The rear piece has no screws: it slides forward under the front piece's rim, which runs on past the seam."""
+    s = p.stack
+    return sealed(p) and s.split and s.style == "box" and s.rear_fix == "slide"
+
+
 def rear_wall_back(p: Params) -> bool:
     """With the driver plate the rear wall stands back at rear_wall_x0: the plate, board and Pi reach past −66.5."""
     return sealed(p) and (rear_posts(p) or p.driver_plate.enabled)
@@ -132,8 +138,8 @@ def boss_height(p: Params, x: float, y: float) -> float:
 
 
 def seal_screw_xy(p: Params) -> list[tuple[float, float]]:
-    """The roof screws: all four, or with rear_posts only the two front ones."""
-    return [(x, y) for x, y in p.stack.seal_screws if x > 0 or not rear_posts(p)]
+    """The roof screws: all four, or with rear_posts or rear_slide only the two front ones."""
+    return [(x, y) for x, y in p.stack.seal_screws if x > 0 or not (rear_posts(p) or rear_slide(p))]
 
 
 def access_xy(p: Params) -> list[tuple[float, float]]:
@@ -287,13 +293,14 @@ def lidar_mount(p: Params) -> cq.Shape:
     return m
 
 
-def rim(p: Params) -> cq.Shape:
+def rim(p: Params, inset: float = 0.0) -> cq.Shape:
     """Flared rim round the hood's bottom, out to the roof's edges: a 45° skirt from the wall down to a drip lip just
-    above the roof, so the whole top is covered. Prints with the hood lid-down (45°, no supports)."""
+    above the roof, so the whole top is covered. Prints with the hood lid-down (45°, no supports). `inset` moves the
+    skirt in by that much normal to it (the rear piece's rim under the front piece's, rear_slide)."""
     from shapely.geometry import Polygon
 
     s = p.stack
-    ex, ey = s.rim_edge
+    ex, ey = (e - inset * math.sqrt(2) for e in s.rim_edge)
     wb, zr = wall_bottom(p), roof_top(p)
     t45 = s.rim_t * math.sqrt(2)
     h = max(ex, ey)   # tall enough to reach every wall
@@ -654,6 +661,21 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
                 laps.append(r.intersect(keep) if keep is not None else r)
     # the lid lap must not run under the walls' lap twice: union handles the overlap
     front = union_all([front, *laps])
+    if rear_slide(p) and s.rim:
+        # No rear screws: for rear_slide[0] behind the seam the front piece keeps its rim, over the rear piece's, which is
+        # set in under it by the rim's thickness and the fit gap. The rear piece slides forward onto the laps until its
+        # seam meets the front's, its set-in rim going under the front's: the front's 45° skirt then holds it down and
+        # in. The front's overhang stops 0.2 off the rear wall, so only the skirts bear
+        L, g = s.rear_slide
+        zone = prism_xy([(xs - L, -200), (xs, -200), (xs, 200), (xs - L, 200)], zb - 40, deck_top(p) + 40)
+        wall_gap = prism_xy(_pts(Polygon(wrap_outline(p)).buffer(0.2, join_style=2)), zb - 40, deck_top(p) + 40)
+        # the set-in rim's drip lip stands proud of its own skirt (as the full rim's does): it is trimmed to the front
+        # skirt's underside, moved in by the gap. It runs rim_t on under the full rim, or the two would meet at the step
+        # along a line only (a non-manifold edge)
+        zone_in = prism_xy([(xs - L - s.rim_t, -200), (xs, -200), (xs, 200), (xs - L - s.rim_t, 200)], zb - 40, deck_top(p) + 40)
+        under = rim(p, s.rim_t + g).cut(rim(p, g)).intersect(zone_in)
+        rear = union_all([rear.cut(rim(p).intersect(zone)), under])
+        front = union_all([front, rim(p).intersect(zone).cut(wall_gap)])
     relief = hood_sensors.root_relief(p)   # the speech module's socket stands in the right wall's root strip
     if relief is not None:
         front = front.cut(relief)

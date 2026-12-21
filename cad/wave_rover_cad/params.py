@@ -538,7 +538,13 @@ class Stack:
     # standoff on each of the plate's rear ears (x −51.635, y ±43), which replaces that ear's M3 × 6
     rear_fix: str = "auto"          # "screws" (two roof screws), "posts" (the standoffs), "auto": posts with the driver plate
     #                                 and screws_from "above"; screws when screws_from is "below" (owner, 2026-12-21: the
-    #                                 standoffs are dropped, the rear piece takes the two rear roof screws from below)
+    #                                 standoffs are dropped, the rear piece takes the two rear roof screws from below);
+    #                                 "slide": no rear screws at all, the rear piece slides forward under the front
+    #                                 piece's rim (rear_slide; owner 2026-12-21)
+    rear_slide: tuple[float, float] = (12.0, 0.0)   # rear_fix "slide": the front piece's 45° rim runs this far back past
+    #                                 the seam over the rear piece's rim, which is set in under it; and the gap between
+    #                                 the two skirts, normal to them: 0 = line to line, a press fit as FDM prints come out
+    #                                 a little fat ⚠️ untested (go to 0.1 if it will not slide, -0.05 if it is loose)
     rear_wall_x0: float = -68.6     # with the driver plate: the rear wall's outer face (0.4 behind the plate's rear end;
     #                                 the roof's flat ends at about −68.4, so the wall's outer 0.2 and the gasket's back
     #                                 edge overhang it ⚠️)

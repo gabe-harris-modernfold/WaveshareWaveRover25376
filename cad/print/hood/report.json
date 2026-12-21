@@ -4,20 +4,20 @@
   "pieces": {
     "hood_front": {
       "size_mm": [
-        74.4,
+        80.4,
         136.0,
         85.3
       ],
       "x_mm": [
-        -6.0,
+        -12.0,
         68.4
       ],
       "z_mm": [
         -0.0,
         85.3
       ],
-      "volume_cm3": 49.0,
-      "petg_g_solid": 62.3,
+      "volume_cm3": 49.6,
+      "petg_g_solid": 63.0,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
@@ -36,14 +36,14 @@
         -0.0,
         72.5
       ],
-      "volume_cm3": 35.8,
-      "petg_g_solid": 45.5,
+      "volume_cm3": 34.2,
+      "petg_g_solid": 43.4,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
     },
     "roof_spacers": {
-      "count": 4,
+      "count": 2,
       "od_mm": 6.0,
       "id_mm": 3.4,
       "height_mm": 1.5,
@@ -59,26 +59,21 @@
       [
         61.725,
         -28.0
-      ],
-      [
-        -61.725,
-        28.0
-      ],
-      [
-        -61.725,
-        -28.0
       ]
     ],
     "roof_screws_from": "below",
     "boss_height_mm": [
       14.0,
-      14.0,
-      12.71,
-      12.71
+      14.0
     ],
     "below_pilot_mm": [
       2.5,
       9.0
+    ],
+    "rear_fix": "slide",
+    "rear_slide_mm": [
+      12.0,
+      0.0
     ],
     "rear_posts": false,
     "rear_post_xy": [],

@@ -100,5 +100,6 @@ I²C posts (4.0 | 19.2, −2 | −36).
   (`cad/config/hood_driver_plate.yaml`, print files in `cad/print/hood/`): the rear wall moved back 2.1 mm and the
   OLED moved up clear of the Pi. The rear piece was first held by two 50 mm standoffs on this plate's rear ears. Since
   2026-12-21 (owner: no screws from above, standoffs removed) all four roof screws go up from under the roof, so the
-  ears keep their M3 × 6. The rear pair of bosses sits under this plate and stops 0.5 mm short of its underside.
+  ears keep their M3 × 6. Later the same day the rear pair of screws went too (owner): the rear piece now slides in
+  under the front piece's rim, so only the front piece is screwed down. Nothing on this plate changes.
   Fit-checked in CAD only ⚠️.

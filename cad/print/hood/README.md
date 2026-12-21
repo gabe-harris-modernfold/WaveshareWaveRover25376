@@ -4,8 +4,8 @@ The sealed two-piece hood over the deck, for the current build: driver plate on 
 plate, no DFR0969, no LiDAR. It carries the six I²C boards: in the front piece the SEN0628 ToF, AMG8833, AS7341,
 C4001 radar and JD eyes; in the rear piece the OLED. Exported 2026-12-20 by `python cad/tools/hood_print.py`
 (config `cad/config/hood_driver_plate.yaml`; sizes, volumes and fixings in `report.json`), re-exported 2026-12-21 after
-the first print, and again the same day with every roof screw going in from below and the LiDAR opening closed (all
-below). Design notes:
+the first print, and again the same day with every roof screw going in from below, the LiDAR opening closed, and the
+rear piece sliding in under the front piece's rim with no screws of its own (all below). Design notes:
 [cad/README.md](../../README.md) ("Hood sensors") and `cad/wave_rover_cad/hood_sensors.py`, `stack.py`.
 
 ⚠️ Printed once (2026-12-21, the earlier files): it warped, needed support at the bottom, and the seam lap snapped off
@@ -14,19 +14,19 @@ against the driver plate, driver board, I²C board and Pi Zero (room kept for it
 
 | File | Print | What it is |
 |---|---|---|
-| `hood_front.stl` | 1 | Front piece: the five front sensor mounts and windows, the eye bump, the two front roof-screw bosses, the lap flanges that slide inside the rear piece |
-| `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, the two rear roof-screw bosses (shorter, under the driver plate) |
-| `roof_spacers.stl` | 1 (4 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each roof-screw boss |
+| `hood_front.stl` | 1 | Front piece: the five front sensor mounts and windows, the eye bump, the two roof-screw bosses, the lap flanges that slide inside the rear piece, the rim running 12 mm back past the seam over the rear piece's |
+| `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, no screws: its rim is set in for 12 mm behind the seam and slides under the front piece's |
+| `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
-| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam, the spacer rings dropped 10 mm under the bosses |
+| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam and the set-in rim, the two spacer rings dropped 10 mm under the front bosses |
 | `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
 Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing below it: x forward, y to the rover's left.
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 74.4 × 136.0 × 85.3 mm | 49.0 cm³, about 62 g |
-| Rear | 68.6 × 136.0 × 72.5 mm | 35.8 cm³, about 46 g |
+| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.6 cm³, about 63 g |
+| Rear | 68.6 × 136.0 × 72.5 mm | 34.2 cm³, about 43 g |
 
 ## Printing
 
@@ -45,6 +45,28 @@ and let the walls print solid.
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## Rear piece slides in, no rear screws (2026-12-21)
+
+The owner asked for the rear piece's screw bosses to go and for it to slide into the front piece at the bottom,
+using the rim's 45° shape as a press fit (`stack.rear_fix: slide`, `stack.rear_slide`).
+
+- **The front piece's rim runs on 12 mm behind the seam**, along both sides, over the rear piece's rim. For those
+  12 mm the rear piece's rim is set in by the rim's thickness (1.2 mm, normal to the 45° skirt), so its skirt lies
+  under the front's. The outside is flush; the step sits at x −12.
+- **To fit it**, set the rear piece on the roof 12 mm behind its place and push it forward. Its walls go over the lap
+  flanges, its lid over the lid lap, and its set-in rim slides under the front's until the seams meet. The front's
+  45° skirt then holds it down and in. To take it off, pull it straight back.
+- **The fit is line to line** (`rear_slide` gap 0). FDM prints come out slightly fat, so that should be a press fit ⚠️
+  untested. If it will not go, set the gap to 0.1 and reprint the rear piece, or sand the set-in skirt. If it is loose, use −0.05.
+- **The rear roof-screw bosses and their ribs are gone**, and so are the two rear screws and spacer rings. The tub web's rear
+  corner holes stay as they are, and the stock screws can go back in them.
+- The front piece's overhang stands 0.2 mm off the rear wall, so only the skirts bear. It prints on the bed by its lip
+  and rises at 45° like the rest of the rim, joined to the front piece at the seam.
+- ⚠️ **Gasket under the rear piece:** nothing clamps it now. On 3 mm foam the rear piece would ride up at its back end
+  while the front rim holds its front end down. Under the rear piece, use foam about 1.5 mm thick, or a thinner
+  gasket that the rear piece's own weight closes.
+- Fit check: the slide path (the rear piece pulled back 0 to 14 mm) is clear of everything.
 
 ## Eye bump's back face thickened (2026-12-21)
 
@@ -78,7 +100,7 @@ The owner asked for no screws from above and for the rear standoffs to go.
 - **All four roof screws go up from inside the shell**, through the tub web and the roof into a blind Ø2.5 pilot,
   9 mm deep, in each boss (`stack.screws_from` "below"). The lid has no screwdriver holes now, so the hood has four
   fewer openings to seal. The eye bump has lost the sleeves that kept the front pair's driver paths open.
-- **The rear piece takes the two rear roof screws again**, in place of the 50 mm standoffs on the plate's rear ears.
+- **The rear piece takes the two rear roof screws again** (dropped later the same day: it slides in, above), in place of the 50 mm standoffs on the plate's rear ears.
   Those screws sit under the driver plate, so the rear bosses stop 0.5 mm short of its underside (12.7 mm above the
   roof, not 14). A vertical rib ties each one to the rear wall, in place of the 45° corbel that would have risen into
   the plate. The rear wall stays back at x −68.6, and the OLED stays at its raised height.
@@ -120,17 +142,17 @@ last exported files are in git. For now the OLED goes on the rear wall's standof
 
 ## Hardware
 
-Roof screws, both pieces (the same at all four corners, x ±61.725, y ±28):
+Roof screws, front piece only (x 61.725, y ±28; the rear piece slides in under the front's rim):
 
-- 4 × M3 × 12 pan-head screws, **up from under the roof**: through the tub web, the roof's Ø3.2 corner hole and the
+- 2 × M3 × 12 pan-head screws, **up from under the roof**: through the tub web, the roof's Ø3.2 corner hole and the
   spacer ring, self-tapping about 6.5 mm into the boss's blind Ø2.5 pilot ⚠️ (length from 2 tub web + 2 deck + 1.5
   spacer). Up to M3 × 14 still stops short of the pilot's 9 mm depth.
-- **Drill the tub web's four corner holes out to Ø3.4 first.** They are Ø2.39 (`geometry/dimensions.md`), made for the
+- **Drill the tub web's two front corner holes out to Ø3.4 first.** They are Ø2.39 (`geometry/dimensions.md`), made for the
   stock screws to thread into from above. If a screw threads into the web and the boss both, it clamps nothing: the
   head has to pull the web, roof and spacer up against the boss. These screws also take over from the stock ones in
   holding the deck to the tub web.
 - Closed-cell foam gasket tape on the roof under the wall and foot: 6 mm land, 3.0 free, 1.5 compressed ⚠️. The model's
-  gasket outline follows the rear wall. Cut a Ø6.4 hole in it at each of the four screws and drop a spacer ring
+  gasket outline follows the rear wall. Under the rear piece use thinner foam (above). Cut a Ø6.4 hole in it at each of the two screws and drop a spacer ring
   (`roof_spacers.stl`) into it: the screw goes through the ring, which stops the foam crushing past 1.5 mm
 
 Front piece:
@@ -147,9 +169,10 @@ Front piece:
 Rear piece:
 
 - OLED: 2 × M2.5 × 6 into its standoffs. Unplug it before lifting the rear piece off
+- No screws: it slides forward under the front piece's rim (above).
 - The driver plate's rear ears keep their M3 × 6. No standoffs are needed.
 
 Fitting order: you need to reach under the roof, so do this with the shell off the tub. First fit the board screws,
-the sensors in both pieces, the gasket and the four spacer rings. Put the front piece on, then the rear piece (its
-walls over the front piece's lap flanges). Then hold both pieces down, turn the shell over and drive the four screws up
-from below.
+the sensors in both pieces, the gasket and the two spacer rings. Put the front piece on, hold it down, turn the shell
+over and drive the two screws up from below. Then set the rear piece on the roof 12 mm behind its place and push it
+forward until the seams meet: its walls go over the front piece's lap flanges and its rim under the front's.

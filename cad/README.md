@@ -109,6 +109,13 @@ sensors need no driver paths. The rear pair sits under the plate, so those bosse
 short of its underside (12.7 above the roof), and a rib to the rear wall replaces their 45° corbel. With "below",
 `stack.rear_fix` "auto" means screws.
 
+**Rear piece slides in** (`stack.rear_fix` "slide", the current build's config, owner 2026-12-21). The rear pair of
+screws and bosses goes. The front piece's 45° rim runs on `stack.rear_slide[0]` (12 mm) behind the seam over the rear
+piece's rim, which is set in under it there by the rim's thickness plus the fit gap (`rear_slide[1]`, 0 = line to line,
+a press fit ⚠️ untested). The rear piece goes on 12 mm back and slides forward onto the laps. The front's skirt then
+holds it down and in (`split_hood` in `stack.py`). Nothing clamps the gasket under the rear piece, so it needs thinner
+foam there ⚠️.
+
 The earlier fixing is still there as `stack.rear_fix` "posts" (with `screws_from` "above"): two bosses under the
 rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`) on the plate's rear ears, with an M3 × 12 down
 through each.
