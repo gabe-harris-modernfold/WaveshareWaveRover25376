@@ -6,18 +6,18 @@
       "size_mm": [
         74.4,
         136.0,
-        86.7
+        85.2
       ],
       "x_mm": [
         -6.0,
         68.4
       ],
       "z_mm": [
-        -1.5,
+        -0.0,
         85.2
       ],
-      "volume_cm3": 40.9,
-      "petg_g_solid": 52.0,
+      "volume_cm3": 43.2,
+      "petg_g_solid": 54.9,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
@@ -26,18 +26,18 @@
       "size_mm": [
         68.6,
         136.0,
-        73.7
+        72.5
       ],
       "x_mm": [
         -68.6,
         0.0
       ],
       "z_mm": [
-        -1.2,
+        -0.0,
         72.5
       ],
-      "volume_cm3": 33.5,
-      "petg_g_solid": 42.5,
+      "volume_cm3": 33.2,
+      "petg_g_solid": 42.2,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
@@ -59,6 +59,13 @@
         2.0,
         0.0
       ]
+    },
+    "roof_spacers": {
+      "count": 2,
+      "od_mm": 6.0,
+      "id_mm": 3.4,
+      "height_mm": 1.5,
+      "what": "sets the gasket's compression under each roof-screw boss"
     }
   },
   "fixings": {

@@ -86,6 +86,15 @@ def main(argv=None) -> int:
         if welded.body_count != 1:
             print(f"WARNING: lid_plug is {welded.body_count} separate bodies", file=sys.stderr)
     s = p.stack
+    if s.flat_bottom and stack.seal_screw_xy(p):   # one spacer ring per roof screw, in the gasket's hole under each boss
+        od, h = s.seal_boss[2], s.gasket[1]
+        n = len(stack.seal_screw_xy(p))
+        ring = lambda x: cq.Solid.makeCylinder(od / 2, h, cq.Vector(x, 0, 0)).cut(
+            cq.Solid.makeCylinder(3.4 / 2, h + 2, cq.Vector(x, 0, -1)))
+        shape = cq.Compound.makeCompound([ring(i * (od + 4)) for i in range(n)])
+        to_mesh(shape, tol=0.02).export(out / "roof_spacers.stl")
+        report["pieces"]["roof_spacers"] = {"count": n, "od_mm": od, "id_mm": 3.4, "height_mm": h,
+                                            "what": "sets the gasket's compression under each roof-screw boss"}
     report["fixings"] = {
         "roof_screws": [list(xy) for xy in stack.seal_screw_xy(p)],
         "rear_posts": stack.rear_posts(p),

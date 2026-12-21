@@ -3,27 +3,31 @@
 The sealed two-piece hood over the deck, for the current build: driver plate on the deck standoffs, no expansion
 plate, no DFR0969, no LiDAR. It carries the six I²C boards: in the front piece the SEN0628 ToF, AMG8833, AS7341,
 C4001 radar and JD eyes; in the rear piece the OLED. Exported 2026-12-20 by `python cad/tools/hood_print.py`
-(config `cad/config/hood_driver_plate.yaml`; sizes, volumes and fixings in `report.json`). Design notes:
+(config `cad/config/hood_driver_plate.yaml`; sizes, volumes and fixings in `report.json`), re-exported 2026-12-21 after
+the first print (below). Design notes:
 [cad/README.md](../../README.md) ("Hood sensors") and `cad/wave_rover_cad/hood_sensors.py`, `stack.py`.
 
-⚠️ Not yet test-printed. Fit-checked in CAD only, against the driver plate, driver board, I²C board and Pi Zero.
+⚠️ Printed once (2026-12-21, the earlier files): it warped, needed support at the bottom, and the seam lap snapped off
+while the supports came out. These files fix all three (next section) but are not yet reprinted. Fit-checked in CAD
+against the driver plate, driver board, I²C board and Pi Zero.
 
 | File | Print | What it is |
 |---|---|---|
 | `hood_front.stl` | 1 | Front piece: the five front sensor mounts and windows, the eye bump, the two front roof-screw bosses, the lap flanges that slide inside the rear piece |
 | `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, the two bosses under the lid onto the rear standoffs |
 | `lid_plug.stl` | 1 | Plug for the lid's LiDAR opening, holding the OLED flat, display up (below) |
+| `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each front roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
-| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam |
+| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam, the spacer rings dropped 10 mm under the front bosses |
 | `lid_plug_preview.png` | | The plug with the OLED on it, from above and from inside the hood |
+| `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
-Both are in rover coordinates as they sit on it, gasket face at z = 0 (the boss spigots and the rim reach 1.5 and
-1.2 below it, down to the roof): x forward, y to the rover's left.
+Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing below it: x forward, y to the rover's left.
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 74.4 × 136.0 × 86.7 mm | 40.9 cm³, about 52 g |
-| Rear | 68.6 × 136.0 × 73.7 mm | 33.5 cm³, about 43 g |
+| Front | 74.4 × 136.0 × 85.2 mm | 43.2 cm³, about 55 g |
+| Rear | 68.6 × 136.0 × 72.5 mm | 33.2 cm³, about 42 g |
 | Lid plug | 63.4 × 67.1 × 11.4 mm | 6.1 cm³, about 8 g |
 
 ## Printing
@@ -31,14 +35,31 @@ Both are in rover coordinates as they sit on it, gasket face at z = 0 (the boss 
 PETG, 0.4 mm nozzle, 0.2 mm layers. The whole shell is one 1.2 mm skin (3 lines of 0.4), so set 3 perimeters
 and let the walls print solid.
 
-- **Orientation: as exported, gasket face on the bed**, both pieces. That keeps the sealing face flat and the outside
-  clean. The lid prints over supports: use **supports from the build plate only** (tree supports work well). Inside, they
-  reach the lid, the lap flanges and the sensor bosses through the open bottom. Lid-down does not work for the front
-  piece, because the eye bump stands 12.7 mm above the lid.
+- **Orientation: as exported, gasket face on the bed**, both pieces. The whole bottom is one flat face now: the
+  6 mm gasket land and the rim's lip lie on the bed (first layer about 1,870 mm² front, 1,660 rear). That keeps the
+  sealing face flat and the outside clean. The lid prints over supports: use **supports from the build plate only** (tree
+  supports work well). Inside, they reach the lid, the lid lap and the sensor bosses higher up, through the open bottom.
+  Nothing in the bottom 5 mm needs support. Lid-down does not work for the front piece, because the eye bump stands
+  12.7 mm above the lid.
+- PETG warps on a thin first layer: if the corners still lift, add a 5 mm brim (outer only) and print the first layer slower.
+- Pull the supports away from under the lid lap toward the seam, not down: that bends the lap along its root, not off it.
 - The sensor windows are flared to each sensor's field of view. The ToF and AMG8833 windows lean 15° up (see below):
   check the slicer has not bridged over them.
-- The front piece's lap flanges (6 mm wide, just behind the seam) must slide inside the rear piece's walls with
-  0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+- The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
+  with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## What changed after the first print (2026-12-21)
+
+- **Flat bottom.** The boss spigots stood 1.5 mm below the gasket face and the rim's drip lip 1.2 mm, so the front piece
+  touched the bed on just the two spigots (45 mm²), the rest of the rim warped, and the gasket land printed in the air
+  on supports. Now nothing is below the gasket face: the spigots are gone (the spacer rings do their job, setting the foam's
+  compression) and the drip lip ends level with the face, 1.5 mm above the roof.
+- **No supports at the bottom.** The AMG8833 rails ended 0.5 mm above the bed, the AS7341 shelf 1.8 mm and the ToF's
+  lower screw posts 4.9 mm: each now stands on a block down to the bed.
+- **Stronger seam.** The flange under the lid stood 0.2 mm behind its root, so along its length it was not joined to
+  the front piece at all: it hung on the two wall flanges at its ends. Now it is one piece with its root. The lap flanges are 2.0 mm thick (were 1.2) and fused into the front piece 6 mm along the walls and
+  10 mm under the lid (were 3 mm; the lid one tapers 45° into the lid). The wall flanges' lower ends rise 45°, so they need
+  no support. Cross-section just behind the seam: 335 mm², was 205.
 
 ## What changed from the earlier hood (2026-12-20)
 
@@ -80,7 +101,8 @@ Front piece:
 - 2 × M3 × 10 screws through the front bosses into the roof's front corner holes, captive in the Ø2.7 bosses ⚠️ (length
   from 6 boss + 2 deck + 2 tub web)
 - Closed-cell foam gasket tape on the roof under the wall and foot: 6 mm land, 3.0 free, 1.5 compressed ⚠️. The model's
-  gasket outline follows the new rear wall
+  gasket outline follows the new rear wall. Cut a Ø6.4 hole in it at each front screw and drop a spacer ring
+  (`roof_spacers.stl`) into it: the screw goes through the ring, which stops the foam crushing past 1.5 mm
 - Sensor screws, pan heads self-tapping into printed pilots: ToF 4 × M3 × 6, AMG8833 2 × M2.5 × 8, AS7341 1 × M2.5 × 6,
   C4001 radar 1 × M3 × 8, JD eyes 2 × M3 × 8 (upper) + 2 × M3 × 5 (lower)
 

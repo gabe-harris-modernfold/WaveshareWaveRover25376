@@ -262,6 +262,17 @@ def _radar_boss(p: Params) -> cq.Shape:
     return union_all([f.cyl(bd, sa, sb, 0, bl), f.box(sa, wall_a, sb - bd / 2, sb + bd / 2, 0, bl)])
 
 
+def _to_bed(p: Params, f: Frame, a0: float, a1: float, b0: float, z0: float, z1: float, low: float = 0.0) -> list[cq.Shape]:
+    """A block under a mount's bottom face (b = b0 in its frame) down to the gasket face, the bed the hood prints on, if
+    that face stops within sensors.bed_fill of it: a mount that ends just above the bed would print on supports (owner,
+    2026-12-21). Its sides follow the board's tilt. `low`: how far the mount reaches below b0 (a post's radius, when
+    the block stops at its axis)."""
+    zb = _stack().wall_bottom(p)
+    if f.box(a0, a1, b0 - low - 0.01, b0 - low, z0, z1).BoundingBox().zmin - zb > p.sensors.bed_fill:
+        return []
+    return [f.box(a0, a1, b0 - 40, b0 + 0.01, z0, z1).intersect(cq.Solid.makeBox(400, 400, 300, cq.Vector(-200, -200, zb)))]
+
+
 def _rails(p: Params, f: Frame, w: float, h: float, outer_only: bool = False) -> cq.Shape:
     """Card rails holding a board's two side edges (closed at the bottom, open at the top): the board slides down
     into them with the hood upside down on the bench."""
@@ -273,7 +284,8 @@ def _rails(p: Params, f: Frame, w: float, h: float, outer_only: bool = False) ->
     for sa in (1, -1):
         e = sa * w / 2
         a0, a1 = sorted((e - sa * grip, e + sa * rt))
-        block = f.box(a0, a1, -rt, h, z_back, boss_len(p, f, h, 0.0))
+        block = union_all([f.box(a0, a1, -rt, h, z_back, boss_len(p, f, h, 0.0)),
+                           *_to_bed(p, f, a0, a1, -rt, z_back, boss_len(p, f, h, 0.0))])
         g0, g1 = sorted((e - sa * grip, e + sa * s.clr))
         block = block.cut(f.box(g0, g1, 0, h + 5, -pcb - (slot - pcb) / 2, (slot - pcb) / 2))
         out.append(block)
@@ -289,6 +301,8 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         f = tof_frame(p)
         bd = s.tof_boss[0]
         inside += [f.cyl(bd, a, b, 0, boss_len(p, f, b, bd / 2)) for a, b in s.tof_holes]
+        for a, b in s.tof_holes:   # the lower posts stand on a column, between the board and the wall, down to the bed
+            inside += _to_bed(p, f, a - bd / 2, a + bd / 2, b, 0, boss_len(p, f, b, bd / 2), low=bd / 2)
     if s.amg:
         w, h = p.amg8833.size
         inside.append(_rails(p, amg_frame(p), w, h))
@@ -302,6 +316,7 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         f, b = as_frame(p), p.as7341
         inside.append(f.cyl(s.as_boss[0], b.hole_x, b.hole_from_header_edge, 0, s.as_gap + 0.6))   # standoff to the hole
         inside.append(f.box(-4.0, 4.0, -2.0, 0, -b.pcb_t - s.clr, s.as_gap + 0.6))   # shelf under the bottom edge
+        inside += _to_bed(p, f, -4.0, 4.0, -2.0, -b.pcb_t - s.clr, s.as_gap + 0.6)
     if s.radar:
         f = radar_frame(p)
         w, h, t = s.radar_board

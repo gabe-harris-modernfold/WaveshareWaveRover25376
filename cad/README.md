@@ -103,9 +103,20 @@ x −67.0, the driver board to −66.0 and the Pi to −65.7: through the old re
 bosses. So the rear wall's outer face moves back to −68.6 (`stack.rear_wall_x0`; the roof's flat ends near −68.4 ⚠️),
 the two rear roof screws go, and two bosses under the rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`)
 that replace the M3 × 6 in the plate's rear ears (x −51.635, y ±43); an M3 × 12 goes down through lid and boss into each.
-The front piece keeps its two roof screws. The front piece's seam lap flanges now have 3 mm roots ahead of the seam:
+The front piece keeps its two roof screws. The front piece's seam lap flanges grow out of roots ahead of the seam:
 before, kept 0.2 clear of everything, they were loose solids. Fit check (sensor boards and both pieces against every
 part): clear, except the standoffs against the two ear screws they replace and the unfitted LiDAR mount.
+
+**Printing flat (first print, 2026-12-21).** The pieces print gasket face down, but the boss spigots stood 1.5 below that
+face and the rim's drip lip 1.2: the front piece met the bed on 45 mm², the gasket land floated on supports, and the rim
+warped. Now nothing is below the face (`stack.flat_bottom`): no spigots (a printed 6 × 1.5 spacer ring in each gasket
+hole sets the compression instead), drip lip flush with the face. First layer: front 1,870 mm², rear 1,660. Mounts that
+stopped just above the bed, the AMG8833 rails (0.5), the AS7341 shelf (1.8) and the ToF's lower posts (4.9), are filled
+down to it (`sensors.bed_fill` 5). The seam lap also snapped off as the supports came out: the lid lap stood 0.2 behind its root (`buffer(-clr)` took the
+clearance off the seam side too), so it hung on the wall laps at its ends alone. It now joins its root, is 2.0 thick (was 1.2),
+fused 6 mm along the walls and 10 mm under the lid ahead of the seam (`stack.seam_root`, was 3; the lid root tapers 45°),
+and the wall laps' bottom ends rise 45° so they need no support. Cross-section behind the seam 205 → 335 mm². Fit check
+clear.
 
 **Lid plug** (`lid_plug.py`, `LidPlug`, exported as `cad/print/hood/lid_plug.stl` when the centre LiDAR mount's
 opening exists). With no LiDAR the owner kept the opening and asked for a plug that holds the OLED (2026-12-20). The

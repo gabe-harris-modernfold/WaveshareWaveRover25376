@@ -514,6 +514,11 @@ class Stack:
     seal_screws: tuple[tuple[float, float], ...] = ((61.725, 28.0), (61.725, -28.0), (-61.725, 28.0), (-61.725, -28.0))
     seal_boss: tuple[float, float, float] = (9.0, 14.0, 6.0)  # boss Ø, height above the roof, spigot Ø (the spigot
     #                                 stands on the roof through the foam and sets its compression)
+    flat_bottom: bool = True        # nothing hangs below the gasket face, so each piece prints flat on it (owner, 2026-12-21:
+    #                                 the first print stood on the two spigots, 1.5 below the face, and the drip lip, 1.2
+    #                                 below: 45 mm² on the bed, the gasket land in the air on supports, and it warped). No
+    #                                 spigots (a printed spacer ring, seal_boss[2] × 1.5, sits in each gasket hole instead)
+    #                                 and the drip lip stops level with the face, gasket[1] above the roof
     seal_seat: float = 6.0          # screw head seat above the roof (M3 × 10: 6 boss + 2 deck + 2 tub web ⚠️)
     seal_cbore: float = 6.2         # head bore, seat -> boss top (M3 socket / pan head Ø5.5)
     # Rear piece with the driver plate (owner 2026-12-20: "use the standoffs"). The plate runs back to x −67.0, the driver
@@ -541,8 +546,12 @@ class Stack:
     split_keep: tuple[float, float, float] = (-32.0, -31.0, 32.0)   # ceiling around the LiDAR pad and cable slot stays
     #                                 with the front piece: x0, y0, y1 (the seam steps round it), so the rear lifts off
     #                                 without touching the sensor
-    seam_lap: tuple[float, float, float] = (6.0, 1.2, 0.2)   # front piece's lap flange inside the seam: width,
-    #                                 thickness, fit clearance to the rear piece ⚠️
+    seam_lap: tuple[float, float, float] = (6.0, 2.0, 0.2)   # front piece's lap flange inside the seam: width,
+    #                                 thickness, fit clearance to the rear piece ⚠️ (owner, 2026-12-21: at 1.2 thick on a
+    #                                 3 mm root it snapped off while the supports came out; now 5 lines)
+    seam_root: tuple[float, float] = (6.0, 10.0)   # how far ahead of the seam the lap is fused into the front piece's
+    #                                 walls and lid (was 3 for both). The walls' stops at 6: the I²C hub's input plug lies
+    #                                 against the right wall from x 6.6
     lidar_mount: str = "centre"     # sealed hood: "centre" = the LiDAR stands on its own printed mount (pad on four legs to
     #                                 the plate's standoff holes, arms over the cells) and both hood halves wrap round it
     #                                 with a straight seam, so either half lifts off without touching the sensor (owner,
@@ -556,7 +565,7 @@ class Stack:
     rim_edge: tuple[float, float] = (68.4, 68.0)   # roof edges: x where the front/rear bends start, y of the side edges
     #                                 (upper_shell sliced 0.3 below the roof)
     rim_t: float = 1.2              # rim thickness (3 lines), at 45° so it prints with the hood lid-down
-    rim_lip: float = 0.3            # outer drip lip stops this far above the roof
+    rim_lip: float = 0.3            # outer drip lip stops this far above the roof (flat_bottom: gasket[1], level with the face)
     # pod body: TRACED from the owner's concept render (cad/concept/pod_concept.webp) by cad/tools/trace_concept.py into
     # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
     # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.
@@ -740,6 +749,9 @@ class HoodSensors:
 
     enabled: bool = True
     clr: float = 0.3                # fit clearance round boards in rails, pockets and the eye cover ⚠️
+    bed_fill: float = 5.0           # a mount whose bottom stops within this of the gasket face (the print bed) is filled
+    #                                 down to it: the AMG8833 rails ended 0.5 above it and the AS7341 shelf 1.8 (owner,
+    #                                 2026-12-21: no supports at the bottom)
     win_margin: float = 0.5         # every sensor window's edge past its field of view, for the ⚠️ part positions on the
     #                                 boards (lens, probe, chip): grow it if a reading shows the shell's edge
     rail: tuple[float, float, float] = (2.0, 1.2, 1.9)   # card rails: wall, grip over the PCB edge, slot width (PCB 1.6)
