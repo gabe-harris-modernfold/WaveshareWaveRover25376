@@ -53,6 +53,11 @@ The same circuit as a schematic (nets of the same name connect):
 
 ![Motor card schematic](../../images/drivetrain/motor-card-schematic.svg)
 
+The same wiring drawn over a photo of the printed tray with the boards laid in (owner, 2026-12-21; front, the TB6612
+end, at the bottom):
+
+![Motor card wiring over the tray photo](../../images/drivetrain/motor-card-wiring-photo.svg)
+
 | Card lead | From (driver board) | To on the card |
 |---|---|---|
 | Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; GND |
