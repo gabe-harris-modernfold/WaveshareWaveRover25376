@@ -105,6 +105,7 @@ Rover on USB power only (INA219 0.62 V), on the home Wi-Fi at 192.168.4.106; PC 
 | `ota.py push --low` with a different key | refused: `signature does not match the key`; no reboot (`up` 160 s) |
 | `ota.py push --low` (new build, 1,095,664 bytes) | written in 3.6 s; rover back and accepted 16 s after the start, on `app1`, state `valid`, ELF hash matching the build sent |
 | `ota.py push --low --force --no-accept`, then the board reset over USB (RTS) about a second after it answered | written to `app0` in 6.0 s and booted there, state `pending`; after the reset it came back on `app1`, state `valid`: the bootloader rolled the build on trial back |
+| `ota.py push --low` of the merged main (build `e76893e+`, 1,101,152 bytes) | written in 6.2 s, accepted 25 s after the start, on `app0`; `T:156`, `T:157`, `T:158` and `T:154` answered over Wi-Fi after the reboot |
 
 Not tried: the 3 min self-rollback when a new build never reaches the home network, and the refusal on the rover's own access point.
 

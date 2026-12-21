@@ -113,13 +113,15 @@ Single source of truth for numbers. Every row cites its source:
 | IMU axes on the rover | `ax` points **backwards**, `ay` to the **right**, `az` up: yaw π from `base_link` (REP-103 x forward, y left). Nose down gave `ax` +1005 mg, left side down gave `ay` +1011 mg. Rotations follow the same axes (gx/gy signs and scale checked on six face changes, best scale 0.99), so `gz` is unchanged (counter-clockwise positive) and `gx`/`gy` change sign in `base_link`. **Magnetometer axes match the accelerometer's** (dip 67.2° steady within 2.5° across 17 still poses; 3D hard-iron centre (−3.5, −26.2, −0.6) µT, \|B\| 54.7 µT). Firmware `r`/`p` are about the IMU axes, so both have the opposite sign to REP-103 roll/pitch in `base_link`. URDF `imu_joint` has `rpy="0 0 pi"` | Bench 2026-12-18 | ✅ |
 | IMU sampling (stock FW) | QMI8658C 6DOF, ODR code "1000 Hz" = **896.8 Hz** gyro-locked, ±16 g / ±2048 dps, extra LPF off → 246.6 Hz BW; accel mg, gyro dps (`QMI8658.cpp:5,380-394`, DS Table 11); read once per `loop()` | FW, DS | ✅ source; ⚠️ loop rate unknown |
 | Barometer | BMP280 footprint on the 1.8 V IMU sub-bus @ 0x77: **not fitted on this unit** (no ACK in the `T:145` bus scan, 2026-12-19) | SCH; bus scan | ✅ |
-| ESP32 I²C bus scan | `0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69, 0x6B` (AK09918C, SEN0610 radar, SEN0628, AS7341, OLED, INA219, JD eyes, AMG8833, QMI8658C), `{"T":145}` on the project firmware, 2026-12-19, USB power only (AS7341, SEN0610 and AMG8833 added later the same day). Full scan 15.9 ms of bus time, quick scan of the known addresses (`"q":1`) 1.6 ms | Bus scan | ✅ |
+| ESP32 I²C bus scan | `0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40, 0x42, 0x50, 0x69, 0x6B` (AK09918C, SEN0610 radar, SEN0628, AS7341, OLED, DFR0760 speech, INA219, JD eyes, AMG8833, QMI8658C), `{"T":145}` on the project firmware, 2026-12-19, USB power only (AS7341, SEN0610 and AMG8833 added later the same day); 0x40 added 2026-12-21 when the DFR0760 joined (four identical full scans, 16.0–16.1 ms). Full scan 15.9 ms of bus time, quick scan of the known addresses (`"q":1`) 1.6 ms | Bus scan | ✅ |
 | USB-UART | 2 × CP2102N: ESP32 UART0 and LiDAR (receive-only) passthrough. USB VBUS back-feeds the 5 V rail via MBR230. The ESP32 USB-C is the one **nearest the TF slot**; both enumerate as VID 10C4 / PID EA60. Windows 11 needed the CP210x driver installed by hand (Code 28) | GD, SCH, bench test 2026-12-17 | ✅ |
 | OLED | 0.91" SSD1306 128 × 32 @ 0x3C | GD | ✅ |
 | OLED module size | PCB 46.28 × 14 mm, glass 30 × 12 mm, two Ø3 mounting holes on the long axis, 1.7 mm from the board edge to the hole edge (centres 39.88 apart). CAD `cad/oled.py` | Owner calipers 2026-12-19 | ✅ |
 | Driver breakouts (this unit) | Board jumper pins on a **1 × 6 + 1 × 3 female Dupont** pair; LiDAR port H7 on **female Dupont** (a LiDAR needs ZH1.5 ↔ male Dupont, not PH2.0 ↔ ZH1.5). 1 × 3 = **GND, 5 V, 3V3**; 1 × 6 = the six signals by elimination (IO4, IO5, IO16, IO27, LiDAR TX, U0RX), order not recorded | Owner, 2026-12-19 | ✅ housings, 1 × 3 power / ⚠️ 1 × 6 contents and order |
 | Storage | microSD (HSPI 14/12/13/15) + LittleFS in flash | GD, FW | ✅ |
 | Arduino core | ESP32 Arduino 2.0.11, board "ESP32 Dev Module" | GD | ✅ |
+| Flash partitions | Stock default: nvs 0x9000, otadata 0xE000, **two app slots** app0 0x10000 / app1 0x150000 (1,310,720 bytes each), spiffs (LittleFS) 0x290000 1.375 MB, coredump 0x3F0000. Project build 1,101,152 bytes = 84 % of a slot (2026-12-21) | Flash dump 2026-12-17; `ota.py status` | ✅ |
+| Bootloader rollback | Enabled in the core 2.0.11 bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a build still pending at a reset is dropped for the previous slot | sdkconfig; reset test 2026-12-21 | ✅ |
 
 ## Communication
 
@@ -128,6 +130,7 @@ Single source of truth for numbers. Every row cites its source:
 | Serial | 115200 8N1, newline JSON (USB-C CP2102 or 40-pin GPIO1/3) | FW | ✅ |
 | WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1. New unit boots mode 1 (AP only); switches to mode 3 (AP+STA) after the first successful STA join (`wifi_ctrl.h:19,26`; boot log 2026-12-17) | WK, FW, boot log | ✅ |
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
+| Firmware update over Wi-Fi | Project build: signed `POST /update` (`ota_update.h`, `firmware/tools/ota.py`), home-network address only. 1.1 MB written in 3.6–6.2 s; 16–25 s from push to the new build accepted. USB still needed for the first build with it and for partition changes | Unit 2026-12-21 | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
 | `T:131` stream rate | ≈ 79 Hz stock, ≈ 108 Hz project build (ArduinoJson 7 prints shorter floats). Limited by the 115200-baud link | Bench 2026-12-17 | ✅ |

@@ -1,12 +1,12 @@
 """PC simulator for the JD RGB Eyes emote engine (firmware/wave_rover/eyes_emote.h, compiled unchanged).
 
-  python firmware/eyes_sim/eyes_sim.py sheet                 contact sheet of all 21 emotes -> out/emotes.png
+  python firmware/eyes_sim/eyes_sim.py sheet                 contact sheet of all 22 emotes -> out/emotes.png
   python firmware/eyes_sim/eyes_sim.py gif happy             one emote, 12 s -> out/happy.gif  (--seconds, --seed)
-  python firmware/eyes_sim/eyes_sim.py gif cycle             all 21 in turn, 4 s each, to see the blends
+  python firmware/eyes_sim/eyes_sim.py gif cycle             all 22 in turn, 4 s each, to see the blends
   python firmware/eyes_sim/eyes_sim.py gif tour              auto emote through a scripted day (long)
   python firmware/eyes_sim/eyes_sim.py timeline              which emote auto picks in the scripted day, and why,
                                                              and the light flashes it fires
-  python firmware/eyes_sim/eyes_sim.py flashes               the seven light-flash patterns, level by 40 ms step
+  python firmware/eyes_sim/eyes_sim.py flashes               the eight light-flash patterns, level by 40 ms step
   python firmware/eyes_sim/eyes_sim.py stats                 I2C load and how often frames repeat, per emote
 
 What it shows is the LED levels after the firmware's own rounding and write budget. Colours and brightness on a
@@ -29,8 +29,8 @@ EXE = BUILD / ("eyes_sim.exe" if os.name == "nt" else "eyes_sim")
 OUT = HERE / "out"
 TICK_MS = 40
 NAMES = ("none calm happy excited love curious thinking scanning focused surprised startled wary frustrated angry "
-         "sad sleepy asleep dizzy tired confused determined alarmed").split()
-FLASHES = "pop heartbeat triple swell flicker fade landing".split()   # light flashes on the AS7341 board's white LEDs
+         "sad sleepy asleep dizzy tired confused determined alarmed sparkle").split()
+FLASHES = "pop heartbeat triple swell flicker fade landing twinkle".split()   # light flashes on the AS7341 board's white LEDs
 FLASH_MAX_MA = 20
 
 

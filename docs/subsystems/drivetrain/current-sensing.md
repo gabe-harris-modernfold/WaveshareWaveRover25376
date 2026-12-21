@@ -1,5 +1,7 @@
 # Per-motor current sensing (upgrade plan)
 
+Both upgrades are built together on the [motor card](motor-card.md) (box designed, nothing built ⚠️).
+
 Status: **planned, not built or tested.** Nothing here has been measured on hardware yet (⚠️).
 
 ## Why
@@ -38,8 +40,38 @@ Generic INA219 breakout (CJMCU-219 / Adafruit 904 style, usually a **0.1 Ω R100
 INA219 datasheet: [`hardware/datasheets/`](../../../hardware/datasheets/) (same chip as the stock monitors).
 
 **On hand:** 6 boards: 5 generic boards added on 2026-12-16 and 1 **Adafruit INA219** found afterwards (4 for the motors,
-2 spare). Brand, listing and the address pads of the generic boards are not recorded yet ⚠️; see the
+2 spare). The generic boards are CJMCU (below); seller and listing are not recorded ⚠️; see the
 [BOM](../../bom.md#4a-owned-add-ons-this-unit).
+
+**Generic board (owner photos and calipers, 2026-12-21):** blue **CJMCU** INA219 board, a copy of the Adafruit 904
+layout. **25 × 22 mm**, the 25 mm side along the header (from the photo). Four corner holes **Ø2.6**, 1 mm from the top
+and side edges. Read as 1 mm of material between hole and edge, that puts the centres 2.3 mm in, **20.4 × 17.4 mm apart** ⚠️
+(the reading is assumed). Ø2.6 takes an M2.5 screw or a printed Ø2.4 peg. Tallest part **3.2 mm** above the PCB; PCB **1.6 mm** thick (owner calipers, 2026-12-21).
+
+| Item | On the board |
+|---|---|
+| Header (6 × 2.54 mm, not fitted) | **Vcc, Gnd, Scl, Sda, Vin−, Vin+** |
+| Shunt | 2512 resistor marked `R100` = **0.1 Ω** |
+| Shunt terminal | 2-hole footprint for a screw terminal, **not fitted**, labelled Vin− and Vin+. Vin± are also on the header, so the motor lead can use either |
+| I²C pull-ups | **Two 10 kΩ (`103`) resistors**, assumed to be the SDA/SCL pull-ups ⚠️ (not traced) |
+| Address | A0 and A1 solder pads, each with a pull-down resistor; bridging a pad ties that pin to Vcc ⚠️ (standard for this layout, not checked with a meter). So pads alone give 0x40/0x41/0x44/0x45 |
+| Back print | "Bus Voltage: 0–26V, Max Current: 3.2A, VCC/LOGIC: 3–5V" (3.2 A is ±320 mV ÷ 0.1 Ω at the widest gain) |
+
+Four boards' pull-ups in parallel make 2.5 kΩ, on top of the pull-ups already on the ESP32 bus (the driver board's
+and those on the other breakouts, open question 17). That is only a problem if the total gets too low: a 3.3 V bus
+needs about 1 kΩ or more, because each chip sinks only 3 mA when it pulls a line low (I²C standard and fast mode).
+**Measure first, and remove pull-ups only if needed** (owner decision, 2026-12-21):
+
+1. Wire all four boards onto the bus with the rest of it connected, power off.
+2. Measure SDA to 3V3 and SCL to 3V3 with a meter on Ω. The chips on the bus can skew the reading a little ⚠️.
+3. **About 1.5 kΩ or more:** leave every resistor on. **Under that:** take the pair off one INA219 board at a time
+   and measure again, until both lines read about 1.5 kΩ or more. 1.5 kΩ is a margin over the 1 kΩ floor, an
+   estimate ⚠️.
+
+To take a pair off: find them with the meter (about 10 kΩ from the Vcc pin to the Scl pin, and from Vcc to Sda).
+The A0/A1 pull-downs are also marked `103`; leave those. Then put a blob of solder on the iron (650–700 °F, with
+flux) that covers both ends of the part, and wipe it off. Lifting one end, or snipping the part, works as well. The
+empty pads stay empty.
 
 **Use the Adafruit board as the reference.** Wire and test it first, to prove the code, the 3.3 V supply and the
 address, then compare a generic board's readings against it at the same load. It has the same chip and 0.1 Ω shunt,
@@ -83,7 +115,9 @@ to VS+ only**, so the pad-only addresses are:
 
 - **Pi bus 3:** 0x41 is the UPS INA219 and 0x42 is not on this bus, so only **0x40, 0x44, 0x45** are free with pads alone.
   The fourth needs the A1-to-SDA wire (0x48), or put all four on the ESP32 bus instead. Check your breakout's pads first ⚠️.
-- **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), so **0x40, 0x41, 0x44, 0x45** work with pads only.
+- **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), but 0x40 is the DFR0760 speech module (on the bus since
+  2026-12-21), so pads give only **0x41, 0x44, 0x45**; the fourth is 0x48 (A1-to-SDA wire). The
+  [motor card](motor-card.md) uses FL 0x48, FR 0x41, RL 0x44, RR 0x45.
 - Never use 0x41 on Pi bus 3 or 0x42 on the ESP32 bus.
 
 ### Which bus
@@ -91,7 +125,7 @@ to VS+ only**, so the pad-only addresses are:
 | Option | Use when | Notes |
 |---|---|---|
 | **Pi Zero 2 W software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) | Monitoring and logging on the server; no firmware change | Power the modules from **3.3 V**. Bus 3 is already busy (0x2A/0x30/0x39/0x41/0x50/0x69, open question 17); poll the four INA219s at **10–20 Hz** and keep the SEN0628 ToF first in priority. **Never `i2c-1`** |
-| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x3C, 0x42, 0x6B, 0x77: the 0x40/0x44/0x45/0x48 set does not clash. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
+| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40 (speech), 0x42, 0x50, 0x69, 0x6B (bus scan 2026-12-21): use 0x41/0x44/0x45/0x48. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
 
 Recommended: start on **Pi bus 3** (zero firmware work). Move to the ESP32 bus when the reflex layer is written.
 

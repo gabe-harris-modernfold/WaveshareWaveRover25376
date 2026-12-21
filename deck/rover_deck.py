@@ -919,7 +919,7 @@ class App:
 
     def step_face(self, step: int) -> None:
         """The rover's face, on the JD eyes: AUTO (the rover picks its own emote from what it is doing, as it does at
-        power-on), then each of the 21 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
+        power-on), then each of the 22 emotes held by hand, round and round. Not saved: the Deck starts on AUTO."""
         self.emote = (self.emote + step) % len(FACES)
         self.send_face()
 

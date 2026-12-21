@@ -128,7 +128,8 @@ and four INA219 breakouts in the motor leads ([current-sensing.md](current-sensi
 
    INA219 VCC 3.3 V, GND to robot ground, SDA/SCL to:
      Pi bus 3 (GPIO4 SDA pin 7 / GPIO5 SCL pin 29): 0x40, 0x44, 0x45 by pads, 4th = 0x48 (A1-to-SDA wire)
-     or the ESP32 bus (SDA 32 / SCL 33, 4-pin expansion header): 0x40, 0x41, 0x44, 0x45 by pads
+     or the ESP32 bus (SDA 32 / SCL 33, 4-pin expansion header): 0x41, 0x44, 0x45 by pads, 4th = 0x48
+       (0x40 is the DFR0760 speech module there)
 ```
 
 Rules for the upgrade wiring (details in the linked docs):

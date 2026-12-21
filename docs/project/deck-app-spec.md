@@ -81,7 +81,7 @@ does not, the screen shows link state from request success only and hides the ba
 |---|---|
 | X | Toggle IO4/IO5 lights |
 | Y | Next page: dash, DATA, SCOPE, dash (replaced the OLED message, 2026-12-18; SCOPE added 2026-12-20) |
-| D-pad | Up and down: engine sound volume (OFF, LOW, MED, LOUD, saved; 2026-12-18). Left and right: the rover's face on the JD eyes, AUTO (default) then the 21 emotes by hand (`T:154`, 2026-12-20; not saved) |
+| D-pad | Up and down: engine sound volume (OFF, LOW, MED, LOUD, saved; 2026-12-18). Left and right: the rover's face on the JD eyes, AUTO (default) then the 22 emotes by hand (`T:154`, 2026-12-20; not saved) |
 | Back (View) | Settings |
 | Hold Start 1 s | Quit |
 

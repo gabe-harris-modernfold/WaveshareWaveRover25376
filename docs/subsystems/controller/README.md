@@ -94,6 +94,7 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | AMG8833 Grid-EYE thermal array | 0x69 | **Added by the owner (2026-12-19)** on the P1 header (AD0 high); answers in the bus scan. Project firmware reads it (`T:151`, or in the background with `T:152`). About 4.5 mA |
 | AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-zero-2-w-thin-node)) |
 | EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
+| DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C; answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
 | Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
 
 ### P1 expansion header: what is plugged in (owner, 2026-12-19)
@@ -110,22 +111,28 @@ BMP280 is not fitted. The board ran from USB only (`v` read 0.63 V, battery off)
 identical scans). After that the owner added the **SEN0610 C4001 mmWave radar**; the scan then read
 `0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x6B` (three identical scans). Then the **AMG8833** thermal array: the
 first scan after wiring did not find it; after the owner rechecked the wiring the scan read
-`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69, 0x6B` (three identical scans).
+`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69, 0x6B` (three identical scans). On 2026-12-21 the owner added the
+**DFR0760 speech synthesis module** (I²C mode; splitter port not recorded ⚠️): four identical full scans read
+`0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40, 0x42, 0x50, 0x69, 0x6B`, 16.0–16.1 ms of bus time, every earlier device still there.
 
 **Scan speed and the presence map (project firmware, 2026-12-19).** A full scan (112 addresses) takes 15.9 ms on the
-bus; `{"T":145,"q":1}` probes only the ten known addresses in 1.6 ms. Round trip over USB is about 40 ms and 25 ms:
+bus; `{"T":145,"q":1}` probes only the known addresses in 1.6 ms (measured with ten; eleven since 0x40 was named). Round trip over USB is about 40 ms and 25 ms:
 the rest is the serial link and the reply. During a scan the `Wire` timeout drops to 5 ms, so a stuck bus costs at most
 about 0.6 s instead of 5.6 s. The reply names each address, and lists any that appeared or vanished since the last
 scan. A quick scan at the end of `setup()` fills a presence map, and the sensor poller (`T:152`) keeps it current:
 a sensor that stops answering is marked absent, and present again when it answers.
 
-- **Addresses:** the bus holds 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69 and 0x6B. No clashes (0x69 AMG8833 vs 0x6B QMI8658C are distinct).
+- **Addresses:** the bus holds 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40, 0x42, 0x50, 0x69 and 0x6B. No clashes (0x69 AMG8833 vs 0x6B QMI8658C are distinct). The planned motor-card INA219s must keep off 0x40 (speech) and 0x42: FL 0x48, FR 0x41, RL 0x44, RR 0x45.
 - **Only the ESP32 can use them.** The Pi must never open `i2c-1` (project rule), so the earlier plan of reading the
   SEN0628 on the Zero's bus 3 no longer applies. Both new devices need custom firmware: a ToF read for the reflex safety
   layer (and forwarding in a feedback frame), and an eyes driver for the emotes.
 - **Supply:** P1's 3.3 V comes from the board's AMS1117-3.3 that also feeds the ESP32. Added load is about 80 mA (SEN0628)
   plus 15 mA at most (eyes), plus the AS7341 board (a few mA, more if its white LEDs run from this rail ⚠️: up to 20 mA more for under 2 s during an emote light flash or a lit `T:149` reading), plus the SEN0610 radar (not published ⚠️), plus the AMG8833 (about 4.5 mA), well inside the LDO's rating, but it all becomes LDO heat from the 5 V rail.
-- **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the AMG8833 board's 10 k, the OLED module's and the eyes' own (values
+  The DFR0760 speech module (2026-12-21) changes that: DFRobot gives up to 160 mA while it speaks (resellers say
+  under 50 mA ⚠️), so P1 can draw about 0.3 A in bursts on top of the ESP32's Wi-Fi peaks, roughly 1 W in the
+  AMS1117 ⚠️. If the ESP32 browns out or resets while it talks, feed the module's VCC from 5 V instead (it takes
+  3.3–5 V), but only after checking it has no I²C pull-ups to its own VCC ⚠️, which would put 5 V on GPIO32/33.
+- **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the AMG8833 board's 10 k, the DFR0760's (if any ⚠️), the OLED module's and the eyes' own (values
   unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.78 k in total with the AS7341 and AMG8833 (more if the radar has its own), about 4.2 mA sink at 3.3 V. That is a
   little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.
 - **Bus time:** stock firmware runs `Wire` at the default 100 kHz. A full 128 × 32 OLED refresh is about 50 ms of bus time,

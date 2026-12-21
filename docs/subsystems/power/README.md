@@ -41,7 +41,10 @@ From a photo of the open battery compartment
 - **The holder looks roughly centred in x** between the end walls. The vendor STEP has the holder centred on the board:
   77.8 × 60 mm, which leaves a 7.6 mm strip of board at each end.
 - The module is screwed in from the cell side. Screw heads show on the board strips beside the holder, so it is fixed
-  to the tub structure, **not to the bottom plate** ⚠️ (the standoffs and their length are not visible). The mounting
+  to the tub structure, **not to the bottom plate** ⚠️ (the standoffs and their length are not visible).
+  **It does not lie on the bottom plate:** it hangs from the mounting structure above, with **at least 15 mm** between
+  the bottom plate and the cell holder (owner, 2026-12-21, estimate ⚠️). The CAD model uses 15 mm
+  (`electronics.ups_floor_gap`); before that it had the holder resting on the insulator sheet. The mounting
   holes are at x ±43 (86 × 46 pattern). They fall just outside the driver board's footprint (x −41.1 to 24.8 in the
   CAD model), so standoffs from the tub web could pass beside the driver board ⚠️ (inference, not seen).
 - The wiring (red and white leads) leaves at one end of the board: the 5V / BAT / SWITCH / INPUT edge on the

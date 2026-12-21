@@ -34,7 +34,10 @@
 //         18 LEDs dark, exactly as {"T":154,"on":0}. The reply says "eyes":0 at once and "wind":ms while the
 //         wind-down plays. Any T:154 emote or switch, a raw eyes command, or "eyes":1 stops it (the eyes then stay
 //         on). If the engine is already off (T:154 "on":0 or a raw eyes picture) they go dark at once. On: as
-//         {"T":154,"on":1}, back to the emote shown before the wind-down (or auto's pick).
+//         {"T":154,"on":1}, then a wake-up (EYES_WAKE: sleepy, surprised, curious, happy, about 9 s; "wake":ms in
+//         the reply) with auto emote's idle clock started over, so it stays awake until it dozes again (2 min idle).
+//         "eyes":1 during the wind-down turns it into the wake-up; "eyes":1 with the eyes already on plays it too
+//         (e.g. to wake auto emote from "asleep").
 //         The eyes chip has no sleep mode: dark LEDs are the saving. "eyes" in the reply is the emote engine's
 //         state (T:1013 "on"), so it also reads 0 while a raw eyes command (T:147, T:148, T:153) owns the LEDs;
 //         "eyes":0 darkens those too. Not in the "off" lists (T:1013 says it). Any T:154 or raw eyes command lights
@@ -42,20 +45,25 @@
 
 #define FEEDBACK_SENSOR_POWER 1015
 
-// Eyes wind-down before dark: each emote held by hand (as {"T":154,"e":n,"ms":0}) for its time, blending into the
-// next. Emote names from eyes_emote.h EMO_NAME.
-struct EyesWind { const char* emote; uint16_t ms; };
-const EyesWind EYES_WIND[] = {{"tired", 2400}, {"sleepy", 2400}, {"tired", 2200}, {"sleepy", 2400}, {"asleep", 3000}};
-const int8_t EYES_WIND_N = sizeof(EYES_WIND) / sizeof(EYES_WIND[0]);
-int8_t eyesWindStep = -1;                 // step playing, -1 = none
-uint8_t eyesWindId = 0, eyesWindPrev = 0; // the emote set for this step; the emote shown before the wind-down
-uint32_t eyesWindAt = 0;                  // when this step ends
+// Eyes sequences: each emote held by hand (as {"T":154,"e":n,"ms":0}) for its time, blending into the next. Emote
+// names from eyes_emote.h EMO_NAME. The wind-down ends with the eyes dark; the wake-up lets auto emote carry on.
+struct EyesStep { const char* emote; uint16_t ms; };
+const EyesStep EYES_WIND[] = {{"tired", 2400}, {"sleepy", 2400}, {"tired", 2200}, {"sleepy", 2400}, {"asleep", 3000}};
+const EyesStep EYES_WAKE[] = {{"sleepy", 2200}, {"surprised", 1300}, {"curious", 2400}, {"happy", 3000}};
+#define EYES_N(a) ((int8_t)(sizeof(a) / sizeof(a[0])))
+const EyesStep* eyesSeq = NULL;           // sequence playing, NULL = none
+int8_t eyesSeqN = 0, eyesSeqStep = -1;    // its length; step playing, -1 = none
+uint8_t eyesSeqId = 0, eyesWindPrev = 0;  // the emote set for this step; the emote shown before the wind-down
+uint32_t eyesSeqAt = 0;                   // when this step ends
 
-uint32_t eyesWindLeftMs() {
-  if (eyesWindStep < 0) { return 0; }
-  int32_t left = (int32_t)(eyesWindAt - millis());
+bool eyesWinding() { return eyesSeqStep >= 0 && eyesSeq == EYES_WIND; }
+bool eyesWaking() { return eyesSeqStep >= 0 && eyesSeq == EYES_WAKE; }
+
+uint32_t eyesSeqLeftMs() {
+  if (eyesSeqStep < 0) { return 0; }
+  int32_t left = (int32_t)(eyesSeqAt - millis());
   uint32_t ms = left > 0 ? left : 0;
-  for (int8_t k = eyesWindStep + 1; k < EYES_WIND_N; k++) { ms += EYES_WIND[k].ms; }
+  for (int8_t k = eyesSeqStep + 1; k < eyesSeqN; k++) { ms += eyesSeq[k].ms; }
   return ms;
 }
 
@@ -66,8 +74,9 @@ void sensorPowerFill(JsonDocument& doc) {
   doc["oled"] = oledOff ? 0 : 1;
   doc["imu"] = imuOff ? 0 : 1;
   doc["ina"] = inaOff ? 0 : 1;
-  doc["eyes"] = (eyesEngineOn && eyesWindStep < 0) ? 1 : 0;
-  if (eyesWindStep >= 0) { doc["wind"] = eyesWindLeftMs(); }
+  doc["eyes"] = (eyesEngineOn && !eyesWinding()) ? 1 : 0;
+  if (eyesWinding()) { doc["wind"] = eyesSeqLeftMs(); }
+  if (eyesWaking()) { doc["wake"] = eyesSeqLeftMs(); }
   doc["tof"] = 1;
 }
 
@@ -151,41 +160,61 @@ void eyesGoDark() {
   emoFlashStop();
 }
 
-// Ends the wind-down: the hand-held emote is let go and the emote shown before it put back.
-void eyesWindEnd() {
-  eyesWindStep = -1;
-  if (emoAuto.manual == eyesWindId) { emoAuto.manual = 0; }
+// Stops the sequence and lets go of its hand-held emote.
+void eyesSeqStop() {
+  eyesSeqStep = -1;
+  if (emoAuto.manual == eyesSeqId) { emoAuto.manual = 0; }
+}
+
+void eyesSeqShow();
+
+void eyesSeqStart(const EyesStep* seq, int8_t n) {
+  eyesSeq = seq; eyesSeqN = n; eyesSeqStep = 0;
+  eyesSeqShow();
+}
+
+// The wind-down's end: the emote shown before it put back for the next wake, then dark.
+void eyesWindDone() {
+  eyesSeqStop();
   emoAuto.shown = eyesWindPrev;
-}
-
-void eyesWindShow() {
-  int id = emoByName(EYES_WIND[eyesWindStep].emote);
-  if (id < 1) { eyesWindEnd(); eyesGoDark(); return; }   // name not in this engine: straight to dark
-  emoManual(id, -1.0f);                   // held until changed
-  eyesWindId = (uint8_t)id;
-  eyesWindAt = millis() + EYES_WIND[eyesWindStep].ms;
-}
-
-// loop(): steps the wind-down, non-blocking.
-void sensorSleepLoop() {
-  if (eyesWindStep < 0) { return; }
-  if (!eyesEngineOn || emoAuto.manual != eyesWindId) { eyesWindStep = -1; return; }   // something else took the eyes
-  if ((int32_t)(millis() - eyesWindAt) < 0) { return; }
-  if (++eyesWindStep < EYES_WIND_N) { eyesWindShow(); return; }
-  eyesWindEnd();
   eyesGoDark();
 }
 
+void eyesSeqShow() {
+  int id = emoByName(eyesSeq[eyesSeqStep].emote);
+  if (id < 1) {                           // name not in this engine: skip to the end
+    if (eyesSeq == EYES_WIND) { eyesWindDone(); } else { eyesSeqStop(); }
+    return;
+  }
+  emoManual(id, -1.0f);                   // held until changed
+  eyesSeqId = (uint8_t)id;
+  eyesSeqAt = millis() + eyesSeq[eyesSeqStep].ms;
+}
+
+// loop(): steps the sequence, non-blocking.
+void sensorSleepLoop() {
+  if (eyesSeqStep < 0) { return; }
+  if (!eyesEngineOn || emoAuto.manual != eyesSeqId) { eyesSeqStep = -1; return; }   // something else took the eyes
+  if ((int32_t)(millis() - eyesSeqAt) < 0) { return; }
+  if (++eyesSeqStep < eyesSeqN) { eyesSeqShow(); return; }
+  if (eyesSeq == EYES_WIND) { eyesWindDone(); }
+  else { eyesSeqStop(); emoAuto.idleS = 0; }  // awake: auto emote carries on, its idle clock started over
+}
+
+// Off: the wind-down, then dark. On: the engine on and the wake-up, with auto emote's idle clock started over (it
+// dozes after EMO_SLEEPY_S idle, so without this a long sleep would send it straight back to "asleep").
 bool eyesPower(bool on) {
   if (on) {
-    if (eyesWindStep >= 0) { eyesWindEnd(); }   // woken during the wind-down: the engine is still on
+    if (eyesWinding()) { eyesSeqStop(); }  // woken during the wind-down: the engine is still on
     if (!eyesEngineOn) { eyesAnimStop(); eyesEngineOn = true; emoBackoffUntil = 0; emoFails = 0; }
-  } else if (eyesWindStep < 0) {
+    emoAuto.idleS = 0;
+    if (!eyesWaking() && i2cPresent(EYES_ADDR)) { eyesSeqStart(EYES_WAKE, EYES_N(EYES_WAKE)); }
+  } else if (!eyesWinding()) {
+    if (eyesWaking()) { eyesSeqStop(); }
     if (eyesEngineOn && i2cPresent(EYES_ADDR)) {
       emoFlashStop();
       eyesWindPrev = emoAuto.shown;
-      eyesWindStep = 0;
-      eyesWindShow();
+      eyesSeqStart(EYES_WIND, EYES_N(EYES_WIND));
     } else {
       eyesGoDark();
     }
@@ -194,7 +223,7 @@ bool eyesPower(bool on) {
 }
 
 void sensorPowerCmd(JsonDocument& cmd) {
-  bool eyesOff = !eyesEngineOn || eyesWindStep >= 0;
+  bool eyesOff = !eyesEngineOn || eyesWinding();
   struct { const char* key; bool* off; bool (*set)(bool); } sw[] = {
     {"amg", &amgOff, amgPower}, {"as", &asOff, asPower}, {"rad", &radOff, radPower},
     {"oled", &oledOff, oledPower}, {"imu", &imuOff, imuPower}, {"ina", &inaOff, inaPower},
@@ -208,8 +237,10 @@ void sensorPowerCmd(JsonDocument& cmd) {
     if (cmd[s.key].is<int>()) { on = cmd[s.key].as<int>() != 0; }
     else if (all) { on = cmd["all"].as<int>() != 0; }
     else { continue; }
-    bool eyesDarken = !on && s.set == eyesPower && eyesWindStep < 0;   // dark even if a raw command stopped the engine
-    if (on == !*s.off && !eyesDarken) { continue; }  // already so
+    // The eyes act even when already so: off darkens a raw eyes picture too, on plays the wake-up (and restarts the
+    // idle clock) even if the engine is on, unless that sequence is already playing.
+    bool eyesForce = s.set == eyesPower && (on ? !eyesWaking() : !eyesWinding());
+    if (on == !*s.off && !eyesForce) { continue; }  // already so
     if (!s.set(on)) { failed[nf++] = s.key; }
   }
   if (cmd["tof"].is<int>() && cmd["tof"].as<int>() == 0) { failed[nf++] = "tof"; }

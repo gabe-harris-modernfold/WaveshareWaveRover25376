@@ -99,6 +99,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // 30 s history of each sensor in ring buffers, {"T":158} (project addition).
 #include "sensor_hist.h"
 
+// DFR0760 speech synthesis module on P1, {"T":159} (project addition).
+#include "speech.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
@@ -308,6 +311,7 @@ void loop() {
   sensorSleepLoop();      // project: the eyes' wind-down before sleep, {"T":156} (sensor_sleep.h)
   ntpTick();              // project: starts SNTP once the STA link is up (ntp_time.h)
   otaLoop();              // project: accepts a build on trial, or rolls it back (ota_update.h)
+  speechLoop();           // project: feeds queued text to the speech module (speech.h)
 
   if (baseFeedbackFlow) {
     baseInfoFeedback();

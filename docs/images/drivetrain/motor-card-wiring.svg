@@ -1,0 +1,482 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1760 1600" width="1760" height="1600" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+<style>
+  .t { fill: #111; }
+  .b { font-weight: 600; }
+  .s { font-size: 11px; fill: #444; }
+  .xs { font-size: 9.5px; fill: #333; }
+  .w { font-size: 10px; fill: #b00020; font-weight: 600; }
+  .m { font-family: Consolas, Menlo, monospace; }
+  .box { fill: #ffffff; stroke: #333; stroke-width: 1.5; }
+  .drv { fill: #e9f3ea; stroke: #2e6b2e; stroke-width: 2; }
+  .ina { fill: #e3e9fb; stroke: #2b4c9b; stroke-width: 2; }
+  .tb { fill: #fbe4e4; stroke: #b02a2a; stroke-width: 2; }
+  .hub { fill: #e4eefc; stroke: #2a5db0; stroke-width: 2; }
+  .mod { fill: none; stroke: #777; stroke-width: 1.2; stroke-dasharray: 6 4; }
+  .note { fill: #fffaf0; stroke: #b36b00; stroke-width: 1.4; }
+  .chip { fill: #2b2b2b; }
+  .hole { fill: #ffffff; stroke: #888; stroke-width: 1.2; }
+  .pad { fill: #e0b000; stroke: #7a5a00; stroke-width: 1.2; }
+  .padx { fill: #ddd; stroke: #999; stroke-width: 1.2; }
+  .halo { stroke: #ffffff; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .pwr { stroke: #d62828; stroke-width: 3; fill: none; }
+  .v33 { stroke: #e76f51; stroke-width: 2; fill: none; }
+  .gnd { stroke: #111; stroke-width: 2.6; fill: none; }
+  .sig { stroke: #1d5fd1; stroke-width: 2; fill: none; }
+  .motp { stroke: #f28c00; stroke-width: 3; fill: none; }
+  .motn { stroke: #8b5a2b; stroke-width: 3; fill: none; }
+  .i2c { stroke: #8a3ac9; stroke-width: 7; fill: none; stroke-linecap: round; }
+  .i2cs { stroke: #8a3ac9; stroke-width: 2; fill: none; }
+  .lnk { stroke: #e76f51; stroke-width: 2; fill: none; stroke-dasharray: 5 3; }
+  .thin { stroke: #333; stroke-width: 1.5; fill: none; }
+</style>
+<rect x="0" y="0" width="1760" height="1600" fill="#ffffff"/>
+<text x="30" y="36" class="t b" font-size="21" >Motor card wiring: 4 × INA219 current sensors + rear TB6612FNG</text>
+<text x="30" y="58" class="s" >How each lead runs. Not to scale: the boards are spread out here so every wire can be seen. Their places in the box are in the inset at the bottom. Planned, not built or tested ⚠️.</text>
+<rect x="30" y="90" width="300" height="900" rx="8" class="drv" />
+<text x="48" y="116" class="t b" >General Driver for Robots</text>
+<text x="48" y="134" class="s" >ESP32 board on the deck (driver plate)</text>
+<text x="48" y="152" class="s" >Leads go down past the pack into the</text>
+<text x="48" y="166" class="s" >box's rear-centre exit</text>
+<rect x="304" y="197" width="22" height="56" rx="2" class="box" fill="#333"/>
+<text x="298" y="190" class="xs b" text-anchor="end" >MOTOR-A1 (onboard bridge, ch A)</text>
+<circle cx="315" cy="210" r="5" class="pad"/>
+<text x="298" y="214" class="xs m" text-anchor="end" >2  MA1</text>
+<circle cx="315" cy="240" r="5" class="pad"/>
+<text x="298" y="244" class="xs m" text-anchor="end" >1  MA2</text>
+<rect x="304" y="377" width="22" height="56" rx="2" class="box" fill="#333"/>
+<text x="298" y="370" class="xs b" text-anchor="end" >MOTOR-B1 (onboard bridge, ch B)</text>
+<circle cx="315" cy="390" r="5" class="pad"/>
+<text x="298" y="394" class="xs m" text-anchor="end" >2  MB1</text>
+<circle cx="315" cy="420" r="5" class="pad"/>
+<text x="298" y="424" class="xs m" text-anchor="end" >1  MB2</text>
+<rect x="304" y="527" width="22" height="86" rx="2" class="box" fill="#333"/>
+<text x="298" y="520" class="xs b" text-anchor="end" >H5 or H6 (serial-servo, unused)</text>
+<circle cx="315" cy="540" r="5" class="pad"/>
+<text x="298" y="544" class="xs m" text-anchor="end" >3  GND</text>
+<circle cx="315" cy="570" r="5" class="pad"/>
+<text x="298" y="574" class="xs m" text-anchor="end" >2  DC_IN</text>
+<circle cx="315" cy="600" r="5" class="padx"/>
+<text x="298" y="604" class="xs m" text-anchor="end" fill="#999">1  DATA</text>
+<path d="M328 600 L352 600" class="thin"/>
+<text x="356" y="604" class="xs" fill="#999">✕ leave empty</text>
+<rect x="304" y="647" width="22" height="206" rx="2" class="box" fill="#333"/>
+<text x="298" y="640" class="xs b" text-anchor="end" >P3 (7-pin expansion)</text>
+<circle cx="315" cy="660" r="5" class="pad"/>
+<text x="298" y="664" class="xs m" text-anchor="end" >1  IO5</text>
+<circle cx="315" cy="690" r="5" class="pad"/>
+<text x="298" y="694" class="xs m" text-anchor="end" >2  3V3</text>
+<circle cx="315" cy="720" r="5" class="pad"/>
+<text x="298" y="724" class="xs m" text-anchor="end" >3  GND</text>
+<circle cx="315" cy="750" r="5" class="pad"/>
+<text x="298" y="754" class="xs m" text-anchor="end" >4  IO16</text>
+<circle cx="315" cy="780" r="5" class="pad"/>
+<text x="298" y="784" class="xs m" text-anchor="end" >5  IO27</text>
+<circle cx="315" cy="810" r="5" class="padx"/>
+<text x="298" y="814" class="xs m" text-anchor="end" fill="#999">6  CP_RX</text>
+<path d="M328 810 L352 810" class="thin"/>
+<text x="356" y="814" class="xs" fill="#999">✕ leave empty</text>
+<circle cx="315" cy="840" r="5" class="padx"/>
+<text x="298" y="844" class="xs m" text-anchor="end" fill="#999">7  U0RX</text>
+<path d="M328 840 L352 840" class="thin"/>
+<text x="356" y="844" class="xs" fill="#999">✕ leave empty</text>
+<rect x="304" y="887" width="22" height="86" rx="2" class="box" fill="#333"/>
+<text x="298" y="880" class="xs b" text-anchor="end" >H2 (PWM servo)</text>
+<circle cx="315" cy="900" r="5" class="pad"/>
+<text x="298" y="904" class="xs m" text-anchor="end" >1  IO4</text>
+<circle cx="315" cy="930" r="5" class="padx"/>
+<text x="298" y="934" class="xs m" text-anchor="end" fill="#999">2  5V</text>
+<path d="M328 930 L352 930" class="thin"/>
+<text x="356" y="934" class="xs" fill="#999">✕ leave empty</text>
+<circle cx="315" cy="960" r="5" class="padx"/>
+<text x="298" y="964" class="xs m" text-anchor="end" fill="#999">3  GND</text>
+<path d="M328 960 L352 960" class="thin"/>
+<text x="356" y="964" class="xs" fill="#999">✕ leave empty</text>
+<text x="356" y="1000" class="w" >P3-6/7 carry the LiDAR data and the Pi's</text>
+<text x="356" y="1013" class="w" >UART RX: never connect them</text>
+<rect x="30" y="1050" width="300" height="150" rx="8" class="hub" />
+<text x="48" y="1074" class="t b" >I²C splitter (driver plate)</text>
+<text x="48" y="1092" class="s" >any free row; VCC is 3.3 V</text>
+<circle cx="315" cy="1110" r="5" class="pad"/>
+<text x="302" y="1114" class="xs m" text-anchor="end" >GND</text>
+<circle cx="315" cy="1132" r="5" class="pad"/>
+<text x="302" y="1136" class="xs m" text-anchor="end" >VCC</text>
+<circle cx="315" cy="1154" r="5" class="pad"/>
+<text x="302" y="1158" class="xs m" text-anchor="end" >SCL</text>
+<circle cx="315" cy="1176" r="5" class="pad"/>
+<text x="302" y="1180" class="xs m" text-anchor="end" >SDA</text>
+<rect x="600" y="600" width="260" height="290" rx="4" class="tb" />
+<text x="730.0" y="864" class="t b" text-anchor="middle" font-size="12" >TB6612FNG module</text>
+<text x="730.0" y="879" class="xs" text-anchor="middle" >rear H-bridge · 20 × 20 mm</text>
+<rect x="712" y="690" width="40" height="60" rx="2" class="chip" />
+<text x="600" y="590" class="xs b" >J1 (control)</text>
+<text x="825" y="590" class="xs b" text-anchor="end" >J2 (power, outputs)</text>
+<circle cx="625" cy="635" r="6" class="pad"/>
+<text x="637" y="628" class="xs b" >PWMA</text>
+<circle cx="835" cy="635" r="6" class="pad"/>
+<text x="823" y="628" class="xs b" text-anchor="end" >VM</text>
+<circle cx="625" cy="665" r="6" class="pad"/>
+<text x="637" y="658" class="xs b" >AIN2</text>
+<circle cx="835" cy="665" r="6" class="pad"/>
+<text x="823" y="658" class="xs b" text-anchor="end" >VCC</text>
+<circle cx="625" cy="695" r="6" class="pad"/>
+<text x="637" y="688" class="xs b" >AIN1</text>
+<circle cx="835" cy="695" r="6" class="pad"/>
+<text x="823" y="688" class="xs b" text-anchor="end" >GND</text>
+<circle cx="625" cy="725" r="6" class="pad"/>
+<text x="637" y="718" class="xs b" >STBY</text>
+<circle cx="835" cy="725" r="6" class="pad"/>
+<text x="823" y="718" class="xs b" text-anchor="end" >AO1</text>
+<circle cx="625" cy="755" r="6" class="pad"/>
+<text x="637" y="748" class="xs b" >BIN1</text>
+<circle cx="835" cy="755" r="6" class="pad"/>
+<text x="823" y="748" class="xs b" text-anchor="end" >AO2</text>
+<circle cx="625" cy="785" r="6" class="pad"/>
+<text x="637" y="778" class="xs b" >BIN2</text>
+<circle cx="835" cy="785" r="6" class="pad"/>
+<text x="823" y="778" class="xs b" text-anchor="end" >BO2</text>
+<circle cx="625" cy="815" r="6" class="pad"/>
+<text x="637" y="808" class="xs b" >PWMB</text>
+<circle cx="835" cy="815" r="6" class="pad"/>
+<text x="823" y="808" class="xs b" text-anchor="end" >BO1</text>
+<circle cx="625" cy="845" r="6" class="pad"/>
+<text x="637" y="838" class="xs b" >GND</text>
+<circle cx="835" cy="845" r="6" class="pad"/>
+<text x="823" y="838" class="xs b" text-anchor="end" >GND</text>
+<path d="M625 635 L696.0 635.0 Q700 635 700.0 639.0 L700.0 811.0 Q700 815 696.0 815.0 L625 815" class="lnk" stroke-linejoin="round"/>
+<path d="M625 725 L700 725" class="lnk"/>
+<path d="M700 635 L700.0 623.0 Q700 619 704.0 619.0 L756.0 619.0 Q760 619 760.0 623.0 L760.0 661.0 Q760 665 764.0 665.0 L835 665" class="lnk" stroke-linejoin="round"/>
+<text x="706" y="797" class="xs" fill="#e76f51">3V3 links</text>
+<text x="706" y="809" class="xs" fill="#e76f51">(short wires)</text>
+<path d="M350 1143 L1381.0 1143.0 Q1395 1143 1395.0 1129.0 L1395 160.0" class="i2c" stroke-linejoin="round"/>
+<path d="M330 1110 L350 1110" class="i2cs"/>
+<path d="M330 1132 L350 1132" class="i2cs"/>
+<path d="M330 1154 L350 1154" class="i2cs"/>
+<path d="M330 1176 L350 1176" class="i2cs"/>
+<path d="M350 1110 L350 1176" class="i2cs"/>
+<text x="560" y="1136" class="s b" fill="#8a3ac9">I²C, 4 wires (Vcc, Gnd, Scl, Sda) to all four sensors, pad to pad by name</text>
+<path d="M1315 115 L1372 115" class="i2cs"/>
+<path d="M1315 145 L1372 145" class="i2cs"/>
+<path d="M1315 175 L1372 175" class="i2cs"/>
+<path d="M1315 205 L1372 205" class="i2cs"/>
+<path d="M1372 115 L1372 205" class="i2cs"/>
+<path d="M1372 160.0 L1395 160.0" class="i2c"/>
+<path d="M1315 355 L1372 355" class="i2cs"/>
+<path d="M1315 385 L1372 385" class="i2cs"/>
+<path d="M1315 415 L1372 415" class="i2cs"/>
+<path d="M1315 445 L1372 445" class="i2cs"/>
+<path d="M1372 355 L1372 445" class="i2cs"/>
+<path d="M1372 400.0 L1395 400.0" class="i2c"/>
+<path d="M1315 625 L1372 625" class="i2cs"/>
+<path d="M1315 655 L1372 655" class="i2cs"/>
+<path d="M1315 685 L1372 685" class="i2cs"/>
+<path d="M1315 715 L1372 715" class="i2cs"/>
+<path d="M1372 625 L1372 715" class="i2cs"/>
+<path d="M1372 670.0 L1395 670.0" class="i2c"/>
+<path d="M1315 865 L1372 865" class="i2cs"/>
+<path d="M1315 895 L1372 895" class="i2cs"/>
+<path d="M1315 925 L1372 925" class="i2cs"/>
+<path d="M1315 955 L1372 955" class="i2cs"/>
+<path d="M1372 865 L1372 955" class="i2cs"/>
+<path d="M1372 910.0 L1395 910.0" class="i2c"/>
+<rect x="1100" y="90" width="240" height="200" rx="4" class="ina" />
+<circle cx="1109" cy="99" r="5.5" class="hole"/>
+<circle cx="1331" cy="99" r="5.5" class="hole"/>
+<circle cx="1109" cy="281" r="5.5" class="hole"/>
+<circle cx="1331" cy="281" r="5.5" class="hole"/>
+<text x="1120" y="114" class="xs b" >INA219 #1 · front left</text>
+<text x="1120" y="130" class="xs" >address 0x48: A0 open, A1 wired to SDA</text>
+<rect x="1122" y="152" width="46" height="40" rx="2" class="chip" />
+<text x="1145" y="206" class="xs" text-anchor="middle" >INA219</text>
+<rect x="1220" y="240" width="52" height="20" rx="2" class="box" fill="#f2f2f2"/>
+<text x="1246" y="254" class="xs m" text-anchor="middle" >R100</text>
+<text x="1246" y="274" class="xs" text-anchor="middle" >0.1 Ω shunt</text>
+<rect x="1186" y="160" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<rect x="1186" y="176" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<text x="1210" y="170" class="xs" >10 k pull-ups:</text>
+<text x="1210" y="183" class="xs b" >measure first</text>
+<circle cx="1315" cy="115" r="6" class="pad"/>
+<text x="1304" y="119" class="xs b" text-anchor="end" >Vcc</text>
+<circle cx="1315" cy="145" r="6" class="pad"/>
+<text x="1304" y="149" class="xs b" text-anchor="end" >Gnd</text>
+<circle cx="1315" cy="175" r="6" class="pad"/>
+<text x="1304" y="179" class="xs b" text-anchor="end" >Scl</text>
+<circle cx="1315" cy="205" r="6" class="pad"/>
+<text x="1304" y="209" class="xs b" text-anchor="end" >Sda</text>
+<circle cx="1315" cy="235" r="6" class="pad"/>
+<text x="1304" y="239" class="xs b" text-anchor="end" >Vin−</text>
+<circle cx="1315" cy="265" r="6" class="pad"/>
+<text x="1304" y="269" class="xs b" text-anchor="end" >Vin+</text>
+<rect x="1540" y="210" width="160" height="130" rx="10" class="box" fill="#f4f4f4"/>
+<circle cx="1635" cy="275" r="26" class="box"/>
+<text x="1635" y="282" class="t b" text-anchor="middle" font-size="20" >M</text>
+<text x="1620" y="202" class="xs b" text-anchor="middle" >FL motor (N20)</text>
+<circle cx="1540" cy="235" r="5" class="pad"/>
+<circle cx="1540" cy="316" r="5" class="pad"/>
+<text x="1550" y="239" class="t b" >+</text>
+<text x="1550" y="320" class="t b" >−</text>
+<rect x="1100" y="330" width="240" height="200" rx="4" class="ina" />
+<circle cx="1109" cy="339" r="5.5" class="hole"/>
+<circle cx="1331" cy="339" r="5.5" class="hole"/>
+<circle cx="1109" cy="521" r="5.5" class="hole"/>
+<circle cx="1331" cy="521" r="5.5" class="hole"/>
+<text x="1120" y="354" class="xs b" >INA219 #2 · front right</text>
+<text x="1120" y="370" class="xs" >address 0x41: A0 bridged</text>
+<rect x="1122" y="392" width="46" height="40" rx="2" class="chip" />
+<text x="1145" y="446" class="xs" text-anchor="middle" >INA219</text>
+<rect x="1220" y="480" width="52" height="20" rx="2" class="box" fill="#f2f2f2"/>
+<text x="1246" y="494" class="xs m" text-anchor="middle" >R100</text>
+<text x="1246" y="514" class="xs" text-anchor="middle" >0.1 Ω shunt</text>
+<rect x="1186" y="400" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<rect x="1186" y="416" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<text x="1210" y="410" class="xs" >10 k pull-ups:</text>
+<text x="1210" y="423" class="xs b" >measure first</text>
+<circle cx="1315" cy="355" r="6" class="pad"/>
+<text x="1304" y="359" class="xs b" text-anchor="end" >Vcc</text>
+<circle cx="1315" cy="385" r="6" class="pad"/>
+<text x="1304" y="389" class="xs b" text-anchor="end" >Gnd</text>
+<circle cx="1315" cy="415" r="6" class="pad"/>
+<text x="1304" y="419" class="xs b" text-anchor="end" >Scl</text>
+<circle cx="1315" cy="445" r="6" class="pad"/>
+<text x="1304" y="449" class="xs b" text-anchor="end" >Sda</text>
+<circle cx="1315" cy="475" r="6" class="pad"/>
+<text x="1304" y="479" class="xs b" text-anchor="end" >Vin−</text>
+<circle cx="1315" cy="505" r="6" class="pad"/>
+<text x="1304" y="509" class="xs b" text-anchor="end" >Vin+</text>
+<rect x="1540" y="450" width="160" height="130" rx="10" class="box" fill="#f4f4f4"/>
+<circle cx="1635" cy="515" r="26" class="box"/>
+<text x="1635" y="522" class="t b" text-anchor="middle" font-size="20" >M</text>
+<text x="1620" y="442" class="xs b" text-anchor="middle" >FR motor (N20)</text>
+<circle cx="1540" cy="475" r="5" class="pad"/>
+<circle cx="1540" cy="556" r="5" class="pad"/>
+<text x="1550" y="479" class="t b" >+</text>
+<text x="1550" y="560" class="t b" >−</text>
+<rect x="1100" y="600" width="240" height="200" rx="4" class="ina" />
+<circle cx="1109" cy="609" r="5.5" class="hole"/>
+<circle cx="1331" cy="609" r="5.5" class="hole"/>
+<circle cx="1109" cy="791" r="5.5" class="hole"/>
+<circle cx="1331" cy="791" r="5.5" class="hole"/>
+<text x="1120" y="624" class="xs b" >INA219 #3 · rear left</text>
+<text x="1120" y="640" class="xs" >address 0x44: A1 bridged</text>
+<rect x="1122" y="662" width="46" height="40" rx="2" class="chip" />
+<text x="1145" y="716" class="xs" text-anchor="middle" >INA219</text>
+<rect x="1220" y="750" width="52" height="20" rx="2" class="box" fill="#f2f2f2"/>
+<text x="1246" y="764" class="xs m" text-anchor="middle" >R100</text>
+<text x="1246" y="784" class="xs" text-anchor="middle" >0.1 Ω shunt</text>
+<rect x="1186" y="670" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<rect x="1186" y="686" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<text x="1210" y="680" class="xs" >10 k pull-ups:</text>
+<text x="1210" y="693" class="xs b" >measure first</text>
+<circle cx="1315" cy="625" r="6" class="pad"/>
+<text x="1304" y="629" class="xs b" text-anchor="end" >Vcc</text>
+<circle cx="1315" cy="655" r="6" class="pad"/>
+<text x="1304" y="659" class="xs b" text-anchor="end" >Gnd</text>
+<circle cx="1315" cy="685" r="6" class="pad"/>
+<text x="1304" y="689" class="xs b" text-anchor="end" >Scl</text>
+<circle cx="1315" cy="715" r="6" class="pad"/>
+<text x="1304" y="719" class="xs b" text-anchor="end" >Sda</text>
+<circle cx="1315" cy="745" r="6" class="pad"/>
+<text x="1304" y="749" class="xs b" text-anchor="end" >Vin−</text>
+<circle cx="1315" cy="775" r="6" class="pad"/>
+<text x="1304" y="779" class="xs b" text-anchor="end" >Vin+</text>
+<rect x="1540" y="720" width="160" height="130" rx="10" class="box" fill="#f4f4f4"/>
+<circle cx="1635" cy="785" r="26" class="box"/>
+<text x="1635" y="792" class="t b" text-anchor="middle" font-size="20" >M</text>
+<text x="1620" y="712" class="xs b" text-anchor="middle" >RL motor (N20)</text>
+<circle cx="1540" cy="745" r="5" class="pad"/>
+<circle cx="1540" cy="826" r="5" class="pad"/>
+<text x="1550" y="749" class="t b" >+</text>
+<text x="1550" y="830" class="t b" >−</text>
+<rect x="1100" y="840" width="240" height="200" rx="4" class="ina" />
+<circle cx="1109" cy="849" r="5.5" class="hole"/>
+<circle cx="1331" cy="849" r="5.5" class="hole"/>
+<circle cx="1109" cy="1031" r="5.5" class="hole"/>
+<circle cx="1331" cy="1031" r="5.5" class="hole"/>
+<text x="1120" y="864" class="xs b" >INA219 #4 · rear right</text>
+<text x="1120" y="880" class="xs" >address 0x45: A0 + A1 bridged</text>
+<rect x="1122" y="902" width="46" height="40" rx="2" class="chip" />
+<text x="1145" y="956" class="xs" text-anchor="middle" >INA219</text>
+<rect x="1220" y="990" width="52" height="20" rx="2" class="box" fill="#f2f2f2"/>
+<text x="1246" y="1004" class="xs m" text-anchor="middle" >R100</text>
+<text x="1246" y="1024" class="xs" text-anchor="middle" >0.1 Ω shunt</text>
+<rect x="1186" y="910" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<rect x="1186" y="926" width="18" height="9" rx="1" class="box" fill="#f2f2f2"/>
+<text x="1210" y="920" class="xs" >10 k pull-ups:</text>
+<text x="1210" y="933" class="xs b" >measure first</text>
+<circle cx="1315" cy="865" r="6" class="pad"/>
+<text x="1304" y="869" class="xs b" text-anchor="end" >Vcc</text>
+<circle cx="1315" cy="895" r="6" class="pad"/>
+<text x="1304" y="899" class="xs b" text-anchor="end" >Gnd</text>
+<circle cx="1315" cy="925" r="6" class="pad"/>
+<text x="1304" y="929" class="xs b" text-anchor="end" >Scl</text>
+<circle cx="1315" cy="955" r="6" class="pad"/>
+<text x="1304" y="959" class="xs b" text-anchor="end" >Sda</text>
+<circle cx="1315" cy="985" r="6" class="pad"/>
+<text x="1304" y="989" class="xs b" text-anchor="end" >Vin−</text>
+<circle cx="1315" cy="1015" r="6" class="pad"/>
+<text x="1304" y="1019" class="xs b" text-anchor="end" >Vin+</text>
+<rect x="1540" y="960" width="160" height="130" rx="10" class="box" fill="#f4f4f4"/>
+<circle cx="1635" cy="1025" r="26" class="box"/>
+<text x="1635" y="1032" class="t b" text-anchor="middle" font-size="20" >M</text>
+<text x="1620" y="952" class="xs b" text-anchor="middle" >RR motor (N20)</text>
+<circle cx="1540" cy="985" r="5" class="pad"/>
+<circle cx="1540" cy="1066" r="5" class="pad"/>
+<text x="1550" y="989" class="t b" >+</text>
+<text x="1550" y="1070" class="t b" >−</text>
+<path d="M330 210 L980.0 210.0 Q990 210 990.0 220.0 L990.0 292.0 Q990 302 1000.0 302.0 L1350.0 302.0 Q1360 302 1360.0 292.0 L1360.0 275.0 Q1360 265 1350.0 265.0 L1315 265" class="halo" stroke-width="7"/>
+<path d="M330 210 L980.0 210.0 Q990 210 990.0 220.0 L990.0 292.0 Q990 302 1000.0 302.0 L1350.0 302.0 Q1360 302 1360.0 292.0 L1360.0 275.0 Q1360 265 1350.0 265.0 L1315 265" class="motp" stroke-linejoin="round"/>
+<path d="M1540 316 L990.0 316.0 Q980 316 980.0 306.0 L980.0 250.0 Q980 240 970.0 240.0 L330 240" class="halo" stroke-width="7"/>
+<path d="M1540 316 L990.0 316.0 Q980 316 980.0 306.0 L980.0 250.0 Q980 240 970.0 240.0 L330 240" class="motn" stroke-linejoin="round"/>
+<path d="M1315 235 L1540 235" class="halo" stroke-width="7"/>
+<path d="M1315 235 L1540 235" class="motp" stroke-linejoin="round"/>
+<path d="M330 390 L950.0 390.0 Q960 390 960.0 400.0 L960.0 532.0 Q960 542 970.0 542.0 L1350.0 542.0 Q1360 542 1360.0 532.0 L1360.0 515.0 Q1360 505 1350.0 505.0 L1315 505" class="halo" stroke-width="7"/>
+<path d="M330 390 L950.0 390.0 Q960 390 960.0 400.0 L960.0 532.0 Q960 542 970.0 542.0 L1350.0 542.0 Q1360 542 1360.0 532.0 L1360.0 515.0 Q1360 505 1350.0 505.0 L1315 505" class="motp" stroke-linejoin="round"/>
+<path d="M1540 556 L960.0 556.0 Q950 556 950.0 546.0 L950.0 430.0 Q950 420 940.0 420.0 L330 420" class="halo" stroke-width="7"/>
+<path d="M1540 556 L960.0 556.0 Q950 556 950.0 546.0 L950.0 430.0 Q950 420 940.0 420.0 L330 420" class="motn" stroke-linejoin="round"/>
+<path d="M1315 475 L1540 475" class="halo" stroke-width="7"/>
+<path d="M1315 475 L1540 475" class="motp" stroke-linejoin="round"/>
+<path d="M835 725 L1020.0 725.0 Q1030 725 1030.0 735.0 L1030.0 802.0 Q1030 812 1040.0 812.0 L1350.0 812.0 Q1360 812 1360.0 802.0 L1360.0 785.0 Q1360 775 1350.0 775.0 L1315 775" class="halo" stroke-width="7"/>
+<path d="M835 725 L1020.0 725.0 Q1030 725 1030.0 735.0 L1030.0 802.0 Q1030 812 1040.0 812.0 L1350.0 812.0 Q1360 812 1360.0 802.0 L1360.0 785.0 Q1360 775 1350.0 775.0 L1315 775" class="motp" stroke-linejoin="round"/>
+<path d="M1540 826 L1028.0 826.0 Q1018 826 1018.0 816.0 L1018.0 765.0 Q1018 755 1008.0 755.0 L835 755" class="halo" stroke-width="7"/>
+<path d="M1540 826 L1028.0 826.0 Q1018 826 1018.0 816.0 L1018.0 765.0 Q1018 755 1008.0 755.0 L835 755" class="motn" stroke-linejoin="round"/>
+<path d="M1315 745 L1540 745" class="halo" stroke-width="7"/>
+<path d="M1315 745 L1540 745" class="motp" stroke-linejoin="round"/>
+<path d="M835 785 L996.0 785.0 Q1006 785 1006.0 795.0 L1006.0 1042.0 Q1006 1052 1016.0 1052.0 L1350.0 1052.0 Q1360 1052 1360.0 1042.0 L1360.0 1025.0 Q1360 1015 1350.0 1015.0 L1315 1015" class="halo" stroke-width="7"/>
+<path d="M835 785 L996.0 785.0 Q1006 785 1006.0 795.0 L1006.0 1042.0 Q1006 1052 1016.0 1052.0 L1350.0 1052.0 Q1360 1052 1360.0 1042.0 L1360.0 1025.0 Q1360 1015 1350.0 1015.0 L1315 1015" class="motp" stroke-linejoin="round"/>
+<path d="M1540 1066 L1004.0 1066.0 Q994 1066 994.0 1056.0 L994.0 825.0 Q994 815 984.0 815.0 L835 815" class="halo" stroke-width="7"/>
+<path d="M1540 1066 L1004.0 1066.0 Q994 1066 994.0 1056.0 L994.0 825.0 Q994 815 984.0 815.0 L835 815" class="motn" stroke-linejoin="round"/>
+<path d="M1315 985 L1540 985" class="halo" stroke-width="7"/>
+<path d="M1315 985 L1540 985" class="motp" stroke-linejoin="round"/>
+<text x="520" y="202" class="xs b" fill="#c06a00">MA1 → Vin+ of #1</text>
+<text x="520" y="256" class="xs b" fill="#8b5a2b">MA2 ← FL motor −</text>
+<text x="520" y="382" class="xs b" fill="#c06a00">MB1 → Vin+ of #2</text>
+<text x="520" y="436" class="xs b" fill="#8b5a2b">MB2 ← FR motor −</text>
+<text x="1420" y="228" class="xs b" fill="#c06a00">Vin− → motor +</text>
+<text x="900" y="717" class="xs b" fill="#c06a00">AO1 → #3</text>
+<text x="900" y="777" class="xs b" fill="#c06a00">BO2 → #4</text>
+<path d="M330 540 L880.0 540.0 Q890 540 890.0 550.0 L890.0 685.0 Q890 695 880.0 695.0 L835 695" class="halo" stroke-width="7"/>
+<path d="M330 540 L880.0 540.0 Q890 540 890.0 550.0 L890.0 685.0 Q890 695 880.0 695.0 L835 695" class="gnd" stroke-linejoin="round"/>
+<path d="M330 570 L430 570" class="halo" stroke-width="7"/>
+<path d="M330 570 L430 570" class="pwr" stroke-linejoin="round"/>
+<rect x="432.0" y="562.0" width="60" height="16" rx="3" class="box" fill="#fff4d6"/>
+<path d="M438.0 570 L486.0 570" class="thin"/>
+<text x="462" y="558.0" class="xs b" text-anchor="middle" >F1 fuse (rating TBD ⚠️)</text>
+<path d="M494 570 L825.0 570.0 Q835 570 835.0 580.0 L835 635" class="halo" stroke-width="7"/>
+<path d="M494 570 L825.0 570.0 Q835 570 835.0 580.0 L835 635" class="pwr" stroke-linejoin="round"/>
+<text x="520" y="532" class="xs b" >GND → J2 GND</text>
+<text x="540" y="562" class="xs b" fill="#d62828">DC_IN 9–12.6 V → fuse → VM</text>
+<path d="M330 660 L370 660 C502.75 660 452.25 665 585 665 L625 665" class="halo" stroke-width="7"/>
+<path d="M330 660 L370 660 C502.75 660 452.25 665 585 665 L625 665" class="sig"/>
+<path d="M330 690 L370 690 C502.75 690 452.25 635 585 635 L625 635" class="halo" stroke-width="7"/>
+<path d="M330 690 L370 690 C502.75 690 452.25 635 585 635 L625 635" class="v33"/>
+<path d="M330 720 L370 720 C502.75 720 452.25 845 585 845 L625 845" class="halo" stroke-width="7"/>
+<path d="M330 720 L370 720 C502.75 720 452.25 845 585 845 L625 845" class="gnd"/>
+<path d="M330 750 L370 750 C502.75 750 452.25 695 585 695 L625 695" class="halo" stroke-width="7"/>
+<path d="M330 750 L370 750 C502.75 750 452.25 695 585 695 L625 695" class="sig"/>
+<path d="M330 780 L370 780 C502.75 780 452.25 755 585 755 L625 755" class="halo" stroke-width="7"/>
+<path d="M330 780 L370 780 C502.75 780 452.25 755 585 755 L625 755" class="sig"/>
+<path d="M330 900 L370 900 C502.75 900 452.25 785 585 785 L625 785" class="halo" stroke-width="7"/>
+<path d="M330 900 L370 900 C502.75 900 452.25 785 585 785 L625 785" class="sig"/>
+<text x="600" y="914" class="xs b" fill="#1d5fd1">IO5 → AIN2 · 3V3 → PWMA · GND → GND</text>
+<text x="600" y="927" class="xs b" fill="#1d5fd1">IO16 → AIN1 · IO27 → BIN1 · IO4 → BIN2</text>
+<text x="600" y="940" class="xs b" fill="#1d5fd1">plus four pull-downs on J1 (inset)</text>
+<rect x="30" y="1240" width="300" height="330" rx="6" class="box" />
+<text x="46" y="1264" class="t b" >Legend</text>
+<path d="M46 1290 L96 1290" class="pwr"/>
+<text x="108" y="1294" class="s" >Battery DC_IN, after the fuse VM</text>
+<path d="M46 1316 L96 1316" class="gnd"/>
+<text x="108" y="1320" class="s" >Ground</text>
+<path d="M46 1342 L96 1342" class="v33"/>
+<text x="108" y="1346" class="s" >3.3 V logic</text>
+<path d="M46 1368 L96 1368" class="sig"/>
+<text x="108" y="1372" class="s" >ESP32 GPIO → H-bridge input</text>
+<path d="M46 1394 L96 1394" class="motp"/>
+<text x="108" y="1398" class="s" >Bridge → sensor → motor +</text>
+<path d="M46 1420 L96 1420" class="motn"/>
+<text x="108" y="1424" class="s" >Motor − → back to the bridge</text>
+<path d="M46 1446 L96 1446" class="i2c"/>
+<text x="108" y="1450" class="s" >I²C ribbon (4 wires)</text>
+<path d="M46 1472 L96 1472" class="lnk"/>
+<text x="108" y="1476" class="s" >Wire link on a board</text>
+<circle cx="56" cy="1508" r="5" class="pad"/>
+<text x="70" y="1512" class="s" >Solder pad (no headers fitted)</text>
+<circle cx="56" cy="1532" r="5" class="padx"/>
+<text x="70" y="1536" class="s" >Pin left empty</text>
+<text x="46" y="1558" class="xs" >All wires soldered straight to the boards.</text>
+<rect x="350" y="1240" width="420" height="330" rx="6" class="box" />
+<text x="366" y="1264" class="t b" >Inset: pull-downs on J1 (back of the TB6612)</text>
+<text x="366" y="1282" class="s" >Hold every input low (coast) through reset and flashing.</text>
+<rect x="408" y="1302" width="44" height="246" rx="3" class="tb" />
+<circle cx="430" cy="1320" r="6" class="pad"/>
+<text x="402" y="1324" class="xs b" text-anchor="end" >PWMA</text>
+<circle cx="430" cy="1350" r="6" class="pad"/>
+<text x="402" y="1354" class="xs b" text-anchor="end" >AIN2</text>
+<circle cx="430" cy="1380" r="6" class="pad"/>
+<text x="402" y="1384" class="xs b" text-anchor="end" >AIN1</text>
+<circle cx="430" cy="1410" r="6" class="pad"/>
+<text x="402" y="1414" class="xs b" text-anchor="end" >STBY</text>
+<circle cx="430" cy="1440" r="6" class="pad"/>
+<text x="402" y="1444" class="xs b" text-anchor="end" >BIN1</text>
+<circle cx="430" cy="1470" r="6" class="pad"/>
+<text x="402" y="1474" class="xs b" text-anchor="end" >BIN2</text>
+<circle cx="430" cy="1500" r="6" class="pad"/>
+<text x="402" y="1504" class="xs b" text-anchor="end" >PWMB</text>
+<circle cx="430" cy="1530" r="6" class="pad"/>
+<text x="402" y="1534" class="xs b" text-anchor="end" >GND</text>
+<path d="M436.0 1350.0 L484.8 1350.0 L493.9 1355.0 L512.2 1345.0 L530.5 1355.0 L548.9 1345.0 L567.1 1355.0 L585.5 1345.0 L603.8 1355.0 L622.0 1345.0 L631.2 1350.0 L680.0 1350.0" class="thin"/>
+<text x="580" y="1342" class="xs b" text-anchor="middle" >4.7 kΩ  (IO5, strapping pin)</text>
+<path d="M436.0 1380.0 L484.8 1380.0 L493.9 1385.0 L512.2 1375.0 L530.5 1385.0 L548.9 1375.0 L567.1 1385.0 L585.5 1375.0 L603.8 1385.0 L622.0 1375.0 L631.2 1380.0 L680.0 1380.0" class="thin"/>
+<text x="580" y="1372" class="xs b" text-anchor="middle" >10 kΩ  (IO16)</text>
+<path d="M436.0 1440.0 L484.8 1440.0 L493.9 1445.0 L512.2 1435.0 L530.5 1445.0 L548.9 1435.0 L567.1 1445.0 L585.5 1435.0 L603.8 1445.0 L622.0 1435.0 L631.2 1440.0 L680.0 1440.0" class="thin"/>
+<text x="580" y="1432" class="xs b" text-anchor="middle" >10 kΩ  (IO27)</text>
+<path d="M436.0 1470.0 L484.8 1470.0 L493.9 1475.0 L512.2 1465.0 L530.5 1475.0 L548.9 1465.0 L567.1 1475.0 L585.5 1465.0 L603.8 1475.0 L622.0 1465.0 L631.2 1470.0 L680.0 1470.0" class="thin"/>
+<text x="580" y="1462" class="xs b" text-anchor="middle" >10 kΩ  (IO4)</text>
+<path d="M680 1350 L680 1530" class="gnd"/>
+<path d="M436 1530 L680 1530" class="gnd"/>
+<text x="688" y="1440" class="xs" >to J1</text>
+<text x="688" y="1452" class="xs" >GND</text>
+<text x="366" y="1562" class="xs" >PWMA, STBY, PWMB get 3V3 by the links on the front; nothing else on J1.</text>
+<rect x="790" y="1240" width="420" height="330" rx="6" class="box" />
+<text x="806" y="1264" class="t b" >Inset: where the boards sit in the box</text>
+<text x="806" y="1282" class="s" >Top view, lid off, front at the top. Box 57.4 × 70 mm.</text>
+<rect x="830" y="1310" width="340" height="240" rx="6" class="box" stroke-width="4" stroke="#888"/>
+<rect x="838.0" y="1318.0" width="97.33333333333333" height="94.0" rx="3" class="ina" />
+<text x="886.6666666666666" y="1369.0" class="xs b" text-anchor="middle" >INA #1 FL</text>
+<rect x="951.3333333333334" y="1318.0" width="97.33333333333333" height="94.0" rx="3" class="tb" />
+<text x="1000.0" y="1369.0" class="xs b" text-anchor="middle" >TB6612</text>
+<rect x="1064.6666666666667" y="1318.0" width="97.33333333333333" height="94.0" rx="3" class="ina" />
+<text x="1113.3333333333335" y="1369.0" class="xs b" text-anchor="middle" >INA #2 FR</text>
+<rect x="838.0" y="1448.0" width="97.33333333333333" height="94.0" rx="3" class="ina" />
+<text x="886.6666666666666" y="1499.0" class="xs b" text-anchor="middle" >INA #3 RL</text>
+<rect x="951.3333333333334" y="1448.0" width="97.33333333333333" height="94.0" rx="3" class="mod" />
+<text x="1000.0" y="1499.0" class="xs b" text-anchor="middle" >spare: F1, leads</text>
+<rect x="1064.6666666666667" y="1448.0" width="97.33333333333333" height="94.0" rx="3" class="ina" />
+<text x="1113.3333333333335" y="1499.0" class="xs b" text-anchor="middle" >INA #4 RR</text>
+<text x="1000.0" y="1434.0" class="xs" text-anchor="middle" fill="#777">wire channel</text>
+<rect x="876.0" y="1306" width="28" height="8" rx="1" class="box" fill="#fff" stroke="#fff"/>
+<rect x="1096.0" y="1306" width="28" height="8" rx="1" class="box" fill="#fff" stroke="#fff"/>
+<rect x="876.0" y="1546" width="28" height="8" rx="1" class="box" fill="#fff" stroke="#fff"/>
+<rect x="1096.0" y="1546" width="28" height="8" rx="1" class="box" fill="#fff" stroke="#fff"/>
+<rect x="977.0" y="1546" width="46" height="8" rx="1" class="box" fill="#fff" stroke="#fff"/>
+<text x="890" y="1302" class="xs" text-anchor="middle" >to FL motor</text>
+<text x="1110" y="1302" class="xs" text-anchor="middle" >to FR motor</text>
+<text x="890" y="1566" class="xs" text-anchor="middle" >to RL</text>
+<text x="1110" y="1566" class="xs" text-anchor="middle" >to RR</text>
+<text x="1000.0" y="1566" class="xs" text-anchor="middle" >16 leads up to the deck</text>
+<text x="824" y="1430.0" class="xs" text-anchor="end" >+y left</text>
+<rect x="1230" y="1240" width="500" height="330" rx="6" class="note" />
+<text x="1246" y="1264" class="t b" >Before power-on</text>
+<text x="1246" y="1288" class="xs" >1. Set the addresses: #1 0x48 (A1 wired to SDA), #2 0x41, #3 0x44, #4 0x45.</text>
+<text x="1246" y="1309" class="xs" >   0x40 is the speech module, 0x42 the driver board's INA219; keep both clear.</text>
+<text x="1246" y="1330" class="xs" >2. Pull-ups: wire everything, power off, measure SDA and SCL to 3V3. About 1.5 kΩ</text>
+<text x="1246" y="1351" class="xs" >   or more: keep them all. Under: take the two 10 k off one sensor at a time.</text>
+<text x="1246" y="1372" class="xs" >3. Each sensor sits in one motor lead: bridge → Vin+ → shunt → Vin− → motor.</text>
+<text x="1246" y="1393" class="xs" >   The other motor lead goes straight back to the bridge.</text>
+<text x="1246" y="1414" class="xs" >4. Fit F1 in DC_IN before VM. The module has no reverse-polarity protection.</text>
+<text x="1246" y="1435" class="xs" >5. Firmware: rear forward = IN1 high + inverted PWM on IN2 (drive/brake, as the</text>
+<text x="1246" y="1456" class="xs" >   onboard bridge). Both inputs low = coast. The heartbeat stop and any e-stop</text>
+<text x="1246" y="1477" class="xs" >   must drive IO16, IO5, IO27 and IO4 low.</text>
+<text x="1246" y="1498" class="xs" >6. Scope IO5 through a reset and a flash before the wheels touch the floor ⚠️.</text>
+<text x="1246" y="1519" class="xs" >7. A wheel turning the wrong way: swap its two wires at the motor, or flip its</text>
+<text x="1246" y="1540" class="xs" >   sign in firmware. Which stock port feeds which motor is open question 9.</text>
+<text x="30" y="1590" class="xs" fill="#777">Sources: hardware/schematics/General_Driver_for_Robots.md (headers), docs/bom.md (boards, owner photos and calipers 2026-12-21), rear-h-bridge.md, current-sensing.md, motor-card.md.</text>
+</svg>

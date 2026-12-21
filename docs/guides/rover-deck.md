@@ -152,7 +152,7 @@ only points the way:
 | Hold **A** on the SCOPE page | Scan spin: one slow turn on the spot while the ToF maps the openings round the rover. It turns only while A is held (see the SCOPE page below) |
 | **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
 | **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round |
-| **D-pad** left / right | The rover's face on the JD eyes: **AUTO** (the rover picks its own emote, the default), then each of the 21 emotes held by hand (CALM … ALARMED), round and round. A tap on the row steps to the next. Not saved: the Deck starts on AUTO and sends its choice whenever the link comes up. Needs the project firmware with `T:154` ([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20)) |
+| **D-pad** left / right | The rover's face on the JD eyes: **AUTO** (the rover picks its own emote, the default), then each of the 22 emotes held by hand (CALM … SPARKLE), round and round. A tap on the row steps to the next. Not saved: the Deck starts on AUTO and sends its choice whenever the link comes up. Needs the project firmware with `T:154` ([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20)) |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
 

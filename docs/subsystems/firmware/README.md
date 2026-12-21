@@ -358,6 +358,17 @@ esptool.py --chip esp32 --port /dev/ttyUSB0 --baud 921600 write_flash \
 ## Build from source
 
 Scripted toolchain (build, flash, backup, monitor): [`firmware/README.md`](../../../firmware/README.md).
+
+## Update over Wi-Fi (project build, 2026-12-21)
+
+After one USB flash of a build that has `ota_update.h` and a key set over USB (`ota.py setkey`), builds go to the
+rover over the home Wi-Fi with `firmware/tools/ota.ps1`: a signed `POST /update` writes the idle app slot of the stock
+partition table (two 1.25 MB slots), and the new build stays on trial until `ota.py` accepts it, so a reset before
+then boots the previous build. Verified on the unit: 1.1 MB written in 3.6 s (6.2 s for the merged build), accepted
+16–25 s after the push; a low-voltage push and a wrong key refused without a reboot; rollback on a reset during the
+trial. Not tried: the 3 min self-rollback without home Wi-Fi, and the refusal on the soft-AP address. Procedure,
+safety rules and the test table: [`firmware/README.md`](../../../firmware/README.md#update-over-wi-fi).
+
 Manual route: [Arduino IDE setup](../../guides/arduino-ide-setup.md). Before building, edit `data/wifiConfig.json`: it ships with Waveshare's office STA credentials.
 
 ## Known firmware issues

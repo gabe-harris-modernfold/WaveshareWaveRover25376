@@ -85,6 +85,8 @@ void jsonCmdReceiveHandler(){
 												otaCmd(jsonCmdReceive, viaSerial);break;
 	case CMD_SENSOR_HIST:
 												histCmd(jsonCmdReceive);break;
+	case CMD_SPEECH:
+												speechCmd(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:

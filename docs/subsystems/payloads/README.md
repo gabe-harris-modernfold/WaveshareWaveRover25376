@@ -11,7 +11,7 @@
 | Camera | Host USB / CSI | n/a |
 | 4G/5G module | Host | Mentioned for RaspRover |
 | UNIHIKER K10 + DFR1216 (owned) | Wi-Fi / ESP-NOW, or UART on K10 P0/P1 (never the rover's I²C) | Role undecided. See [unihiker-k10.md](unihiker-k10.md) |
-
+| DFRobot DFR0760 speech synthesis module (owned) | ESP32 I²C (P1), 0x40, I²C mode, 3.3 V | On the bus since 2026-12-21, not mounted. Project firmware: `{"T":159,"say":"…"}`. See [bom](../../bom.md) |
 | EZ-Robot JD RGB Eyes (planned, not owned) | I²C, 3.3 V, default 0x50 (clashes with HUSKYLENS 2 on the Pi's bus 3) | Emote face. See [jd-rgb-eyes.md](jd-rgb-eyes.md) |
 
 The WAVE ROVER wiki gives `T:4` gimbal as `cmd:3`. Firmware source and the RaspRover docs use **2**. Trust the source.

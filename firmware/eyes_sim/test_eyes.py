@@ -18,7 +18,7 @@ ENGINE = (HERE.parent / "wave_rover" / "eyes_emote.h").read_text(encoding="utf-8
 def test_names_match_in_firmware_simulator_and_core():
     block = re.search(r"EMO_NAME\[EMO_COUNT \+ 1\] = \{(.*?)\};", ENGINE, re.S).group(1)
     names = re.findall(r'"(\w+)"', block)
-    assert names[0] == "none" and len(names) == 22
+    assert names[0] == "none" and len(names) == 23
     assert tuple(names[1:]) == c.EYES_EMOTES == tuple(es.NAMES[1:])
 
 
@@ -83,20 +83,39 @@ def _flashes_per_second(rows):
     return max((sum(1 for u in ons if t <= u < t + 1000) for t in ons), default=0)
 
 
-def test_light_flashes_mark_the_moments_auto_emote_notices():
-    rows = es.run("tour", 7)
-    plays = es.flash_plays(rows)
-    want = [("swell", 25), ("pop", 62), ("triple", 73), ("pop", 82.2), ("flicker", 93.4), ("flicker", 103.4),
-            ("flicker", 121.3), ("heartbeat", 312), ("pop", 326), ("fade", 349.3), ("fade", 639.3), ("swell", 700),
-            ("landing", 720.6)]
-    for name, t in want:
-        assert any(n == name and abs(at - t) < 2.5 for at, n, _ in plays), (name, t)
-    whys = {r[0]: r[4] for r in rows}
-    for at, name, _ in plays:                                   # never on a fidget or an everyday state
-        assert whys[int(at * 1000)] not in ("fidget", "idle", "cruising", "obstacle", "blocked", "dozing"), (at, name)
-    assert len(plays) <= 30                                     # a 12 minute day with every event in it
-    assert {r[5] for r in rows} <= {0, *range(4, es.FLASH_MAX_MA + 1, 2)}
-    assert _flashes_per_second(rows) <= 3
+def _sparkle_plays(rows):
+    """(start s, why) for each sparkle moment in a run."""
+    sparkle = es.NAMES.index("sparkle")
+    return [(cur[0] / 1000, cur[4]) for prev, cur in zip(rows, rows[1:]) if cur[1] == sparkle and prev[1] != sparkle]
+
+
+def test_light_flashes_only_go_with_a_sparkle_moment():
+    # owner, 2026-12-20: the light means "sparkling for you", nothing else, at most every 2 min, and only with
+    # somebody in view (the thermal camera sees them; radar alone is not enough)
+    for seed in (1, 4, 7):
+        rows = es.run("company", 2400, seed)                    # in view 0-400 s, gone 400-800 s, and so on
+        plays, sparkles = es.flash_plays(rows), _sparkle_plays(rows)
+        assert 3 <= len(sparkles) <= 12, sparkles              # now and then over 20 min with somebody in view
+        assert len(plays) == len(sparkles)
+        for (at, name, _), (st, why) in zip(plays, sparkles):   # each flash starts with its sparkle, nothing else lights
+            assert abs(at - st) < 0.1 and name in ("twinkle", "swell", "heartbeat"), (at, name, st)
+            assert why == "sparkling for you", why
+        for st, _ in sparkles:                                  # only with somebody in view
+            assert st % 800 < 400, (seed, st)
+        for (a, _, _), (b, _, _) in zip(plays, plays[1:]):
+            assert b - a >= 119.9, (a, b)
+        assert {r[5] for r in rows} <= {0, *range(4, es.FLASH_MAX_MA + 1, 2)}
+        assert _flashes_per_second(rows) <= 3
+    rows = es.run("tour", 7)                                    # events (bumps, link loss, landing...): eyes only
+    assert not any(r[5] for r in rows) and not _sparkle_plays(rows)   # and the 10 s person in it is too short
+
+
+def test_sparkle_is_golden_and_glitters():
+    rows = es.run("emote", es.NAMES.index("sparkle"), 30, 6)[50:]
+    lit = [px for r in rows for px in r[2] if max(px) >= 3]
+    assert lit and sum(1 for r, g, b in lit if r >= g >= b and r > b) >= 0.9 * len(lit)   # gold: red over green over blue
+    white = sum(1 for r in rows for px in r[2] if min(px) >= 4)
+    assert white >= 20                                          # the glints go white
 
 
 def test_light_flashes_are_short_capped_and_never_strobe():
@@ -115,7 +134,7 @@ def test_light_flashes_are_short_capped_and_never_strobe():
     assert len({len(m) for _, n, m in plays if n == "swell"}) > 1
 
 
-def test_picked_up_shows_flashing_red_crosses_and_landing_flashes_the_light():
+def test_picked_up_shows_flashing_red_crosses_until_set_down():
     rows = es.run("tour", 7)
     alarmed = es.NAMES.index("alarmed")
     held = [r for r in rows if r[4] == "picked up"]
@@ -130,21 +149,23 @@ def test_picked_up_shows_flashing_red_crosses_and_landing_flashes_the_light():
             assert blue == 0 and green <= 1, r                   # red (a touch of orange at most)
             if i % 9 not in cross:
                 assert red == 0, r                               # nothing off the cross
-    lit = [sum(px[0] for px in r[2]) for r in body]
-    ons = sum(1 for p, q in zip(lit, lit[1:]) if q >= 20 and p < 20)
+    # count per LED: in the "eyes in turn" and "strokes in turn" modes the face's total barely changes
     secs = len(body) * es.TICK_MS / 1000
+    ons = 0
+    for i in (0, 2, 4, 6, 8, 9, 11, 13, 15, 17):                # the busiest LED on the two crosses
+        red = [r[2][i][0] for r in body]
+        ons = max(ons, sum(1 for p, q in zip(red, red[1:]) if q >= 4 and p < 4))
     assert 1.5 * secs <= ons <= 4.5 * secs, (ons, secs)         # flashing at about 3 Hz
-    land = [(at, n) for at, n, _ in es.flash_plays(rows) if n == "landing"]
-    assert len(land) == 1 and 720.3 < land[0][0] < 720.7        # the light right as it lands, once
-    assert max(m for at, n, mas in es.flash_plays(rows) if n == "landing" for m in mas) == es.FLASH_MAX_MA
     after = [r for r in rows if 720.3 <= r[0] / 1000 < 725]
+    assert any(r[4] == "set down" for r in after) and not any(r[5] for r in after)   # set down: eyes only, no light
     assert not any(r[4] in ("bump", "bumped again", "handled") for r in after)    # the thud is not a bump
 
 
 def test_no_light_flash_while_an_emote_is_held_by_hand_or_at_rest():
     for e in (4, 10, 13, 19):                                   # love, startled, angry, confused, held with auto off
         assert not any(r[5] for r in es.run("emote", e, 30, 2)), es.NAMES[e]
-    assert not any(r[5] for r in es.run("idle", 280, 4))        # sitting still, awake: nothing to mark
+    idle = es.run("idle", 900, 4)                               # sitting still with nobody in view: no sparkle, no light
+    assert not any(r[5] for r in idle) and not _sparkle_plays(idle)
 
 
 def test_core_builder():
@@ -157,11 +178,12 @@ def test_core_builder():
     assert c.eyes_engine(flash="heartbeat") == {"T": 154, "flash": 2}
     assert c.eyes_engine(flash=6, flashes=True) == {"T": 154, "fl": 1, "flash": 6}
     assert c.eyes_engine(flash="landing") == {"T": 154, "flash": 7} and c.eyes_engine("alarmed") == {"T": 154, "e": 21}
+    assert c.eyes_engine(flash="twinkle") == {"T": 154, "flash": 8} and c.eyes_engine("sparkle") == {"T": 154, "e": 22}
     assert c.EYES_FLASHES == tuple(es.FLASHES)
     assert tuple(re.findall(r'"(\w+)"', re.search(r"FL_NAME\[FL_COUNT \+ 1\] = \{(.*?)\};", ENGINE, re.S).group(1))[1:]) == c.EYES_FLASHES
     assert c.as7341_read(led_ma=8) == {"T": 149, "led": 8} and c.as7341_read(4, led_ma=99) == {"T": 149, "g": 4, "led": 20}
-    for bad in (dict(emote=0), dict(emote=22), dict(emote="grumpy"), dict(brightness=101), dict(hold_ms=-1),
-                dict(flash=0), dict(flash=8), dict(flash="strobe")):
+    for bad in (dict(emote=0), dict(emote=23), dict(emote="grumpy"), dict(brightness=101), dict(hold_ms=-1),
+                dict(flash=0), dict(flash=9), dict(flash="strobe")):
         try:
             c.eyes_engine(**bad)
         except ValueError:

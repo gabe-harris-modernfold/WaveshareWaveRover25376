@@ -2,10 +2,12 @@
 // 18 LEDs would show, step by step, after the same rounding and write budget the firmware uses.
 //
 //   eyes_sim emote <id> <seconds> <seed>        one emote held by hand (blends in from dark)
-//   eyes_sim cycle <seconds_each> <seed>        all 21 in turn, to see the blends
+//   eyes_sim cycle <seconds_each> <seed>        all 22 in turn, to see the blends
 //   eyes_sim tour <seed>                        auto emote through a scripted day (drive, bump, link loss, sleep,
 //                                               picked up and set down...)
 //   eyes_sim idle <seconds> <seed>              auto emote, rover sitting still
+//   eyes_sim company <seconds> <seed>           sitting still, a person in view for 400 s then gone 400 s, repeating
+//                                               (radar sees somebody throughout)
 //   eyes_sim flash <seconds> <seed>             light flashes asked for by hand as fast as they are accepted
 //
 // One line per step: <ms> <emote id> <54 octal digits: r g b for LEDs 0..17> <LEDs written> <light mA> <flash> <why>
@@ -75,6 +77,18 @@ int main(int argc, char** argv) {
     emoInit((uint32_t)strtoul(argv[3], 0, 10)); emoAutoInit();
     EmoIn in; idleIn(in);
     for (float t = 0; t < secs; t += dt, nowMs += EMO_TICK_MS) { emoImuFeed(0, 0, 980, 0, 0, 0, dt); out(step(in, dt)); }
+    return 0;
+  }
+  if (!strcmp(mode, "company") && argc >= 4) {   // sitting still; a person in view, then gone, then back, and so on
+    float secs = (float)atof(argv[2]);
+    emoInit((uint32_t)strtoul(argv[3], 0, 10)); emoAutoInit();
+    for (float t = 0; t < secs; t += dt, nowMs += EMO_TICK_MS) {
+      EmoIn in; idleIn(in);
+      bool there = fmodf(t, 800.0f) < 400.0f;                  // in view for 400 s, then 400 s alone
+      if (there) { in.amgFresh = true; in.amgHotC = 6.5f; in.amgX = 0.3f; in.amgY = -0.2f; }
+      in.radFresh = true; in.radPresent = true;                // radar says somebody is about the whole time
+      emoImuFeed(0, 0, 980, 0, 0, 0, dt); out(step(in, dt));
+    }
     return 0;
   }
   if (!strcmp(mode, "flash") && argc >= 4) {

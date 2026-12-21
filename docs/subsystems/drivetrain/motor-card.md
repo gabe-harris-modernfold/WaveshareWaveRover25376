@@ -1,0 +1,141 @@
+# Motor card (4 × INA219 + rear TB6612 in a printed snap box)
+
+**Status: designed in CAD, nothing printed, wired or tested (⚠️).** The box is fit-checked against the rover model only.
+
+The motor card puts the two motor upgrades in one place: a current sensor in each motor's lead
+([current-sensing.md](current-sensing.md)) and the second H-bridge that drives the rear motors on their own
+([rear-h-bridge.md](rear-h-bridge.md)). All five boards lie **flat, side by side, in one layer**, in a printed PETG
+snap box on the bottom plate **under the battery pack**, centred between the front and rear motors (owner,
+2026-12-21). The pack hangs at least 15 mm above the plate ([power](../power/README.md#mounting-in-the-chassis)), and
+the box is 11 mm tall.
+
+A two-layer box in the nose was designed first and dropped: it needed a shelf, three parts, 16 mm posts printed on
+support, and it sat within 0.5–1.1 mm of the nose leg and the pack's front end. Under the pack, one layer fits with room
+for pedestals and wire channels, the motor leads are short and even, and the weight sits low and central.
+
+Model: [`cad/wave_rover_cad/motor_card.py`](../../../cad/wave_rover_cad/motor_card.py), parameters in the `MotorCard`
+group of [`cad/wave_rover_cad/params.py`](../../../cad/wave_rover_cad/params.py). Build, check and export:
+
+```powershell
+python cad/motor_card.py --render
+```
+
+That writes the two print files (STL + STEP), `report.json` (heights, outline, board positions, clearances,
+interference) and previews to `cad/out/motor_card/` (git-ignored). Print-ready files, settings and hardware: [`cad/print/motor_card/`](../../../cad/print/motor_card/). It builds the rover as it is now: driver board on the
+[driver plate](../controller/driver-plate.md), pack 15 mm up, and the acrylic insulator sheet taken out
+(`--set motor_card.on_sheet=true` stands the tray on it instead, 1 mm higher).
+
+| Box with lid | Lid off | Under the pack (right side, front to the left) |
+|---|---|---|
+| ![box](../../../cad/docs/motor_card_box.png) | ![open](../../../cad/docs/motor_card_box_open.png) | ![side](../../../cad/docs/motor_card_side.png) |
+
+![top, pack hidden, rear at the top](../../../cad/docs/motor_card_top.png)
+
+## Parts on the card
+
+| Part | Qty | Size (owner calipers, 2026-12-21) | Notes |
+|---|---|---|---|
+| CJMCU INA219 breakout | 4 | 25 × 22 × 1.6 mm PCB, tallest part 3.2 mm, 4 × Ø2.6 corner holes 20.4 × 17.4 apart ⚠️ | 0.1 Ω shunt. Header along the 25 mm side: Vcc, Gnd, Scl, Sda, Vin−, Vin+. [Details](current-sensing.md#part) |
+| TB6612FNG module (red clone) | 1 | 20 × 20 × 1.6 mm PCB, tallest part 3.45 mm, no holes | J2 VM, VCC, GND, AO1, AO2, BO2, BO1, GND; J1 PWMA, AIN2, AIN1, STBY, BIN1, BIN2, PWMB, GND. [Details](rear-h-bridge.md#part-on-hand-3--generic-tb6612fng-modules-ordered-2026-12-16) |
+| 10 kΩ resistor | 3 | | Pull-downs on AIN1, BIN1, BIN2 |
+| 4.7 kΩ resistor | 1 | | Pull-down on AIN2 (GPIO5, strapping pin) |
+| Fuse | 1 | rating not chosen ⚠️ | In VM, ahead of the module's 16 V tantalum |
+
+No headers: every wire is soldered straight to the boards, which keeps the layers thin.
+
+## Wiring
+
+How each lead runs, with the pull-downs and the boards' places in the box as insets:
+
+![Motor card wiring explainer](../../images/drivetrain/motor-card-wiring.svg)
+
+The same circuit as a schematic (nets of the same name connect):
+
+![Motor card schematic](../../images/drivetrain/motor-card-schematic.svg)
+
+| Card lead | From (driver board) | To on the card |
+|---|---|---|
+| Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; GND |
+| Control, 5 wires | P3-1 GPIO5, P3-2 3V3, P3-3 GND, P3-4 GPIO16, P3-5 GPIO27. **Leave P3-6 and P3-7 unconnected**: P3-7 is `U0RX`, the Pi's link to the ESP32 | AIN2, VCC + PWMA + STBY + PWMB, GND, AIN1, BIN1 |
+| Control, 1 wire | H2-1 GPIO4 (PWM-servo header) | BIN2 |
+| I²C, 4 wires | A free port on the I²C splitter (ESP32 bus) | Vcc, Gnd, Scl, Sda of all four INA219s |
+| Front motors in, 2 × 2 wires | MOTOR-A1 (pin 2 MA1, pin 1 MA2), MOTOR-B1 (pin 2 MB1, pin 1 MB2) | INA #1 (FL), INA #2 (FR) |
+| Motor outputs, 4 × 2 wires | | FL and FR from INA #1/#2; RL: AO1 → INA #3, AO2 back from the motor; RR: BO2 → INA #4, BO1 back (the upper pad of each pair feeds the sensor) |
+
+Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → motor M− → back to the bridge.
+
+- **Addresses (ESP32 bus):** FL **0x48** (A1 wired to SDA, A0 open), FR 0x41, RL 0x44, RR 0x45 (A0/A1 pads). 0x40 is
+  taken: the DFR0760 speech module is on the bus there (bus scan 2026-12-21) and its address is not settable ⚠️, so
+  FL moved off it. 0x42 is the driver board's INA219. Pads alone give only 0x40/0x41/0x44/0x45, so FL needs one short
+  wire from its A1 pin to SDA (check the CJMCU pad layout first ⚠️).
+- **Pull-ups:** measure first. With everything on the bus and the power off, measure SDA and SCL to 3V3. About
+  1.5 kΩ or more: keep every INA219's two 10 kΩ pull-ups. Under that: take them off one board at a time until it is
+  ([how](current-sensing.md#part), open question 17).
+- **Drive/brake on the rear motors:** for forward, hold IN1 high and send inverted PWM on IN2. The motor then alternates
+  drive and short brake, as on the onboard bridge, so front and rear keep the same speed curve. Both pins low is coast.
+- **Boot safety:** the pull-downs hold all four IN lines low (coast) until the firmware takes over. GPIO5 may toggle
+  during boot ⚠️; scope it through a reset and a flash before driving.
+- **Failsafe:** the firmware heartbeat stop and any e-stop must drive GPIO16, 5, 27 and 4 low.
+
+## Box
+
+Plan inside the walls, front at the top:
+
+```
+          +y (left)                              -y (right)
+ front:   INA FL   (0x48)     TB6612              INA FR   (0x41)
+ rear:    INA RL   (0x44)     spare: fuse,        INA RR   (0x45)
+                              leads to the deck
+```
+
+Each sensor sits on the side of its own motor. The TB6612 drives the rear motors through the two INA219s right behind it.
+
+Two printed parts, PETG, both flat on the bed with no support:
+
+| Part | What it does | Print | Mass (100 % infill) |
+|---|---|---|---|
+| **Tray** | Floor, walls, four ears with bosses, 3 mm pedestals with pegs under each INA219's corners, two 3 mm ribs and four corner stops for the TB6612, a wire channel between the rows, five wire exits, four snap windows | Floor on the bed | 10.9 g |
+| **Lid** | Plate on the wall tops, a lip inside the front and rear walls whose bumps snap into the windows, rings over the INA219 pegs and ribs on the TB6612's free edges that hold the boards down | Top face on the bed | 7.6 g |
+
+- **Mounting:** four ears to bosses (Ø4.4) on the inner hole column of **all four motors**, x ±39.2, |y| 20.1.
+  **M2 × 8 from below**, self-tapping into Ø1.7 × 6.5 pilots, as the motor shrouds. The box comes off with the bottom
+  plate when the cells are changed; only the leads up to the driver board need slack.
+- **Outline:** 57.4 × 70.0 × 10.95 mm (x ±28.7, y ±35), centred under the pack.
+- **Inside, bottom to top:** floor 1.2, **3.0 pedestals**, PCB 1.6, tallest part 3.45, 0.5 clear, lid 1.2.
+- **Pedestals (owner, 2026-12-21):** every board stands 3 mm off the floor, so the solder joints underneath have room
+  and wires can run under the boards.
+- **Wire channel:** the two rows are 4 mm apart, a channel across the whole box. The spare bay in the middle of the
+  rear row joins it to the rear-centre exit.
+- **Wire exits** (slots from 1 mm above the floor to the top of the walls, closed by the lid, so wires leave at the
+  height they run under the boards): front wall at y ±20 (8 mm wide) toward the front
+  motors, rear wall at y ±20 toward the rear motors, and a 14 mm one in the middle of the rear wall for the 16 leads up
+  to the driver board (power 2, control 6, I²C 4, front-motor inputs 4). Their route up past the pack is not checked ⚠️.
+- Heat is not a problem: about 0.2 W from the TB6612 with both rear motors at stall, 20 mW per shunt, and the lid
+  keeps the cells off the boards.
+
+## Fit check (model)
+
+From `report.json` (heights above the bottom plate's top face). The pack hangs 15 mm up (owner, "at least 15",
+`electronics.ups_floor_gap`); the acrylic insulator sheet is out.
+
+| Item | Value |
+|---|---|
+| Lid top / pack underside | 10.95 / 15.0: **4.05 clear** |
+| Side walls → box | 1.0 each side |
+| Motor cans → bosses | 1.1 (all four) |
+| Motor end caps → ears | 1.65 |
+| Stock clamps → box | 2.1 |
+| Collisions | **None** |
+
+The clearance under the pack depends on the owner's estimate. If the real gap is under about 12 mm, drop the
+pedestals to 2 mm (`motor_card.tail`) or the lid to 1.0.
+
+## Open points
+
+- Measure the real gap under the pack (cells or holder) and check for wires hanging into it: the box needs 11 mm, 12 on the sheet.
+- Print the tray and check the ears on the rover: the hole column, the motor end caps, the clamps.
+- Pick the fuse rating (two rear motors at stall ≈ 0.9 A).
+- The INA219 hole spacing assumes 1 mm of board between hole and edge ⚠️.
+- Firmware: a four-wheel command, the INA219 reads and stall cut-off, the rear pins in the heartbeat stop
+  ([rear-h-bridge.md](rear-h-bridge.md#to-do)).
+- Which port each motor uses (open question 9) decides which leads come to the card.

@@ -7,7 +7,7 @@
 | QMI8658C + AK09918C 9-axis IMU | ✅ Stock, fitted | Attitude, gyro for heading fusion (server) | ESP32 I²C → `T:1002` | [below](#9-axis-imu-qmi8658c--ak09918c) |
 | INA219 (driver board, 0x42) | ✅ Stock, fitted | Pack voltage | ESP32 I²C → `T:1001.v` | [power](../power/README.md#ina219-driver-board) |
 | INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
-| INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | Zero I²C bus 3 (or ESP32 bus), 0x40/0x44/0x45/0x48 | [current-sensing](../drivetrain/current-sensing.md) |
+| INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | ESP32 bus on the [motor card](../drivetrain/motor-card.md): 0x48/0x41/0x44/0x45 (0x40 is the speech module) | [current-sensing](../drivetrain/current-sensing.md) |
 | BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15); wired, first frames read on the ESP32 bus (2026-12-19), not yet mounted** | People/heat detection, hot-spot check | **ESP32 I²C (P1 header)**, was planned for Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
@@ -242,8 +242,8 @@ sink: off, or 4 to 20 mA in 2 mA steps (LED register 0x74: bit 7 on, bits 6:0 = 
 the LDR pin to that register; both are in the 0x60–0x74 bank behind CFG0 0xA9 bit 4;
 [datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf) register tables). 20 mA is the firmware's limit
 (`AS_LED_MAX_MA`). Two users: `{"T":149,"led":8}` lights the LEDs for that one reading (the floor-colour use), and the
-eyes' auto emote plays short [light flashes](../payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20) on
-them. Readings without `"led"` are always taken with the LEDs off. Whether this board's two LEDs hang on the LDR pin
+eyes' auto emote plays short [light flashes](../payloads/jd-rgb-eyes.md#light-flashes-on-the-spectral-boards-leds-2026-12-20) on
+them, only with its occasional *sparkle* moment. Readings without `"led"` are always taken with the LEDs off. Whether this board's two LEDs hang on the LDR pin
 is still unverified ⚠️; a lit reading against a dark one will show it.
 
 First readings on the bench (board on USB power, sensor facing the room, room lighting, nothing recorded about the
@@ -451,7 +451,7 @@ completely, unplug its lead.
 | `oled` | SSD1306 | Display off + charge pump off; the firmware keeps drawing into its RAM | module not measured ⚠️ |
 | `imu` | QMI8658C + AK09918C | Accel + gyro disabled, magnetometer power-down; all IMU values freeze (fused angles, the Deck's gyro, auto emote's picked-up detection) | not measured ⚠️ |
 | `ina` | INA219 (0x42) | Power-down mode; `v` freezes | ≈ 1 mA → 6 µA |
-| `eyes` | JD eyes (0x50) | A wind-down first (owner: "an emote a few times indicating it is tired"): *tired*, *sleepy*, *tired*, *sleepy*, *asleep*, about 12 s, the reply's `wind` counting it down; then the emote engine off and all 18 LEDs dark, as `T:154` `"on":0`. A `T:154` emote or switch, a raw eyes command or `"eyes":1` stops the wind-down and leaves them on. With the engine already off (a raw `T:147`/`148`/`153` picture) they go dark at once. The chip has no sleep mode; any eyes command lights them again. Not in the `off` lists: `T:1013` `on` says it | the LEDs' share, not measured ⚠️ |
+| `eyes` | JD eyes (0x50) | A wind-down first (owner: "an emote a few times indicating it is tired"): *tired*, *sleepy*, *tired*, *sleepy*, *asleep*, about 12 s, the reply's `wind` counting it down; then the emote engine off and all 18 LEDs dark, as `T:154` `"on":0`. A `T:154` emote or switch or a raw eyes command stops the wind-down and leaves them on. On: a wake-up, *sleepy*, *surprised*, *curious*, *happy*, about 9 s (the reply's `wake`), then auto emote with its idle clock restarted (it dozes after 2 min and sleeps after 5 min without driving, so after a long sleep it would otherwise go straight back to *asleep*). `"eyes":1` plays it also mid wind-down or with the eyes already lit. With the engine already off (a raw `T:147`/`148`/`153` picture) they go dark at once. The chip has no sleep mode; any eyes command lights them again. Not in the `off` lists: `T:1013` `on` says it | the LEDs' share, not measured ⚠️ |
 | `tof` | SEN0628 | **Refused**: no low-power command is known in the DFRobot protocol. It ranges all the time (< 80 mA, the largest load on P1) | n/a |
 
 While off, a sensor is never read: its own command replies `err` −7, the `T:152` poller skips it but keeps its interval
@@ -481,6 +481,11 @@ with `T:154` `"on":0`, the same steps ⚠️.
 *tired* 4.9 s, *sleepy* 7.4 s, *asleep* 9.6 s, dark (`on` 0) by 12.5 s; the `T:1015` reply said `wind` 12400. Woken
 after: back to auto emote (*calm*, idle). `"eyes":1` at 3 s and a `T:154` *happy* at 2 s each stopped it, and the eyes
 were still on 12–13 s later. How the emotes look while winding down was not watched ⚠️.
+
+**Wake-up, tried on the unit (2026-12-20).** From dark: *sleepy* 0.1 s, *surprised* 2.2 s, *curious* 3.6 s, *happy*
+6.2 s, then auto emote (*calm*, idle) at 9.0 s; the reply said `wake` 8900. The same with the eyes already lit and
+mid wind-down; `"eyes":0` mid wake-up wound down to dark. That the restarted idle clock keeps it awake after a sleep
+longer than 5 min was not tried ⚠️ (the tests ran soon after a reset).
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

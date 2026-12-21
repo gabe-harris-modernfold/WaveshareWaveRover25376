@@ -327,6 +327,6 @@
   <text x="664" y="1138" class="s">• GPIO5 is a strapping pin: keep it on the same motor as a non-strapping pin, with 10 kΩ pull-downs so both stay low through reset.</text>
   <text x="664" y="1156" class="s">• The firmware heartbeat stop and any e-stop must also drive GPIO16, 5, 27 and 4 low, or the rear wheels keep running after a link loss.</text>
   <text x="664" y="1174" class="s">• Motor INA219s read current only: their bus-voltage register on a switching motor lead is meaningless. Battery voltage comes from 0x41 and 0x42.</text>
-  <text x="664" y="1192" class="s">• Bus 3 addresses: 0x40, 0x44, 0x45 by pads; the 4th needs an A1-to-SDA wire (0x48). Never 0x41 on bus 3 except the UPS, never 0x42 on the ESP32 bus.</text>
-  <text x="664" y="1210" class="s">• Alternative: put the four INA219s on the ESP32 bus (SDA 32 / SCL 33, 0x40, 0x41, 0x44, 0x45) once the reflex firmware exists. Poll bus 3 at 10–20 Hz.</text>
+  <text x="664" y="1192" class="s">• Bus 3 addresses: 0x40, 0x44, 0x45 by pads; the 4th needs an A1-to-SDA wire (0x48). Never 0x41 on bus 3 except the UPS, never 0x40 or 0x42 on the ESP32 bus.</text>
+  <text x="664" y="1210" class="s">• Alternative: put the four INA219s on the ESP32 bus (SDA 32 / SCL 33, 0x41, 0x44, 0x45, 0x48) once the reflex firmware exists. Poll bus 3 at 10–20 Hz.</text>
 </svg>
