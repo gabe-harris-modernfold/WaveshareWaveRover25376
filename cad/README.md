@@ -66,7 +66,9 @@ corner holes, with solid walls (wall windows optional, `stack.wrap_windows`). Ev
 interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_drawing.py` draws the plan and two sections.
 
 **Hood sensors** (box hood only, `sensors` group, `HoodSensors`; `wave_rover_cad/hood_sensors.py`). Five of the six I²C boards
-mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece:
+mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece.
+Every window and the speaker grille has a raised frame on the outside, 1.6 wide and 0.6 proud with a 45° outer edge
+(`sensors.win_bezel`, owner 2026-12-21):
 
 - **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a flared probe window. Its plug and
   cable go back through the flange's camera opening. Flip its zones in software. **Leaned back 15°** (`sensors.tof_tilt`,

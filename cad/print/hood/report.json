@@ -16,20 +16,20 @@
         -0.0,
         85.3
       ],
-      "volume_cm3": 49.6,
-      "petg_g_solid": 63.0,
+      "volume_cm3": 49.8,
+      "petg_g_solid": 63.2,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
     },
     "hood_rear": {
       "size_mm": [
-        68.6,
+        69.2,
         136.0,
         72.5
       ],
       "x_mm": [
-        -68.6,
+        -69.2,
         0.0
       ],
       "z_mm": [
@@ -37,7 +37,7 @@
         72.5
       ],
       "volume_cm3": 34.2,
-      "petg_g_solid": 43.4,
+      "petg_g_solid": 43.5,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true

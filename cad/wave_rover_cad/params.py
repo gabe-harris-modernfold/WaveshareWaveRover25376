@@ -777,6 +777,9 @@ class HoodSensors:
     #                                 2026-12-21: no supports at the bottom)
     win_margin: float = 0.5         # every sensor window's edge past its field of view, for the ⚠️ part positions on the
     #                                 boards (lens, probe, chip): grow it if a reading shows the shell's edge
+    win_bezel: tuple[float, float] = (1.6, 0.6)   # raised frame round every sensor window and the speaker grille (owner
+    #                                 2026-12-21: "a slight rim round the holes"): width on the wall, height proud of it; its
+    #                                 outer edge chamfered 45° so it prints on the walls. (0, 0) = none
     rail: tuple[float, float, float] = (2.0, 1.2, 1.9)   # card rails: wall, grip over the PCB edge, slot width (PCB 1.6)
     # Board screws: pan heads, self-tapping into printed pilots (owner 2026-12-19: more purchase). Length under the head;
     # thread = length − 1.6 board: × 8 gives 6.4 (over 2 × the diameter), × 6 gives 4.4. Each pilot runs 0.3 past the tip

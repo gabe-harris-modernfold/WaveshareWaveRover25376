@@ -19,14 +19,15 @@ against the driver plate, driver board, I²C board and Pi Zero (room kept for it
 | `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
 | `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam and the set-in rim, the two spacer rings dropped 10 mm under the front bosses |
+| `bezels.png` | | The frames round the windows and the speaker grille: front, right side, rear |
 | `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
 Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing below it: x forward, y to the rover's left.
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.6 cm³, about 63 g |
-| Rear | 68.6 × 136.0 × 72.5 mm | 34.2 cm³, about 43 g |
+| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.8 cm³, about 63 g |
+| Rear | 69.2 × 136.0 × 72.5 mm (the OLED frame stands 0.6 behind the wall) | 34.2 cm³, about 43 g |
 
 ## Printing
 
@@ -45,6 +46,18 @@ and let the walls print solid.
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## Frames round the openings (2026-12-21)
+
+The owner asked for a slight rim round the holes, for a more finished look (`sensors.win_bezel`, `bezels()` in
+`hood_sensors.py`; [bezels.png](bezels.png)).
+
+- **A raised frame round every opening**: the ToF, AMG8833 and AS7341 windows on the front, the OLED window on the
+  back, and one ring round the whole speaker grille (a 1 mm land outside its holes). Each frame is 1.6 mm wide on the
+  wall and stands 0.6 mm proud. Its outer edge is chamfered 45°, and its inner edge carries on the window's flare.
+- The AMG8833 and AS7341 windows reach the front corners: their frames follow the wall round the curve.
+- Printed gasket face down, the walls are vertical and each frame is a 0.6 mm step with a 45° underside: no supports.
+- `win_bezel: [0, 0]` in the config takes them off.
 
 ## Rear piece slides in, no rear screws (2026-12-21)
 
