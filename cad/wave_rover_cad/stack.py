@@ -102,17 +102,43 @@ def roof_top(p: Params) -> float:
     return p.chassis.deck_height
 
 
+def screws_below(p: Params) -> bool:
+    """The roof screws go up from inside the shell into the bosses: no holes in the lid, no driver paths."""
+    return sealed(p) and p.stack.screws_from == "below"
+
+
 def rear_posts(p: Params) -> bool:
     """The rear piece is held by two lid screws into standoffs on the driver plate's rear ears, not by roof screws."""
     s = p.stack
     if not (sealed(p) and s.split) or s.rear_fix == "screws":
         return False
-    return s.rear_fix == "posts" or p.driver_plate.enabled
+    return s.rear_fix == "posts" or (p.driver_plate.enabled and not screws_below(p))
+
+
+def rear_wall_back(p: Params) -> bool:
+    """With the driver plate the rear wall stands back at rear_wall_x0: the plate, board and Pi reach past −66.5."""
+    return sealed(p) and (rear_posts(p) or p.driver_plate.enabled)
+
+
+def boss_height(p: Params, x: float, y: float) -> float:
+    """Roof-screw boss height above the roof. Screwed from below with the driver plate on, the rear pair (under the
+    plate, which runs x −67..26) stops boss_plate_clr short of the plate's underside."""
+    s = p.stack
+    bh = s.seal_boss[1]
+    if screws_below(p) and p.driver_plate.enabled and x < 0:
+        from . import driver_plate
+        bh = min(bh, driver_plate.z_levels(p)["plate_bottom"] - s.boss_plate_clr - roof_top(p))
+    return bh
 
 
 def seal_screw_xy(p: Params) -> list[tuple[float, float]]:
     """The roof screws: all four, or with rear_posts only the two front ones."""
     return [(x, y) for x, y in p.stack.seal_screws if x > 0 or not rear_posts(p)]
+
+
+def access_xy(p: Params) -> list[tuple[float, float]]:
+    """Roof screws driven from above, which need a hole in the lid (and a clear driver path) over them."""
+    return [] if screws_below(p) else seal_screw_xy(p)
 
 
 def rear_post_xy(p: Params) -> list[tuple[float, float]]:
@@ -145,7 +171,7 @@ def wrap_outline(p: Params) -> list[tuple[float, float]]:
     s = p.stack
     if sealed(p):
         x0, x1, hw, r = s.seal_box
-        return _rrect(s.rear_wall_x0 if rear_posts(p) else x0, x1, hw, r)
+        return _rrect(s.rear_wall_x0 if rear_wall_back(p) else x0, x1, hw, r)
     xa, xb = s.carrier_outer
     hw = s.carrier_half_w
     if not carrier_active(p):   # no carrier: wrap the holder board instead
@@ -170,6 +196,11 @@ def lid_underside(p: Params) -> float:
 def centre_mount(p: Params) -> bool:
     """The LiDAR has its own mount and the hood halves wrap round it (`Stack.lidar_mount` "centre")."""
     return sealed(p) and p.stack.lidar_mount == "centre"
+
+
+def lidar_hole(p: Params) -> bool:
+    """The centre mount's hole is cut through the lid (`Stack.lidar_hole`); closed, there is no mount and no plug."""
+    return centre_mount(p) and p.stack.lidar_hole
 
 
 def pad_outline(p: Params) -> list[tuple[float, float]]:
@@ -434,17 +465,28 @@ def _seal_fixings(p: Params) -> tuple[list[cq.Shape], list[cq.Shape]]:
     a, b = inner.buffer(0.1, join_style=2), inner.buffer(-fw, join_style=2)
     adds = [prism_xy(_pts(a), zb, zb + ft).cut(prism_xy(_pts(b), zb - 1, zb + ft + 1))]
     cuts = []
-    bd, bh, sd = s.seal_boss
+    bd, bd_h, sd = s.seal_boss
     zr = roof_top(p)
     for x, y in seal_screw_xy(p):
         sgn = 1.0 if x > 0 else -1.0
         wall_x = (xmax if x > 0 else xmin) - sgn * s.wrap_t   # inner face of the end wall
+        bh = boss_height(p, x, y)
         adds.append(cyl(bd, zr + bh - zb, (x, y, zb), (0, 0, 1)))
         if not s.flat_bottom:   # the spigot through the foam to the roof (flat_bottom: a loose spacer ring instead)
             adds.append(cyl(sd, zb - zr + 0.1, (x, y, zr), (0, 0, 1)))
-        adds.append(_corbel(x, y, bd, zr + bh, wall_x, sgn))
-        cuts.append(cyl(s.seal_pilot, s.seal_seat + 1, (x, y, zr - 1), (0, 0, 1)))
-        cuts.append(cyl(s.seal_cbore, 40, (x, y, zr + s.seal_seat), (0, 0, 1)))
+        if bh < bd_h:   # shortened under the driver plate: a 45° corbel would rise into the plate, so a rib ties the
+            #             boss to the end wall instead, no higher than the boss (prints gasket face down either way)
+            xa, xb = sorted((x, wall_x + sgn * 0.1))
+            adds.append(cq.Solid.makeBox(xb - xa, bd, zr + bh - zb, cq.Vector(xa, y - bd / 2, zb)))
+        else:
+            adds.append(_corbel(x, y, bd, zr + bh, wall_x, sgn))
+        if screws_below(p):   # blind self-tapping pilot up from the gasket face (or the spigot's foot)
+            dp, depth = s.below_pilot
+            z0 = zb if s.flat_bottom else zr
+            cuts.append(cyl(dp, depth + (zb - z0) + 1, (x, y, z0 - 1), (0, 0, 1)))
+        else:
+            cuts.append(cyl(s.seal_pilot, s.seal_seat + 1, (x, y, zr - 1), (0, 0, 1)))
+            cuts.append(cyl(s.seal_cbore, 40, (x, y, zr + s.seal_seat), (0, 0, 1)))
     return adds, cuts
 
 
@@ -514,7 +556,7 @@ def covers(p: Params) -> dict[str, cq.Shape]:
     g = union_all([g, gf]).cut(cyl(3.5, s.lid_t + ft + 2, (cx, cy, ztop - s.lid_t - 1), (0, 0, 1)))
     out["stack_grommet"] = g
     caps = []
-    for x, y in seal_screw_xy(p):
+    for x, y in access_xy(p):
         ze = key_hole_z(p, x, y)
         if pod(p) and ze < ztop - 0.01:   # on the nose or the rear edge: plug down through the skin, flange on the slope
             phi = pod_surface(p, x, y)[1]   # a vertical hole through a steep skin leaves a long slot: fill all of it
@@ -612,7 +654,7 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
                 laps.append(r.intersect(keep) if keep is not None else r)
     # the lid lap must not run under the walls' lap twice: union handles the overlap
     front = union_all([front, *laps])
-    if centre_mount(p):   # the laps must not run into the mount's hole and flange pocket
+    if lidar_hole(p):   # the laps must not run into the mount's hole and flange pocket
         front = front.cut(mount_clearance(p))
     return front, rear
 
@@ -641,7 +683,7 @@ def lidar_deck(p: Params) -> cq.Shape:
     if pod(p):   # the pod's skin is the lid; hex-key holes over the roof screws, the mount's hole
         hood = pod_hood(p)
         zk = roof_top(p) + s.seal_boss[1] + 8
-        for x, y in seal_screw_xy(p):
+        for x, y in access_xy(p):
             hood = hood.cut(cyl(s.seal_access, deck_top(p) + 2 - zk, (x, y, zk), (0, 0, 1)))
         return hood.cut(mount_clearance(p))
     ears = [(*lidar.to_world(p, u, v), L.ear_r + s.deck_margin) for u, v in lidar.ear_holes(p)]
@@ -678,7 +720,7 @@ def lidar_deck(p: Params) -> cq.Shape:
             if win["axis"] == "n":
                 cuts.append(_window_box(win, 20, offset=5))
         zk = roof_top(p) + s.seal_boss[1] + 8   # above the corbels
-        for x, y in seal_screw_xy(p):   # hex-key holes over the roof screws, out through the lid or the nose
+        for x, y in access_xy(p):   # hex-key holes over the roof screws, out through the lid or the nose
             cuts.append(cyl(s.seal_access, deck_top(p) + 2 - zk, (x, y, zk), (0, 0, 1)))
         if rear_posts(p):   # rear piece: a boss under the lid onto each standoff, an M3 clearance hole through both
             bd, hole, _ = s.rear_boss
@@ -694,7 +736,8 @@ def lidar_deck(p: Params) -> cq.Shape:
             cuts.append(cyl(s.screw_d, t + 2, (x, y, z0 - 1), (0, 0, 1)))
             cuts.append(cyl(s.screw_head_d, 3, (x, y, z0 + t - 2), (0, 0, 1)))
     if centre_mount(p):
-        cuts.append(mount_clearance(p))
+        if lidar_hole(p):   # closed (Stack.lidar_hole False): the lid stays whole until the LiDAR is fitted
+            cuts.append(mount_clearance(p))
         for k in cuts:
             deck = deck.cut(k)
         return deck
@@ -750,7 +793,7 @@ def stack_parts(p: Params) -> dict[str, tuple[cq.Shape, tuple, float]]:
         out = {"stack_deck": (front, fc, PETG_DENSITY), "stack_hood_rear": (rear, rc, PETG_DENSITY)}
     else:
         out = {"stack_deck": (hood, fc, PETG_DENSITY)}
-    if centre_mount(p):
+    if lidar_hole(p):   # no mount while the lid is closed
         out["stack_lidar_mount"] = (lidar_mount(p), mc, PETG_DENSITY)
     if p.stack.legs != "printed" and not sealed(p):
         out["stack_standoffs"] = (standoffs(p), STANDOFF_C, 0.0)

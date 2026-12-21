@@ -16,8 +16,8 @@
         -0.0,
         85.2
       ],
-      "volume_cm3": 43.2,
-      "petg_g_solid": 54.9,
+      "volume_cm3": 47.8,
+      "petg_g_solid": 60.7,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
@@ -36,32 +36,14 @@
         -0.0,
         72.5
       ],
-      "volume_cm3": 33.2,
-      "petg_g_solid": 42.2,
+      "volume_cm3": 35.8,
+      "petg_g_solid": 45.5,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
     },
-    "lid_plug": {
-      "size_mm": [
-        63.4,
-        67.1,
-        11.4
-      ],
-      "volume_cm3": 6.1,
-      "petg_g_solid": 7.8,
-      "solids": 1,
-      "mesh_bodies": 1,
-      "watertight": true,
-      "orientation": "top face down (z = 0)",
-      "hooks": 4,
-      "oled_xy": [
-        2.0,
-        0.0
-      ]
-    },
     "roof_spacers": {
-      "count": 2,
+      "count": 4,
       "od_mm": 6.0,
       "id_mm": 3.4,
       "height_mm": 1.5,
@@ -77,24 +59,31 @@
       [
         61.725,
         -28.0
-      ]
-    ],
-    "rear_posts": true,
-    "rear_post_xy": [
-      [
-        -51.635,
-        43.0
       ],
       [
-        -51.635,
-        -43.0
+        -61.725,
+        28.0
+      ],
+      [
+        -61.725,
+        -28.0
       ]
     ],
-    "rear_post_len_mm": 50.0,
-    "rear_post_z_mm": [
-      103.95,
-      153.95
-    ]
+    "roof_screws_from": "below",
+    "boss_height_mm": [
+      14.0,
+      14.0,
+      12.71,
+      12.71
+    ],
+    "below_pilot_mm": [
+      2.5,
+      9.0
+    ],
+    "rear_posts": false,
+    "rear_post_xy": [],
+    "rear_post_len_mm": null,
+    "rear_post_z_mm": null
   },
   "params": {
     "tof_tilt": 15.0,

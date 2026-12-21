@@ -8,8 +8,9 @@
   :root { color-scheme: light; --ink: #1d2126; --muted: #5d6670; --panel: rgba(255,255,255,0.92); --line: #d5d9de; }
   html, body { margin: 0; height: 100%; background: #eef0f2; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
   #app { position: fixed; inset: 0; }
-  .panel { position: fixed; top: 16px; left: 16px; width: 270px; padding: 14px 16px; background: var(--panel);
-           border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); }
+  .panel { position: fixed; top: 16px; left: 16px; width: 302px; padding: 14px 16px; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+           box-sizing: border-box; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow-y: auto; }
   h1 { font-size: 15px; margin: 0; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
   #collapse { padding: 2px 7px; line-height: 1; font-size: 14px; color: var(--muted); }
@@ -112,17 +113,19 @@ scene.add(ground);
 const VIEWS = {   // camera direction (Y up; model x forward = +x, left = -z)
   iso: [0.62, 0.42, -0.66], rear: [-0.62, 0.42, 0.66], side: [0, 0.08, -1], top: [0.001, 1, 0], under: [0.35, -0.75, -0.55],
 };
+let viewDist = 0.62;   // set from the exploded model's size once it has loaded
 function setView(k) {
   const d = new THREE.Vector3(...VIEWS[k]).normalize();
-  camera.position.copy(controls.target).addScaledVector(d, 0.62);
+  camera.position.copy(controls.target).addScaledVector(d, viewDist);
 }
 setView("iso");
 
 const parts = [];   // { obj, base, offset, group, name }
 let factor = 1, target = 1;
 const [meta, gltf] = await Promise.all([
-  fetch("explode.json").then(r => r.json()),
-  new GLTFLoader().loadAsync("model.glb"),
+  // never from the browser cache: explode.py rewrites both files in place, and a stale model would load otherwise
+  fetch("explode.json", { cache: "no-store" }).then(r => r.json()),
+  new GLTFLoader().loadAsync(`model.glb?t=${Date.now()}`),
 ]);
 document.getElementById("status").remove();
 
@@ -152,6 +155,21 @@ scene.add(gltf.scene);
 // lift the ground to the model's lowest point when assembled (tyres touch it)
 const box = new THREE.Box3().setFromObject(gltf.scene);
 ground.position.y = box.min.y;
+
+// frame the model as exploded at 1×: aim at the middle of everything and stand back far enough to see all of it
+for (const p of parts) p.obj.position.copy(p.base).add(p.offset);
+gltf.scene.updateMatrixWorld(true);
+const fbox = new THREE.Box3().setFromObject(gltf.scene), sphere = fbox.getBoundingSphere(new THREE.Sphere());
+for (const p of parts) p.obj.position.copy(p.base);
+controls.target.copy(sphere.center);
+const fov = THREE.MathUtils.degToRad(camera.fov) / 2;
+viewDist = Math.max(0.3, (sphere.radius * 0.9) / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect))));
+camera.far = Math.max(10, viewDist * 6);
+camera.updateProjectionMatrix();
+const span = Math.max(0.3, fbox.getSize(new THREE.Vector3()).length() * 0.6);
+Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span });
+sun.shadow.camera.updateProjectionMatrix();
+setView("iso");
 
 // group toggles
 const groups = [...new Set(parts.map(p => p.group))];
