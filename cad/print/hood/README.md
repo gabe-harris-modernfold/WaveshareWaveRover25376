@@ -18,7 +18,7 @@ against the driver plate, driver board, I²C board and Pi Zero.
 | `lid_plug.stl` | 1 | Plug for the lid's LiDAR opening, holding the OLED flat, display up (below) |
 | `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each front roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
-| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam |
+| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam, the spacer rings dropped 10 mm under the front bosses |
 | `lid_plug_preview.png` | | The plug with the OLED on it, from above and from inside the hood |
 | `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
