@@ -120,6 +120,8 @@ Single source of truth for numbers. Every row cites its source:
 | Driver breakouts (this unit) | Board jumper pins on a **1 × 6 + 1 × 3 female Dupont** pair; LiDAR port H7 on **female Dupont** (a LiDAR needs ZH1.5 ↔ male Dupont, not PH2.0 ↔ ZH1.5). 1 × 3 = **GND, 5 V, 3V3**; 1 × 6 = the six signals by elimination (IO4, IO5, IO16, IO27, LiDAR TX, U0RX), order not recorded | Owner, 2026-12-19 | ✅ housings, 1 × 3 power / ⚠️ 1 × 6 contents and order |
 | Storage | microSD (HSPI 14/12/13/15) + LittleFS in flash | GD, FW | ✅ |
 | Arduino core | ESP32 Arduino 2.0.11, board "ESP32 Dev Module" | GD | ✅ |
+| Flash partitions | Stock default: nvs 0x9000, otadata 0xE000, **two app slots** app0 0x10000 / app1 0x150000 (1,310,720 bytes each), spiffs (LittleFS) 0x290000 1.375 MB, coredump 0x3F0000. Project build 1,101,152 bytes = 84 % of a slot (2026-12-21) | Flash dump 2026-12-17; `ota.py status` | ✅ |
+| Bootloader rollback | Enabled in the core 2.0.11 bootloader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a build still pending at a reset is dropped for the previous slot | sdkconfig; reset test 2026-12-21 | ✅ |
 
 ## Communication
 
@@ -128,6 +130,7 @@ Single source of truth for numbers. Every row cites its source:
 | Serial | 115200 8N1, newline JSON (USB-C CP2102 or 40-pin GPIO1/3) | FW | ✅ |
 | WiFi default | AP SSID `UGV`, password `12345678`, 192.168.4.1. New unit boots mode 1 (AP only); switches to mode 3 (AP+STA) after the first successful STA join (`wifi_ctrl.h:19,26`; boot log 2026-12-17) | WK, FW, boot log | ✅ |
 | HTTP | `GET /js?json=<cmd>` | WK | ✅ |
+| Firmware update over Wi-Fi | Project build: signed `POST /update` (`ota_update.h`, `firmware/tools/ota.py`), home-network address only. 1.1 MB written in 3.6–6.2 s; 16–25 s from push to the new build accepted. USB still needed for the first build with it and for partition changes | Unit 2026-12-21 | ✅ |
 | ESP-NOW | follower mode 3 by default, broadcast accepted | FW | ✅ |
 | Feedback | `T:1001` base, `T:1002` IMU, `T:1003/1004` ESP-NOW, `T:1005` servo error | FW | ✅ |
 | `T:131` stream rate | ≈ 79 Hz stock, ≈ 108 Hz project build (ArduinoJson 7 prints shorter floats). Limited by the 115200-baud link | Bench 2026-12-17 | ✅ |
