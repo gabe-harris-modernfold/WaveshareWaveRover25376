@@ -22,6 +22,8 @@ void webCtrlServer(){
     jsonCmdReceive.clear();
   });
 
+  otaRegister(server);   // project: POST /update, firmware over Wi-Fi (ota_update.h)
+
   // Start server
   server.begin();
   Serial.println("Server Starts.");

@@ -436,6 +436,10 @@
 // {"T":156}  {"T":156,"amg":0,"as":0,"rad":0,"oled":0,"imu":0,"ina":0}
 #define CMD_SENSOR_POWER 156
 
+// Firmware update over Wi-Fi: status, nonce, accept, update key (project addition, see ota_update.h)
+// {"T":157}  {"T":157,"nonce":1}  {"T":157,"ok":1}  {"T":157,"key":"<64 hex>"} (USB serial only)
+#define CMD_OTA 157
+
 
 // append a new step at the end of the mission, using the step input.
 // {"T":222,"name":"mission_a","step":"{\"T\":104,\"x\":235,\"y\":0,\"z\":234,\"t\":3.14,\"spd\":0.25}"}

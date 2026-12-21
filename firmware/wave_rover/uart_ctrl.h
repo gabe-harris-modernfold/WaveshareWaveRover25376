@@ -1,4 +1,6 @@
 void jsonCmdReceiveHandler(){
+	bool viaSerial = otaFromSerial;   // project: only a line typed on USB serial may set the update key (ota_update.h)
+	otaFromSerial = false;
 	int cmdType = jsonCmdReceive["T"].as<int>();
 	switch(cmdType){
 	case CMD_SPEED_CTRL:	if (jsonCmdReceive.containsKey("T") &&
@@ -79,6 +81,8 @@ void jsonCmdReceiveHandler(){
 												ntpCmd(jsonCmdReceive);break;
 	case CMD_SENSOR_POWER:
 												sensorPowerCmd(jsonCmdReceive);break;
+	case CMD_OTA:
+												otaCmd(jsonCmdReceive, viaSerial);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
@@ -530,7 +534,9 @@ void serialCtrl() {
   			if (InfoPrint == 1 && uartCmdEcho) {
   				Serial.print(receivedData);
   			}
+        otaFromSerial = true;   // project: see ota_update.h
         jsonCmdReceiveHandler();
+        otaFromSerial = false;
       } else {
         // Handle JSON parsing error here
       }

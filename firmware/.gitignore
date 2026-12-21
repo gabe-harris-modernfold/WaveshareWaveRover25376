@@ -16,3 +16,6 @@ backups/
 # Real WiFi config (copy data/wifiConfig.json.example and edit)
 wave_rover/data/wifiConfig.json
 wave_rover/data/devConfig.json
+
+# Build stamp written by tools/build.ps1 (git commit of the build, read by ota_update.h)
+wave_rover/build_id.h
