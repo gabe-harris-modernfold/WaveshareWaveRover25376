@@ -5,7 +5,9 @@
 
 Writes, in mm, each piece as it sits on the rover (gasket face down, moved to z = 0; x forward, y to the left):
     hood_front.stl / .step   front piece: sensor windows and mounts, eye bump, the two front roof-screw bosses
-    hood_rear.stl / .step    rear piece: OLED window, the bosses onto the rear standoffs (or the two rear roof screws)
+    hood_rear.stl / .step    rear piece: OLED window, the two rear roof-screw bosses (or the bosses onto the rear
+                             standoffs, stack.rear_fix "posts")
+    roof_spacers.stl         one spacer ring per roof screw, in the gasket's hole under each boss
     lid_plug.stl / .step     plug for the lid's LiDAR opening, holding the OLED display-up (top face down, z = 0)
     report.json              size, volume, PETG mass, fixings, the parameters that matter for the print
 
@@ -67,7 +69,7 @@ def main(argv=None) -> int:
                                   "solids": len(shape.Solids()), "mesh_bodies": bodies, "watertight": bool(mesh.is_watertight)}
         if bodies != 1:
             print(f"WARNING: {stem} is {bodies} separate bodies: a loose part will not print attached", file=sys.stderr)
-    if p.lid_plug.enabled and stack.centre_mount(p):   # the plug for the LiDAR opening, with the OLED: top face down
+    if p.lid_plug.enabled and stack.lidar_hole(p):   # the plug for the LiDAR opening, with the OLED: top face down
         from wave_rover_cad import lid_plug
         top = lid_plug.z_levels(p)[2]
         shape = lid_plug.plug(p).rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), 180).translate(cq.Vector(0, 0, top))
@@ -86,15 +88,27 @@ def main(argv=None) -> int:
         if welded.body_count != 1:
             print(f"WARNING: lid_plug is {welded.body_count} separate bodies", file=sys.stderr)
     s = p.stack
+    if s.flat_bottom and stack.seal_screw_xy(p):   # one spacer ring per roof screw, in the gasket's hole under each boss
+        od, h = s.seal_boss[2], s.gasket[1]
+        n = len(stack.seal_screw_xy(p))
+        ring = lambda x: cq.Solid.makeCylinder(od / 2, h, cq.Vector(x, 0, 0)).cut(
+            cq.Solid.makeCylinder(3.4 / 2, h + 2, cq.Vector(x, 0, -1)))
+        shape = cq.Compound.makeCompound([ring(i * (od + 4)) for i in range(n)])
+        to_mesh(shape, tol=0.02).export(out / "roof_spacers.stl")
+        report["pieces"]["roof_spacers"] = {"count": n, "od_mm": od, "id_mm": 3.4, "height_mm": h,
+                                            "what": "sets the gasket's compression under each roof-screw boss"}
     report["fixings"] = {
         "roof_screws": [list(xy) for xy in stack.seal_screw_xy(p)],
+        "roof_screws_from": s.screws_from,
+        "boss_height_mm": [round(stack.boss_height(p, x, y), 2) for x, y in stack.seal_screw_xy(p)],
+        "below_pilot_mm": list(s.below_pilot) if stack.screws_below(p) else None,
         "rear_posts": stack.rear_posts(p),
         "rear_post_xy": [list(xy) for xy in stack.rear_post_xy(p)] if stack.rear_posts(p) else [],
         "rear_post_len_mm": s.rear_post_len if stack.rear_posts(p) else None,
         "rear_post_z_mm": [round(z, 2) for z in stack.rear_post_z(p)] if stack.rear_posts(p) else None,
     }
     report["params"] = {"tof_tilt": p.sensors.tof_tilt, "amg_tilt": p.sensors.amg_tilt,
-                        "rear_wall_x0": s.rear_wall_x0 if stack.rear_posts(p) else s.seal_box[0],
+                        "rear_wall_x0": s.rear_wall_x0 if stack.rear_wall_back(p) else s.seal_box[0],
                         "wrap_t": s.wrap_t, "lid_t": s.lid_t, "gasket": list(s.gasket)}
     (out / "report.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))

@@ -1,12 +1,15 @@
 # The sealed sensor hood on the current build: driver plate on the deck standoffs (no expansion plate, no DFR0969, no
-# LiDAR fitted). The hood is still modelled with the LiDAR stack (payload.d500 builds it); its lid keeps the opening for
-# the LiDAR mount pad (owner 2026-12-20: keep the hole open). The rear piece sits on two brass standoffs on the driver
-# plate's rear ears (stack.rear_fix "auto" -> posts with the driver plate).
+# LiDAR fitted). The hood is still modelled with the LiDAR stack (payload.d500 builds it). The lid's opening for the
+# LiDAR mount is closed for now (owner 2026-12-21, until the LiDAR is bought: stack.lidar_hole true brings it back, with
+# the lid plug; the hood with the opening is in git before this change). No screws from above (owner 2026-12-21): all four roof
+# screws go up from inside the shell into the bosses, the rear pair included (stack.rear_fix "auto" -> screws), so the
+# brass standoffs on the plate's rear ears are gone and the lid has no screwdriver holes.
+# The shell's smoked top window is no longer used (owner 2026-12-21); the model still builds it, explode.py hides it.
 #   python cad/tools/hood_print.py              # print STLs into cad/print/hood/
 #   python cad/tools/sensor_drawing.py --config cad/config/hood_driver_plate.yaml
 payload:
   expansion_plate: true   # the stack model needs it on to build; with driver_plate.enabled the plate itself is not built
-  pi_zero: true
+  pi_zero: true           # not fitted yet (owner 2026-12-21); kept so the fit check holds room for it. explode.py hides it
   dfr0969: false
   d500: true
   d500_mount: stack
@@ -21,5 +24,7 @@ stack:
   split: true
   style: box
   carrier: false
+  screws_from: below
+  lidar_hole: false
 shroud:
   enabled: true

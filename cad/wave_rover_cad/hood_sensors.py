@@ -179,7 +179,7 @@ def oled_frame(p: Params) -> Frame:
     s = p.sensors
     from shapely.geometry import Polygon
     x_in = Polygon(_stack().wrap_outline(p)).bounds[0] + p.stack.wrap_t
-    z = s.oled_z_posts if _stack().rear_posts(p) else s.oled_z
+    z = s.oled_z_posts if _stack().rear_wall_back(p) else s.oled_z
     return Frame((x_in + s.oled_gap, 0.0, z), (0, -1, 0), (0, 0, 1))
 
 
@@ -243,12 +243,15 @@ def _envelope(p: Params, lift: float = 1.0) -> cq.Shape:
     return body.cut(ahead)
 
 
-def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape:
-    """Vertical screwdriver paths over the two front roof screws: nothing may stand in them, inside or out."""
+def driver_paths(p: Params, grow: float = 0.0) -> cq.Shape | None:
+    """Vertical screwdriver paths over the two front roof screws: nothing may stand in them, inside or out. None when
+    the screws go in from below (stack.screws_from)."""
     s = p.stack
     zr = _stack().roof_top(p) + s.seal_boss[1]
-    return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1))
-                      for x, y in _stack().seal_screw_xy(p) if x > 0])
+    xy = [(x, y) for x, y in _stack().access_xy(p) if x > 0]
+    if not xy:
+        return None
+    return union_all([cyl(s.seal_access + 2 * (p.sensors.clr + grow), 220 - zr, (x, y, zr), (0, 0, 1)) for x, y in xy])
 
 
 def _radar_boss(p: Params) -> cq.Shape:
@@ -262,6 +265,17 @@ def _radar_boss(p: Params) -> cq.Shape:
     return union_all([f.cyl(bd, sa, sb, 0, bl), f.box(sa, wall_a, sb - bd / 2, sb + bd / 2, 0, bl)])
 
 
+def _to_bed(p: Params, f: Frame, a0: float, a1: float, b0: float, z0: float, z1: float, low: float = 0.0) -> list[cq.Shape]:
+    """A block under a mount's bottom face (b = b0 in its frame) down to the gasket face, the bed the hood prints on, if
+    that face stops within sensors.bed_fill of it: a mount that ends just above the bed would print on supports (owner,
+    2026-12-21). Its sides follow the board's tilt. `low`: how far the mount reaches below b0 (a post's radius, when
+    the block stops at its axis)."""
+    zb = _stack().wall_bottom(p)
+    if f.box(a0, a1, b0 - low - 0.01, b0 - low, z0, z1).BoundingBox().zmin - zb > p.sensors.bed_fill:
+        return []
+    return [f.box(a0, a1, b0 - 40, b0 + 0.01, z0, z1).intersect(cq.Solid.makeBox(400, 400, 300, cq.Vector(-200, -200, zb)))]
+
+
 def _rails(p: Params, f: Frame, w: float, h: float, outer_only: bool = False) -> cq.Shape:
     """Card rails holding a board's two side edges (closed at the bottom, open at the top): the board slides down
     into them with the hood upside down on the bench."""
@@ -273,7 +287,8 @@ def _rails(p: Params, f: Frame, w: float, h: float, outer_only: bool = False) ->
     for sa in (1, -1):
         e = sa * w / 2
         a0, a1 = sorted((e - sa * grip, e + sa * rt))
-        block = f.box(a0, a1, -rt, h, z_back, boss_len(p, f, h, 0.0))
+        block = union_all([f.box(a0, a1, -rt, h, z_back, boss_len(p, f, h, 0.0)),
+                           *_to_bed(p, f, a0, a1, -rt, z_back, boss_len(p, f, h, 0.0))])
         g0, g1 = sorted((e - sa * grip, e + sa * s.clr))
         block = block.cut(f.box(g0, g1, 0, h + 5, -pcb - (slot - pcb) / 2, (slot - pcb) / 2))
         out.append(block)
@@ -289,6 +304,8 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         f = tof_frame(p)
         bd = s.tof_boss[0]
         inside += [f.cyl(bd, a, b, 0, boss_len(p, f, b, bd / 2)) for a, b in s.tof_holes]
+        for a, b in s.tof_holes:   # the lower posts stand on a column, between the board and the wall, down to the bed
+            inside += _to_bed(p, f, a - bd / 2, a + bd / 2, b, 0, boss_len(p, f, b, bd / 2), low=bd / 2)
     if s.amg:
         w, h = p.amg8833.size
         inside.append(_rails(p, amg_frame(p), w, h))
@@ -302,6 +319,7 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         f, b = as_frame(p), p.as7341
         inside.append(f.cyl(s.as_boss[0], b.hole_x, b.hole_from_header_edge, 0, s.as_gap + 0.6))   # standoff to the hole
         inside.append(f.box(-4.0, 4.0, -2.0, 0, -b.pcb_t - s.clr, s.as_gap + 0.6))   # shelf under the bottom edge
+        inside += _to_bed(p, f, -4.0, 4.0, -2.0, -b.pcb_t - s.clr, s.as_gap + 0.6)
     if s.radar:
         f = radar_frame(p)
         w, h, t = s.radar_board
@@ -375,7 +393,8 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
         cuts.append(f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view))
         cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + pilot_end) for a, bb in oled.hole_centres(b)]
-    cuts.append(driver_paths(p))
+    if driver_paths(p) is not None:
+        cuts.append(driver_paths(p))
     return cuts
 
 
@@ -400,10 +419,10 @@ def _eye_outline(p: Params, grow: float) -> tuple[float, float, float, float]:
 def _eye_keepout(p: Params) -> cq.Shape:
     """What the bump must stay out of: the roof-screw driver paths and the LiDAR mount's clearance."""
     st = _stack()
-    k = [driver_paths(p)]
-    if st.centre_mount(p):
+    k = [d for d in (driver_paths(p),) if d is not None]
+    if st.lidar_hole(p):   # closed lid: the bump stays whole, or its back face would open over the lid
         k.append(st.mount_clearance(p))
-    return union_all(k)
+    return union_all(k) if k else None
 
 
 SLEEVE = 1.0     # wall of the sleeves round the driver paths through the eye bump
@@ -480,8 +499,10 @@ def eye_plinth(p: Params) -> cq.Shape:
     # 1.46 from a path, the sleeve takes 1.0 of that); it runs down through the slope skin
     zb = -s.eye_proud - 1.5
     big = 200.0
-    sleeves = driver_paths(p, SLEEVE).intersect(outer).intersect(f.box(-big, big, -big, big, zb, big))
-    return union_all([shell, sleeves]).cut(_eye_keepout(p))
+    paths, keep = driver_paths(p, SLEEVE), _eye_keepout(p)
+    if paths is not None:
+        shell = union_all([shell, paths.intersect(outer).intersect(f.box(-big, big, -big, big, zb, big))])
+    return shell.cut(keep) if keep is not None else shell
 
 
 def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
@@ -498,7 +519,8 @@ def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
     hollow = _eye_inner(p).intersect(f.box(-big, big, -big, big, zb - 1.5, z_in))
     hollow = union_all([hollow, f.box(i0, i1, j0, j1, zb - 1.5, z_in)])   # the board's own space, whatever the taper
     hollow = hollow.cut(union_all(_eye_bosses(p, pcb, z_in + 1)))       # the bosses stand from the board up to the skin
-    hollow = hollow.cut(driver_paths(p, SLEEVE))                         # and the sleeves round the driver paths
+    if driver_paths(p) is not None:
+        hollow = hollow.cut(driver_paths(p, SLEEVE))                     # and the sleeves round the driver paths
     if s.radar:
         hollow = hollow.cut(_radar_boss(p))                              # and the radar's screw boss
     z_led = pcb + s.eye_board[3] + s.clr
