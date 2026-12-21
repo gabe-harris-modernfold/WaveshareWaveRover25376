@@ -293,10 +293,11 @@ def lidar_mount(p: Params) -> cq.Shape:
     return m
 
 
-def rim(p: Params, inset: float = 0.0) -> cq.Shape:
+def rim(p: Params, inset: float = 0.0, foot: bool = True) -> cq.Shape:
     """Flared rim round the hood's bottom, out to the roof's edges: a 45° skirt from the wall down to a drip lip just
     above the roof, so the whole top is covered. Prints with the hood lid-down (45°, no supports). `inset` moves the
-    skirt in by that much normal to it (the rear piece's rim under the front piece's, rear_slide)."""
+    skirt in by that much normal to it (the rear piece's rim under the front piece's, rear_slide). `foot` adds the flat
+    rim_foot on the bed under the outer edge, so the skirt has more than its own 1.7 mm to hold the bed with."""
     from shapely.geometry import Polygon
 
     s = p.stack
@@ -314,8 +315,14 @@ def rim(p: Params, inset: float = 0.0) -> cq.Shape:
     lip_gap = max(s.rim_lip, wb - zr) if s.flat_bottom else s.rim_lip   # flat_bottom: the lip ends level with the gasket face
     lip = box(0, 0, (zr + lip_gap + wb + s.rim_t) / 2, 2 * ex, 2 * ey, wb + s.rim_t - zr - lip_gap)
     lip = lip.cut(box(0, 0, (zr + wb) / 2 + 2, 2 * ex - 2 * s.rim_t, 2 * ey - 2 * s.rim_t, wb - zr + 10))
+    parts = [skirt, lip]
+    fw, ft = s.rim_foot
+    if foot and fw > 0 and ft > 0:
+        z0 = zr + lip_gap
+        ring = box(0, 0, z0 + ft / 2, 2 * ex, 2 * ey, ft).cut(box(0, 0, z0 + ft / 2, 2 * (ex - fw), 2 * (ey - fw), ft + 2))
+        parts.append(ring)
     inside = Polygon(wrap_outline(p)).buffer(-0.01)
-    return union_all([skirt, lip]).cut(prism_xy(list(inside.exterior.coords)[:-1], zr - 5, deck_top(p) + 5))
+    return union_all(parts).cut(prism_xy(list(inside.exterior.coords)[:-1], zr - 5, deck_top(p) + 5))
 
 
 def windows(p: Params) -> list[dict]:
@@ -673,9 +680,11 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
         # skirt's underside, moved in by the gap. It runs rim_t on under the full rim, or the two would meet at the step
         # along a line only (a non-manifold edge)
         zone_in = prism_xy([(xs - L - s.rim_t, -200), (xs, -200), (xs, 200), (xs - L - s.rim_t, 200)], zb - 40, deck_top(p) + 40)
-        under = rim(p, s.rim_t + g).cut(rim(p, g)).intersect(zone_in)
+        # Its foot is the set-in rim's own (rim_foot in from its edge); the front's rim over it has none, or it would
+        # stand in the set-in skirt's way
+        under = rim(p, s.rim_t + g).cut(rim(p, g, foot=False)).intersect(zone_in)
         rear = union_all([rear.cut(rim(p).intersect(zone)), under])
-        front = union_all([front, rim(p).intersect(zone).cut(wall_gap)])
+        front = union_all([front, rim(p, foot=False).intersect(zone).cut(wall_gap)])
     relief = hood_sensors.root_relief(p)   # the speech module's socket stands in the right wall's root strip
     if relief is not None:
         front = front.cut(relief)

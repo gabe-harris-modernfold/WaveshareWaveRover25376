@@ -589,6 +589,10 @@ class Stack:
     #                                 (upper_shell sliced 0.3 below the roof)
     rim_t: float = 1.2              # rim thickness (3 lines), at 45° so it prints with the hood lid-down
     rim_lip: float = 0.3            # outer drip lip stops this far above the roof (flat_bottom: gasket[1], level with the face)
+    rim_foot: tuple[float, float] = (4.9, 1.2)    # flat foot on the bed under the rim's outer edge: width in from the
+    #                                 edge, thickness. The skirt and lip alone put 1.7 mm on the bed and the side skirts
+    #                                 lifted (owner, 2026-12-21: "2.5 the amount"). Hidden under the skirt, 1.5 over the
+    #                                 roof; (0, 0) = no foot
     # pod body: TRACED from the owner's concept render (cad/concept/pod_concept.webp) by cad/tools/trace_concept.py into
     # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
     # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.

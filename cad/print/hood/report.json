@@ -16,8 +16,8 @@
         -0.0,
         85.3
       ],
-      "volume_cm3": 49.8,
-      "petg_g_solid": 63.2,
+      "volume_cm3": 50.2,
+      "petg_g_solid": 63.8,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true
@@ -36,8 +36,8 @@
         -0.0,
         72.5
       ],
-      "volume_cm3": 34.2,
-      "petg_g_solid": 43.5,
+      "volume_cm3": 34.7,
+      "petg_g_solid": 44.1,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true

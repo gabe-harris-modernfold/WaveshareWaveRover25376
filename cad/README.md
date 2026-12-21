@@ -129,7 +129,9 @@ unfitted LiDAR mount.
 **Printing flat (first print, 2026-12-21).** The pieces print gasket face down, but the boss spigots stood 1.5 below that
 face and the rim's drip lip 1.2: the front piece met the bed on 45 mm², the gasket land floated on supports, and the rim
 warped. Now nothing is below the face (`stack.flat_bottom`): no spigots (a printed 6 × 1.5 spacer ring in each gasket
-hole sets the compression instead), drip lip flush with the face. First layer: front 1,870 mm², rear 1,660. Mounts that
+hole sets the compression instead), drip lip flush with the face. The side rims still lifted on their 1.7 mm strip, so a flat foot (`stack.rim_foot`,
+4.9 × 1.2) runs under the rim's outer edge, hidden under the skirt; the front piece's rim over the slide joint has
+none. First layer: front 2,430 mm², rear 2,160. Mounts that
 stopped just above the bed, the AMG8833 rails (0.5), the AS7341 shelf (1.8) and the ToF's lower posts (4.9), are filled
 down to it (`sensors.bed_fill` 5). The seam lap also snapped off as the supports came out: the lid lap stood 0.2 behind its root (`buffer(-clr)` took the
 clearance off the seam side too), so it hung on the wall laps at its ends alone. It now joins its root, is 2.0 thick (was 1.2),

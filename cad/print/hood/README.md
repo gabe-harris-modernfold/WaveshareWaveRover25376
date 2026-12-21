@@ -26,8 +26,8 @@ Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing b
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.8 cm³, about 63 g |
-| Rear | 69.2 × 136.0 × 72.5 mm (the OLED frame stands 0.6 behind the wall) | 34.2 cm³, about 43 g |
+| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 50.2 cm³, about 64 g |
+| Rear | 69.2 × 136.0 × 72.5 mm (the OLED frame stands 0.6 behind the wall) | 34.7 cm³, about 44 g |
 
 ## Printing
 
@@ -35,7 +35,7 @@ PETG, 0.4 mm nozzle, 0.2 mm layers. The whole shell is one 1.2 mm skin (3 lines 
 and let the walls print solid.
 
 - **Orientation: as exported, gasket face on the bed**, both pieces. The whole bottom is one flat face now: the
-  6 mm gasket land and the rim's lip lie on the bed (first layer about 1,870 mm² front, 1,660 rear). That keeps the
+  6 mm gasket land and the rim's lip lie on the bed (first layer about 2,430 mm² front, 2,160 rear). That keeps the
   sealing face flat and the outside clean. The lid prints over supports: use **supports from the build plate only** (tree
   supports work well). Inside, they reach the lid, the lid lap and the sensor bosses higher up, through the open bottom.
   Nothing in the bottom 5 mm needs support. Lid-down does not work for the front piece, because the eye bump stands
@@ -46,6 +46,20 @@ and let the walls print solid.
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## Wider rim foot on the bed (2026-12-21)
+
+The reprint's side rims stood on too little PETG: the 45° skirt and its lip put only a 1.7 mm strip on the bed, so they
+lifted. The owner asked for 2.5 times as much (`stack.rim_foot`, `rim()` in `stack.py`).
+
+- **A flat foot, 4.9 mm wide and 1.2 thick, under the rim's outer edge** all round, inside the skirt. It is hidden
+  under the skirt on the rover and stands 1.5 mm over the roof, clear of everything on it.
+- Bed contact of the side rims, measured on the solids: front 161 → 401 mm² (2.5×), rear 142 → 381 mm² (2.7×). The
+  whole first layer: front 1,916 → 2,431 mm², rear 1,668 → 2,157 mm².
+- At the slide joint the foot belongs to the rear piece's set-in rim. The front piece's rim over it has no foot,
+  or it would block the slide. Clash check: no contact between the pieces at any point of the 14 mm slide, nor with
+  any other part.
+- `rim_foot: [0, 0]` in the config takes it off.
 
 ## Frames round the openings (2026-12-21)
 
