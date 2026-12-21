@@ -6,7 +6,7 @@
       "size_mm": [
         74.4,
         136.0,
-        85.2
+        85.3
       ],
       "x_mm": [
         -6.0,
@@ -14,10 +14,10 @@
       ],
       "z_mm": [
         -0.0,
-        85.2
+        85.3
       ],
-      "volume_cm3": 48.2,
-      "petg_g_solid": 61.2,
+      "volume_cm3": 49.0,
+      "petg_g_solid": 62.3,
       "solids": 1,
       "mesh_bodies": 1,
       "watertight": true

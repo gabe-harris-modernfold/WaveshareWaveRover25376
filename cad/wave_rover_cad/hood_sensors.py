@@ -522,7 +522,17 @@ def _eye_top_cut(p: Params, inset: float) -> cq.Shape:
     _, z_out = _eye_z(p)
     e = f.o + f.v * b1 + f.n * z_out
     t = math.tan(math.radians(s.eye_taper))
-    ex, ez = e.x, e.z - inset / math.cos(math.radians(s.eye_taper))
+    c = math.cos(math.radians(s.eye_taper))
+    # the board's pocket (eye_plinth_cuts) ends square to the slope at its top edge, from the skin down into the hood;
+    # the slope is steeper than eye_taper, so that end face closes on this plane towards the lid (0.1 at the lid, which a
+    # slicer drops, owner's print 2026-12-21): lift the plane until the wall over the whole end face is eye_wall
+    j1 = _eye_outline(p, 0.0)[3]
+    z_in, _ = _eye_z(p)
+    ez = e.z
+    for z in (z_in, -s.eye_proud - 3.0):
+        q = f.o + f.v * j1 + f.n * z
+        ez = max(ez, q.z - t * (q.x - e.x) + s.eye_wall / c)
+    ex, ez = e.x, ez - inset / c
     pts = [(ex - 300, ez - 300 * t), (ex + 300, ez + 300 * t), (ex + 300, ez + 600), (ex - 300, ez + 600)]
     return _stack()._xz_prism(pts, -200, 200)
 

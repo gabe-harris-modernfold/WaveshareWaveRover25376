@@ -25,7 +25,7 @@ Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing b
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 74.4 × 136.0 × 85.2 mm | 47.8 cm³, about 61 g |
+| Front | 74.4 × 136.0 × 85.3 mm | 49.0 cm³, about 62 g |
 | Rear | 68.6 × 136.0 × 72.5 mm | 35.8 cm³, about 46 g |
 
 ## Printing
@@ -45,6 +45,18 @@ and let the walls print solid.
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## Eye bump's back face thickened (2026-12-21)
+
+The slicer dropped the wall at the back of the eye bump, where it comes down to the lid, and showed the bosses and
+light pockets through the gap (owner's slicer screenshot).
+
+- **Why:** the board's pocket ends square to the nose slope, which is steeper than the 45° back face. The two closed on
+  each other towards the lid, down to about 0.1 mm at the lid and 0.3 to 0.6 mm above it.
+- **Fix:** the back face moves out until the wall over the whole pocket end is the bump's 1.2 mm
+  (`_eye_top_cut` in `hood_sensors.py`). The bump's top edge now has a 1 mm flat, and the piece is 0.1 mm taller.
+- The 0.6 mm skins over the eye LEDs are meant to be thin, so the light shows through. In the slicer they may show as a
+  single wall.
 
 ## LiDAR opening closed (2026-12-21)
 
