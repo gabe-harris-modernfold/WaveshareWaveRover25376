@@ -310,6 +310,9 @@ class Electronics:
     ups_cell_drop: float = 21.5        # PCB underside -> bottom of the cell holder. vendor STEP
     ups_holder: Pt = (60.0, 77.8)      # cell holder across × along the cells (STEP; product images agree)
     ups_insulator: float = 1.0         # acrylic sheet under the module (power/README)
+    ups_floor_gap: float = 15.0        # bottom-plate top -> underside of the cell holder. The module hangs from the mounting
+    #                                    structure above it, not on the plate: "at least 15 mm" (owner, 2026-12-21) ⚠️ estimate.
+    #                                    Until then the model had the holder on the insulator sheet (1.0)
     ups_x: float = 0.0                 # ⚠️
     # rear panel parts, in the chassis.rear_holes (shape and size come from the hole): (y, protrusion ⚠️, name).
     # Order from the vendor top view (WAVE-ROVER-details-size-1) and the labelled render (details-19), from -y:
@@ -1082,6 +1085,63 @@ class DriverPlate:
 
 
 @dataclass
+class MotorCard:
+    """Printed PETG snap box for the motor card: 4 × CJMCU INA219 (one per motor lead) and the rear TB6612FNG module,
+    side by side in ONE flat layer. It lies on the bottom plate under the UPS pack, which hangs 15 mm above the plate
+    (electronics.ups_floor_gap), centred between the front and rear motors (owner, 2026-12-21: chosen over a two-layer
+    box in the nose). Ears reach the inner hole column of all four motors (x ±39.2, |y| 20.1) and M2 × 8 screws come up
+    through the plate into bosses, as the motor shrouds. The box comes off with the bottom plate.
+    Built by wave_rover_cad/motor_card.py, exported and checked by cad/motor_card.py.
+    Docs: docs/subsystems/drivetrain/motor-card.md. Board sizes: owner calipers 2026-12-21 (bom.md).
+
+    Two printed parts, both flat on the bed without support: tray (floor, walls, ears and bosses, board seats) and lid
+    (snaps in, pins hold the boards down). The acrylic insulator sheet comes out: the tray takes its place (on_sheet).
+    """
+
+    enabled: bool = False
+    on_sheet: bool = False          # True: leave the 1 mm acrylic sheet on the plate and stand the tray on it
+    # mounting: bottom-plate holes (chassis.plate_holes), inner column (wheel x - 9.3), row |y| 20.1, all four motors
+    post_row_y: float = 20.1
+    boss_d: float = 4.4             # round each hole. The motor can is 3.3 from the hole centre: 1.1 clear
+    boss_h: float = 7.5             # above the plate (screw side): M2 × 8 through the 2 mm plate reaches 6
+    pilot_d: float = 1.7            # M2 self-tapping into PETG, blind from below (as the shroud)
+    pilot_depth: float = 6.5
+    ear_w: float = 5.0              # floor ear from the box to each boss
+    # box
+    wall: float = 1.2               # 3 perimeters at 0.4
+    floor_t: float = 1.2
+    lid_t: float = 1.2
+    corner_r: float = 1.0
+    board_gap: float = 0.4          # between boards across the rover (y), and to the end walls
+    row_gap: float = 4.0            # between the two rows of boards (x): the wire channel across the box
+    x_gap: float = 0.5              # boards to the front and rear walls
+    # boards (owner calipers 2026-12-21)
+    ina: Pt = (25.0, 22.0)          # x (along the header) × y
+    ina_holes: Pt = (20.4, 17.4)    # hole centres: Ø2.6, 1 mm of board to the edges ⚠️ reading assumed
+    ina_hole_d: float = 2.6
+    ina_part_h: float = 3.2         # tallest part above the PCB
+    tb: Pt = (20.0, 20.0)
+    tb_part_h: float = 3.45
+    pcb_t: float = 1.6
+    tail: float = 3.0               # pedestals: each board stands this far off the floor, room for the solder joints
+    #                                 and for wires to run under it to the channel (owner, 2026-12-21)
+    clear: float = 0.5              # tallest part -> lid
+    peg_d: float = 2.3              # printed pegs through the Ø2.6 INA219 holes
+    pad_d: float = 4.4              # seat pads under the INA219 corners
+    # lid: a plug lip inside the front and rear walls, with snap bumps into windows in those walls
+    lip_h: float = 2.5
+    lip_t: float = 1.0
+    lip_clear: float = 0.15
+    snap: Pt = (6.0, 0.4)           # bump length × height
+    snap_y: float = 29.0            # |y| of the snaps (clear of the exits)
+    # wire exits: notches in the top of the front and rear walls, closed by the lid: (wall +1 front / -1 rear, y, width)
+    #   side exits at |y| 20 leave a 9 mm wall either side of the rear-centre exit (at 14 the fingers were 3 mm)
+    exits: tuple[tuple[int, float, float], ...] = ((1, 20.0, 8.0), (1, -20.0, 8.0), (-1, 20.0, 8.0), (-1, -20.0, 8.0),
+                                                   (-1, 0.0, 14.0))
+    exit_floor: float = 1.0         # wire exits run down to this height above the floor (wires leave at board-underside level)
+
+
+@dataclass
 class Params:
     wheels: Wheels = field(default_factory=Wheels)
     chassis: Chassis = field(default_factory=Chassis)
@@ -1099,6 +1159,7 @@ class Params:
     sensors: HoodSensors = field(default_factory=HoodSensors)
     lid_plug: LidPlug = field(default_factory=LidPlug)
     driver_plate: DriverPlate = field(default_factory=DriverPlate)
+    motor_card: MotorCard = field(default_factory=MotorCard)
 
     # ---- derived datums (base_footprint z) ----
     @property

@@ -1,5 +1,7 @@
 # Per-motor current sensing (upgrade plan)
 
+Both upgrades are built together on the [motor card](motor-card.md) (box designed, nothing built ⚠️).
+
 Status: **planned, not built or tested.** Nothing here has been measured on hardware yet (⚠️).
 
 ## Why
@@ -38,8 +40,38 @@ Generic INA219 breakout (CJMCU-219 / Adafruit 904 style, usually a **0.1 Ω R100
 INA219 datasheet: [`hardware/datasheets/`](../../../hardware/datasheets/) (same chip as the stock monitors).
 
 **On hand:** 6 boards: 5 generic boards added on 2026-12-16 and 1 **Adafruit INA219** found afterwards (4 for the motors,
-2 spare). Brand, listing and the address pads of the generic boards are not recorded yet ⚠️; see the
+2 spare). The generic boards are CJMCU (below); seller and listing are not recorded ⚠️; see the
 [BOM](../../bom.md#4a-owned-add-ons-this-unit).
+
+**Generic board (owner photos and calipers, 2026-12-21):** blue **CJMCU** INA219 board, a copy of the Adafruit 904
+layout. **25 × 22 mm**, the 25 mm side along the header (from the photo). Four corner holes **Ø2.6**, 1 mm from the top
+and side edges. Read as 1 mm of material between hole and edge, that puts the centres 2.3 mm in, **20.4 × 17.4 mm apart** ⚠️
+(the reading is assumed). Ø2.6 takes an M2.5 screw or a printed Ø2.4 peg. Tallest part **3.2 mm** above the PCB; PCB **1.6 mm** thick (owner calipers, 2026-12-21).
+
+| Item | On the board |
+|---|---|
+| Header (6 × 2.54 mm, not fitted) | **Vcc, Gnd, Scl, Sda, Vin−, Vin+** |
+| Shunt | 2512 resistor marked `R100` = **0.1 Ω** |
+| Shunt terminal | 2-hole footprint for a screw terminal, **not fitted**, labelled Vin− and Vin+. Vin± are also on the header, so the motor lead can use either |
+| I²C pull-ups | **Two 10 kΩ (`103`) resistors**, assumed to be the SDA/SCL pull-ups ⚠️ (not traced) |
+| Address | A0 and A1 solder pads, each with a pull-down resistor; bridging a pad ties that pin to Vcc ⚠️ (standard for this layout, not checked with a meter). So pads alone give 0x40/0x41/0x44/0x45 |
+| Back print | "Bus Voltage: 0–26V, Max Current: 3.2A, VCC/LOGIC: 3–5V" (3.2 A is ±320 mV ÷ 0.1 Ω at the widest gain) |
+
+Four boards' pull-ups in parallel make 2.5 kΩ, on top of the pull-ups already on the ESP32 bus (the driver board's
+and those on the other breakouts, open question 17). That is only a problem if the total gets too low: a 3.3 V bus
+needs about 1 kΩ or more, because each chip sinks only 3 mA when it pulls a line low (I²C standard and fast mode).
+**Measure first, and remove pull-ups only if needed** (owner decision, 2026-12-21):
+
+1. Wire all four boards onto the bus with the rest of it connected, power off.
+2. Measure SDA to 3V3 and SCL to 3V3 with a meter on Ω. The chips on the bus can skew the reading a little ⚠️.
+3. **About 1.5 kΩ or more:** leave every resistor on. **Under that:** take the pair off one INA219 board at a time
+   and measure again, until both lines read about 1.5 kΩ or more. 1.5 kΩ is a margin over the 1 kΩ floor, an
+   estimate ⚠️.
+
+To take a pair off: find them with the meter (about 10 kΩ from the Vcc pin to the Scl pin, and from Vcc to Sda).
+The A0/A1 pull-downs are also marked `103`; leave those. Then put a blob of solder on the iron (650–700 °F, with
+flux) that covers both ends of the part, and wipe it off. Lifting one end, or snipping the part, works as well. The
+empty pads stay empty.
 
 **Use the Adafruit board as the reference.** Wire and test it first, to prove the code, the 3.3 V supply and the
 address, then compare a generic board's readings against it at the same load. It has the same chip and 0.1 Ω shunt,

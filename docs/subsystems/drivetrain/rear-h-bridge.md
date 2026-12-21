@@ -1,5 +1,7 @@
 # Second (rear) H-bridge
 
+Both upgrades are built together on the [motor card](motor-card.md) (box designed, nothing built ⚠️).
+
 **Status: plan only, nothing built or tested (⚠️).** It needs custom firmware, see [firmware](../firmware/README.md).
 
 ## Why
@@ -29,10 +31,34 @@ encoder B's pins), or any `T:` command (`T:1` and `T:13` are left/right only).
 ## Part on hand: 3 × generic TB6612FNG modules (ordered 2026-12-16)
 
 The owner bought three generic TB6612FNG driver modules instead of the Adafruit board below, and checked the listing:
-**VM max 15 V**, which covers the 12.6 V pack. Seller, pin order and header type are not recorded yet ⚠️; record them
-in the [BOM](../../bom.md#4a-owned-add-ons-this-unit) when the parts arrive. Before wiring: confirm STBY is pulled
-high or driven, tie grounds with the driver board, power VM from `DC_IN` through a fuse, and test with no wheels on the
-ground. Nothing is built or tested (⚠️).
+**VM max 15 V**, which covers the 12.6 V pack. The seller is not recorded ⚠️. Nothing is built or tested (⚠️).
+
+**Board (owner photos, 2026-12-21):** red PCB silkscreened "TB6612FNG Breakout" (the common SparkFun-style clone),
+**20 × 20 mm** (owner calipers, 2026-12-21), two rows of 8 plated holes at 2.54 mm pitch, **no header fitted**, the
+rows 1.8 mm from the edges. Measured to the hole edges, that makes the rows about 15.4 mm apart, which is the standard
+0.6 in (15.24 mm). Measured to the hole centres it would be 16.4 mm, which is off the 2.54 grid. Which one is not
+confirmed ⚠️. Tallest part **3.45 mm** above the PCB; PCB **1.6 mm** thick (owner calipers, 2026-12-21).
+
+| Row | Pins in order (as printed on the back) |
+|---|---|
+| J2 (power and motor side) | VM, VCC, GND, AO1, AO2, BO2, BO1, GND |
+| J1 (logic side) | PWMA, AIN2, AIN1, STBY, BIN1, BIN2, PWMB, GND |
+
+The back is printed mirror-image to the front, so seen from the component side each row runs the other way. Count
+from the labels, not by position.
+
+What the board has and doesn't:
+
+- **Only three parts besides the chip:** C1 and C2 (small ceramics, presumably 0.1 µF on VCC and VM ⚠️) and C3, a
+  tantalum on VM marked `476C`. Read as the usual AVX/Kemet code that is **47 µF, 16 V** ⚠️ (marking read from a
+  photo). A full pack is 12.6 V, about 79 % of that rating. Tantalums are normally run at 50 % or less and fail short
+  on a fast turn-on surge, so put the fuse ahead of VM and don't hot-plug VM. Swap C3 for a 25 V+ part if it ever
+  shorts.
+- **No pull-up on STBY** (nothing on the board near it): STBY must be tied or driven high, or the outputs stay off.
+- **No pull-downs on the inputs** other than the chip's 200 kΩ, so the 10 kΩ pull-downs below are still needed.
+- **No reverse-polarity protection on VM** (the Adafruit board has a FET). Key the VM connector.
+- PWMA, AIN2, AIN1, STBY, BIN1, BIN2 and PWMB are all on J1, so the 3V3 ties (PWMA, STBY, PWMB) and the four control
+  lines sit on one row.
 
 ## Candidate part: Adafruit TB6612 breakout (product 2448)
 

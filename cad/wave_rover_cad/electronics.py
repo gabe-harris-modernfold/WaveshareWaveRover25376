@@ -228,8 +228,9 @@ def ups_parts(p: Params) -> tuple[dict[str, tuple[cq.Shape, tuple]], bool]:
                 pcb = pcb.cut(cyl(3.0, 4, (sx * 23, sy * 43, -1), (0, 0, 1)))
         local["ups_module"] = pcb
         local["ups_module_xh"] = union_all([box(x, -43, -3.25, 7.4, 5.6, 6.5) for x in (-13.5, -4.5, 4.5, 13.5)])
-    # STEP frame -> chassis: turn -90° about z (STEP -y, the XH end, goes to -x, the rear), cell side down on the sheet
-    z0 = p.plate_top + e.ups_insulator + d
+    # STEP frame -> chassis: turn -90° about z (STEP -y, the XH end, goes to -x, the rear), cell side down, the holder
+    # ups_floor_gap above the bottom plate (it hangs from the structure above, owner 2026-12-21)
+    z0 = p.plate_top + max(e.ups_floor_gap, e.ups_insulator) + d
     return {name: (s.rotate((0, 0, 0), (0, 0, 1), -90).translate((e.ups_x, 0, z0)), UPS_COLORS[name])
             for name, s in local.items()}, vendor is not None
 

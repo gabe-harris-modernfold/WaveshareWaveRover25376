@@ -1,0 +1,540 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1720 1200" width="1720" height="1200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+<style>
+  .t { fill: #111; }
+  .b { font-weight: 600; }
+  .s { font-size: 11px; fill: #444; }
+  .xs { font-size: 9.5px; fill: #333; }
+  .w { font-size: 10px; fill: #b00020; font-weight: 600; }
+  .m { font-family: Consolas, Menlo, monospace; }
+  .box { fill: #ffffff; stroke: #333; stroke-width: 1.5; }
+  .drv { fill: #e9f3ea; stroke: #2e6b2e; stroke-width: 2; }
+  .ina { fill: #e3e9fb; stroke: #2b4c9b; stroke-width: 2; }
+  .tb { fill: #fbe4e4; stroke: #b02a2a; stroke-width: 2; }
+  .hub { fill: #e4eefc; stroke: #2a5db0; stroke-width: 2; }
+  .mod { fill: none; stroke: #777; stroke-width: 1.2; stroke-dasharray: 6 4; }
+  .note { fill: #fffaf0; stroke: #b36b00; stroke-width: 1.4; }
+  .chip { fill: #2b2b2b; }
+  .hole { fill: #ffffff; stroke: #888; stroke-width: 1.2; }
+  .pad { fill: #e0b000; stroke: #7a5a00; stroke-width: 1.2; }
+  .padx { fill: #ddd; stroke: #999; stroke-width: 1.2; }
+  .halo { stroke: #ffffff; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .pwr { stroke: #d62828; stroke-width: 3; fill: none; }
+  .v33 { stroke: #e76f51; stroke-width: 2; fill: none; }
+  .gnd { stroke: #111; stroke-width: 2.6; fill: none; }
+  .sig { stroke: #1d5fd1; stroke-width: 2; fill: none; }
+  .motp { stroke: #f28c00; stroke-width: 3; fill: none; }
+  .motn { stroke: #8b5a2b; stroke-width: 3; fill: none; }
+  .i2c { stroke: #8a3ac9; stroke-width: 7; fill: none; stroke-linecap: round; }
+  .i2cs { stroke: #8a3ac9; stroke-width: 2; fill: none; }
+  .lnk { stroke: #e76f51; stroke-width: 2; fill: none; stroke-dasharray: 5 3; }
+  .thin { stroke: #333; stroke-width: 1.5; fill: none; }
+</style>
+<rect x="0" y="0" width="1720" height="1200" fill="#ffffff"/>
+<text x="30" y="36" class="t b" font-size="21" >Motor card schematic</text>
+<text x="30" y="58" class="s" >Nets with the same name are connected. Pins and parts from the driver-board schematic and the owner's boards (2026-12-21). Planned, not built or tested ⚠️.</text>
+<rect x="30" y="80" width="300" height="760" rx="8" class="drv" />
+<text x="46" y="104" class="t b" font-size="12.5" >J: General Driver for Robots (ESP32)</text>
+<text x="46" y="121" class="xs" >Only the pins the card uses are shown.</text>
+<text x="46" y="144" class="xs b" >MOTOR-A1</text>
+<text x="320" y="164" class="xs m" text-anchor="end" fill="#555">MOTOR-A1-2</text>
+<text x="150" y="164" class="xs m" >MA1</text>
+<path d="M330 160 L350 160" class="thin"/>
+<polygon points="350,160 358,152.0 385,152.0 385,168.0 358,168.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="361" y="164" class="s b" fill="#c06a00">MA1</text>
+<text x="320" y="189" class="xs m" text-anchor="end" fill="#555">MOTOR-A1-1</text>
+<text x="150" y="189" class="xs m" >MA2</text>
+<path d="M330 185 L350 185" class="thin"/>
+<polygon points="350,185 358,177.0 385,177.0 385,193.0 358,193.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="361" y="189" class="s b" fill="#8b5a2b">MA2</text>
+<text x="46" y="224" class="xs b" >MOTOR-B1</text>
+<text x="320" y="244" class="xs m" text-anchor="end" fill="#555">MOTOR-B1-2</text>
+<text x="150" y="244" class="xs m" >MB1</text>
+<path d="M330 240 L350 240" class="thin"/>
+<polygon points="350,240 358,232.0 385,232.0 385,248.0 358,248.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="361" y="244" class="s b" fill="#c06a00">MB1</text>
+<text x="320" y="269" class="xs m" text-anchor="end" fill="#555">MOTOR-B1-1</text>
+<text x="150" y="269" class="xs m" >MB2</text>
+<path d="M330 265 L350 265" class="thin"/>
+<polygon points="350,265 358,257.0 385,257.0 385,273.0 358,273.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="361" y="269" class="s b" fill="#8b5a2b">MB2</text>
+<text x="46" y="309" class="xs b" >H5 or H6</text>
+<text x="320" y="329" class="xs m" text-anchor="end" fill="#555">H5-2</text>
+<text x="150" y="329" class="xs m" >DC_IN</text>
+<path d="M330 325 L350 325" class="thin"/>
+<polygon points="350,325 358,317.0 399,317.0 399,333.0 358,333.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="361" y="329" class="s b" fill="#d62828">DC_IN</text>
+<text x="320" y="354" class="xs m" text-anchor="end" fill="#555">H5-3</text>
+<text x="150" y="354" class="xs m" >GND</text>
+<path d="M330 350 L354 350" class="thin"/>
+<path d="M354 349.99 L354 357.99" class="thin"/>
+<path d="M344 357.99 L364 357.99" class="thin"/>
+<path d="M347.5 361.99 L360.5 361.99" class="thin"/>
+<path d="M351 365.99 L357 365.99" class="thin"/>
+<text x="320" y="379" class="xs m" text-anchor="end" fill="#555">H5-1</text>
+<text x="150" y="379" class="xs m" >DATA</text>
+<path d="M330 375 L350 375" class="thin"/>
+<path d="M345 370 L355 380 M355 370 L345 380" stroke="#999" stroke-width="1.6"/>
+<text x="362" y="379" class="xs" fill="#999">n/c</text>
+<text x="46" y="419" class="xs b" >P3</text>
+<text x="320" y="439" class="xs m" text-anchor="end" fill="#555">P3-1</text>
+<text x="150" y="439" class="xs m" >IO5</text>
+<path d="M330 435 L350 435" class="thin"/>
+<polygon points="350,435 358,427.0 385,427.0 385,443.0 358,443.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="361" y="439" class="s b" fill="#1d5fd1">IO5</text>
+<text x="320" y="464" class="xs m" text-anchor="end" fill="#555">P3-2</text>
+<text x="150" y="464" class="xs m" >3V3</text>
+<path d="M330 460 L350 460" class="thin"/>
+<polygon points="350,460 358,452.0 385,452.0 385,468.0 358,468.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="361" y="464" class="s b" fill="#d62828">3V3</text>
+<text x="320" y="489" class="xs m" text-anchor="end" fill="#555">P3-3</text>
+<text x="150" y="489" class="xs m" >GND</text>
+<path d="M330 485 L354 485" class="thin"/>
+<path d="M354 484.99 L354 492.99" class="thin"/>
+<path d="M344 492.99 L364 492.99" class="thin"/>
+<path d="M347.5 496.99 L360.5 496.99" class="thin"/>
+<path d="M351 500.99 L357 500.99" class="thin"/>
+<text x="320" y="514" class="xs m" text-anchor="end" fill="#555">P3-4</text>
+<text x="150" y="514" class="xs m" >IO16</text>
+<path d="M330 510 L350 510" class="thin"/>
+<polygon points="350,510 358,502.0 392,502.0 392,518.0 358,518.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="361" y="514" class="s b" fill="#1d5fd1">IO16</text>
+<text x="320" y="539" class="xs m" text-anchor="end" fill="#555">P3-5</text>
+<text x="150" y="539" class="xs m" >IO27</text>
+<path d="M330 535 L350 535" class="thin"/>
+<polygon points="350,535 358,527.0 392,527.0 392,543.0 358,543.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="361" y="539" class="s b" fill="#1d5fd1">IO27</text>
+<text x="320" y="564" class="xs m" text-anchor="end" fill="#555">P3-6</text>
+<text x="150" y="564" class="xs m" >CP_RX</text>
+<path d="M330 560 L350 560" class="thin"/>
+<path d="M345 555 L355 565 M355 555 L345 565" stroke="#999" stroke-width="1.6"/>
+<text x="362" y="564" class="w" >never connect: LiDAR data</text>
+<text x="320" y="589" class="xs m" text-anchor="end" fill="#555">P3-7</text>
+<text x="150" y="589" class="xs m" >U0RX</text>
+<path d="M330 585 L350 585" class="thin"/>
+<path d="M345 580 L355 590 M355 580 L345 590" stroke="#999" stroke-width="1.6"/>
+<text x="362" y="589" class="w" >never connect: Pi UART RX</text>
+<text x="46" y="629" class="xs b" >H2</text>
+<text x="320" y="649" class="xs m" text-anchor="end" fill="#555">H2-1</text>
+<text x="150" y="649" class="xs m" >IO4</text>
+<path d="M330 645 L350 645" class="thin"/>
+<polygon points="350,645 358,637.0 385,637.0 385,653.0 358,653.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="361" y="649" class="s b" fill="#1d5fd1">IO4</text>
+<text x="320" y="674" class="xs m" text-anchor="end" fill="#555">H2-2</text>
+<text x="150" y="674" class="xs m" >5V</text>
+<path d="M330 670 L350 670" class="thin"/>
+<path d="M345 665 L355 675 M355 665 L345 675" stroke="#999" stroke-width="1.6"/>
+<text x="362" y="674" class="xs" fill="#999">n/c</text>
+<text x="320" y="699" class="xs m" text-anchor="end" fill="#555">H2-3</text>
+<text x="150" y="699" class="xs m" >GND</text>
+<path d="M330 695 L350 695" class="thin"/>
+<path d="M345 690 L355 700 M355 690 L345 700" stroke="#999" stroke-width="1.6"/>
+<text x="362" y="699" class="xs" fill="#999">n/c</text>
+<text x="46" y="739" class="xs b" >P1 via I²C splitter (IO32 SDA, IO33 SCL)</text>
+<text x="320" y="759" class="xs m" text-anchor="end" fill="#555"></text>
+<text x="150" y="759" class="xs m" >SDA</text>
+<path d="M330 755 L350 755" class="thin"/>
+<polygon points="350,755 358,747.0 385,747.0 385,763.0 358,763.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="361" y="759" class="s b" fill="#8a3ac9">SDA</text>
+<text x="320" y="784" class="xs m" text-anchor="end" fill="#555"></text>
+<text x="150" y="784" class="xs m" >SCL</text>
+<path d="M330 780 L350 780" class="thin"/>
+<polygon points="350,780 358,772.0 385,772.0 385,788.0 358,788.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="361" y="784" class="s b" fill="#8a3ac9">SCL</text>
+<text x="320" y="809" class="xs m" text-anchor="end" fill="#555"></text>
+<text x="150" y="809" class="xs m" >3V3</text>
+<path d="M330 805 L350 805" class="thin"/>
+<polygon points="350,805 358,797.0 385,797.0 385,813.0 358,813.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="361" y="809" class="s b" fill="#d62828">3V3</text>
+<text x="320" y="834" class="xs m" text-anchor="end" fill="#555"></text>
+<text x="150" y="834" class="xs m" >GND</text>
+<path d="M330 830 L354 830" class="thin"/>
+<path d="M354 829.99 L354 837.99" class="thin"/>
+<path d="M344 837.99 L364 837.99" class="thin"/>
+<path d="M347.5 841.99 L360.5 841.99" class="thin"/>
+<path d="M351 845.99 L357 845.99" class="thin"/>
+<rect x="540" y="80" width="360" height="470" rx="6" class="mod" />
+<text x="552" y="100" class="xs b" >TB6612FNG breakout (red clone, 20 × 20 mm)</text>
+<text x="552" y="114" class="xs" >no STBY pull-up, no input pull-downs, no reverse-polarity FET;</text>
+<text x="552" y="127" class="xs" >C1 47 µF 16 V tantalum across VM on the module ⚠️</text>
+<rect x="640" y="175" width="170" height="330" rx="3" class="box" />
+<text x="725.0" y="334.0" class="t b" text-anchor="middle" >U1</text>
+<text x="725.0" y="352.0" class="s" text-anchor="middle" >TB6612FNG</text>
+<path d="M590 210 L640 210" class="thin"/>
+<text x="646" y="214" class="xs b" >AIN1</text>
+<polygon points="590,210 582,202.0 548,202.0 548,218.0 582,218.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="579" y="214" class="s b" text-anchor="end" fill="#1d5fd1">IO16</text>
+<path d="M590 240 L640 240" class="thin"/>
+<text x="646" y="244" class="xs b" >AIN2</text>
+<polygon points="590,240 582,232.0 555,232.0 555,248.0 582,248.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="579" y="244" class="s b" text-anchor="end" fill="#1d5fd1">IO5</text>
+<path d="M590 270 L640 270" class="thin"/>
+<text x="646" y="274" class="xs b" >PWMA</text>
+<polygon points="590,270 582,262.0 555,262.0 555,278.0 582,278.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="579" y="274" class="s b" text-anchor="end" fill="#d62828">3V3</text>
+<path d="M590 330 L640 330" class="thin"/>
+<text x="646" y="334" class="xs b" >BIN1</text>
+<polygon points="590,330 582,322.0 548,322.0 548,338.0 582,338.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="579" y="334" class="s b" text-anchor="end" fill="#1d5fd1">IO27</text>
+<path d="M590 360 L640 360" class="thin"/>
+<text x="646" y="364" class="xs b" >BIN2</text>
+<polygon points="590,360 582,352.0 555,352.0 555,368.0 582,368.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="579" y="364" class="s b" text-anchor="end" fill="#1d5fd1">IO4</text>
+<path d="M590 390 L640 390" class="thin"/>
+<text x="646" y="394" class="xs b" >PWMB</text>
+<polygon points="590,390 582,382.0 555,382.0 555,398.0 582,398.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="579" y="394" class="s b" text-anchor="end" fill="#d62828">3V3</text>
+<path d="M590 450 L640 450" class="thin"/>
+<text x="646" y="454" class="xs b" >STBY</text>
+<polygon points="590,450 582,442.0 555,442.0 555,458.0 582,458.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="579" y="454" class="s b" text-anchor="end" fill="#d62828">3V3</text>
+<path d="M810 210 L850 210" class="thin"/>
+<text x="804" y="214" class="xs b" text-anchor="end" >AO1</text>
+<polygon points="850,210 858,202.0 885,202.0 885,218.0 858,218.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="861" y="214" class="s b" fill="#c06a00">AO1</text>
+<path d="M810 240 L850 240" class="thin"/>
+<text x="804" y="244" class="xs b" text-anchor="end" >AO2</text>
+<polygon points="850,240 858,232.0 885,232.0 885,248.0 858,248.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="861" y="244" class="s b" fill="#8b5a2b">AO2</text>
+<path d="M810 330 L850 330" class="thin"/>
+<text x="804" y="334" class="xs b" text-anchor="end" >BO1</text>
+<polygon points="850,330 858,322.0 885,322.0 885,338.0 858,338.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="861" y="334" class="s b" fill="#8b5a2b">BO1</text>
+<path d="M810 360 L850 360" class="thin"/>
+<text x="804" y="364" class="xs b" text-anchor="end" >BO2</text>
+<polygon points="850,360 858,352.0 885,352.0 885,368.0 858,368.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="861" y="364" class="s b" fill="#c06a00">BO2</text>
+<path d="M680 175 L680 150" class="thin"/>
+<text x="680" y="191" class="xs b" text-anchor="middle" >VM</text>
+<path d="M680 150 L600 150" class="thin"/>
+<rect x="545.0" y="142.0" width="50" height="16" rx="3" class="box" fill="#fff4d6"/>
+<path d="M551.0 150 L589.0 150" class="thin"/>
+<text x="570" y="138.0" class="xs b" text-anchor="middle" ></text>
+<text x="570" y="166" class="xs b" text-anchor="middle" >F1</text>
+<path d="M545 150 L520 150" class="thin"/>
+<polygon points="520,150 512,142.0 471,142.0 471,158.0 512,158.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="509" y="154" class="s b" text-anchor="end" fill="#d62828">DC_IN</text>
+<text x="470" y="175" class="xs" text-anchor="middle" >rating TBD ⚠️</text>
+<text x="470" y="187" class="xs" text-anchor="middle" >(≈ 0.9 A, 2 motors stalled)</text>
+<path d="M765 175 L765 150" class="thin"/>
+<text x="765" y="191" class="xs b" text-anchor="middle" >VCC</text>
+<polygon points="765,150 773,142.0 800,142.0 800,158.0 773,158.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="776" y="154" class="s b" fill="#d62828">3V3</text>
+<path d="M695 505 L695 519" class="thin"/>
+<path d="M695 519 L695 527" class="thin"/>
+<path d="M685 527 L705 527" class="thin"/>
+<path d="M688.5 531 L701.5 531" class="thin"/>
+<path d="M692 535 L698 535" class="thin"/>
+<path d="M755 505 L755 519" class="thin"/>
+<path d="M755 519 L755 527" class="thin"/>
+<path d="M745 527 L765 527" class="thin"/>
+<path d="M748.5 531 L761.5 531" class="thin"/>
+<path d="M752 535 L758 535" class="thin"/>
+<text x="725" y="497" class="xs b" text-anchor="middle" >GND ×3</text>
+<rect x="420" y="603" width="480" height="215" rx="6" class="box" />
+<text x="436" y="626" class="t b" font-size="12.5" >Pull-downs, at the module's J1 pads</text>
+<text x="436" y="642" class="xs" >keep every input low (coast) until the firmware drives it</text>
+<polygon points="530,673 522,665.0 488,665.0 488,681.0 522,681.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="519" y="677" class="s b" text-anchor="end" fill="#1d5fd1">IO16</text>
+<path d="M530.0 673.0 L554.0 673.0 L558.5 678.0 L567.5 668.0 L576.5 678.0 L585.5 668.0 L594.5 678.0 L603.5 668.0 L612.5 678.0 L621.5 668.0 L626.0 673.0 L650.0 673.0" class="thin"/>
+<path d="M650 673 L680 673" class="thin"/>
+<path d="M680 672.99 L680 680.99" class="thin"/>
+<path d="M670 680.99 L690 680.99" class="thin"/>
+<path d="M673.5 684.99 L686.5 684.99" class="thin"/>
+<path d="M677 688.99 L683 688.99" class="thin"/>
+<text x="590" y="664" class="xs b" text-anchor="middle" >R1 10 kΩ</text>
+<polygon points="530,713 522,705.0 495,705.0 495,721.0 522,721.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="519" y="717" class="s b" text-anchor="end" fill="#1d5fd1">IO5</text>
+<path d="M530.0 713.0 L554.0 713.0 L558.5 718.0 L567.5 708.0 L576.5 718.0 L585.5 708.0 L594.5 718.0 L603.5 708.0 L612.5 718.0 L621.5 708.0 L626.0 713.0 L650.0 713.0" class="thin"/>
+<path d="M650 713 L680 713" class="thin"/>
+<path d="M680 712.99 L680 720.99" class="thin"/>
+<path d="M670 720.99 L690 720.99" class="thin"/>
+<path d="M673.5 724.99 L686.5 724.99" class="thin"/>
+<path d="M677 728.99 L683 728.99" class="thin"/>
+<text x="590" y="704" class="xs b" text-anchor="middle" >R2 4.7 kΩ</text>
+<polygon points="530,753 522,745.0 488,745.0 488,761.0 522,761.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="519" y="757" class="s b" text-anchor="end" fill="#1d5fd1">IO27</text>
+<path d="M530.0 753.0 L554.0 753.0 L558.5 758.0 L567.5 748.0 L576.5 758.0 L585.5 748.0 L594.5 758.0 L603.5 748.0 L612.5 758.0 L621.5 748.0 L626.0 753.0 L650.0 753.0" class="thin"/>
+<path d="M650 753 L680 753" class="thin"/>
+<path d="M680 752.99 L680 760.99" class="thin"/>
+<path d="M670 760.99 L690 760.99" class="thin"/>
+<path d="M673.5 764.99 L686.5 764.99" class="thin"/>
+<path d="M677 768.99 L683 768.99" class="thin"/>
+<text x="590" y="744" class="xs b" text-anchor="middle" >R3 10 kΩ</text>
+<polygon points="530,793 522,785.0 495,785.0 495,801.0 522,801.0" fill="#ffffff" stroke="#1d5fd1" stroke-width="1.3"/>
+<text x="519" y="797" class="s b" text-anchor="end" fill="#1d5fd1">IO4</text>
+<path d="M530.0 793.0 L554.0 793.0 L558.5 798.0 L567.5 788.0 L576.5 798.0 L585.5 788.0 L594.5 798.0 L603.5 788.0 L612.5 798.0 L621.5 788.0 L626.0 793.0 L650.0 793.0" class="thin"/>
+<path d="M650 793 L680 793" class="thin"/>
+<path d="M680 792.99 L680 800.99" class="thin"/>
+<path d="M670 800.99 L690 800.99" class="thin"/>
+<path d="M673.5 804.99 L686.5 804.99" class="thin"/>
+<path d="M677 808.99 L683 808.99" class="thin"/>
+<text x="590" y="784" class="xs b" text-anchor="middle" >R4 10 kΩ</text>
+<text x="700" y="718" class="xs" >R2 is smaller because IO5 is</text>
+<text x="700" y="731" class="xs" >a strapping pin with an</text>
+<text x="700" y="744" class="xs" >internal pull-up; it may still</text>
+<text x="700" y="757" class="xs" >toggle at boot: scope it ⚠️</text>
+<rect x="1060" y="83" width="390" height="180" rx="6" class="mod" />
+<text x="1072" y="101" class="xs b" >INA219 breakout #1 front left (CJMCU)</text>
+<text x="1072" y="115" class="xs b" fill="#8a3ac9">address 0x40 (both pads open)</text>
+<polygon points="1020,215 1012,207.0 985,207.0 985,223.0 1012,223.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="1009" y="219" class="s b" text-anchor="end" fill="#c06a00">MA1</text>
+<path d="M1020 215 L1150 215" class="thin"/>
+<text x="1066" y="209" class="xs b" >Vin+</text>
+<path d="M1150.0 215.0 L1170.0 215.0 L1173.8 220.0 L1181.2 210.0 L1188.8 220.0 L1196.2 210.0 L1203.8 220.0 L1211.2 210.0 L1218.8 220.0 L1226.2 210.0 L1230.0 215.0 L1250.0 215.0" class="thin"/>
+<text x="1200" y="237" class="xs" text-anchor="middle" >Rs R100, 0.1 Ω</text>
+<path d="M1250 215 L1460 215" class="thin"/>
+<text x="1404" y="209" class="xs b" >Vin−</text>
+<rect x="1140" y="119" width="120" height="86" rx="3" class="box" />
+<text x="1188" y="169" class="s b" text-anchor="middle" >INA219</text>
+<path d="M1160 205 L1160 215" class="thin"/>
+<circle cx="1160" cy="215" r="3.2" class="box"/>
+<circle cx="1160" cy="215" r="3.2" fill="#111"/>
+<text x="1160" y="199" class="xs" text-anchor="middle" >IN+</text>
+<path d="M1240 205 L1240 215" class="thin"/>
+<circle cx="1240" cy="215" r="3.2" class="box"/>
+<circle cx="1240" cy="215" r="3.2" fill="#111"/>
+<text x="1240" y="199" class="xs" text-anchor="middle" >IN−</text>
+<path d="M1120 143 L1140 143" class="thin"/>
+<text x="1144" y="147" class="xs" >A0</text>
+<path d="M1120 169 L1140 169" class="thin"/>
+<text x="1144" y="173" class="xs" >A1</text>
+<text x="1116" y="147" class="xs" text-anchor="end" >A0 → GND</text>
+<text x="1116" y="173" class="xs" text-anchor="end" >A1 → GND</text>
+<path d="M1260 131 L1470 131" class="thin"/>
+<text x="1256" y="135" class="xs" text-anchor="end" >VS</text>
+<polygon points="1470,131 1478,123.0 1505,123.0 1505,139.0 1478,139.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="1481" y="135" class="s b" fill="#d62828">3V3</text>
+<path d="M1260 149 L1470 149" class="thin"/>
+<text x="1256" y="153" class="xs" text-anchor="end" >GND</text>
+<path d="M1470 149 L1478 149" class="thin"/>
+<text x="1484" y="153" class="xs b" >GND</text>
+<path d="M1260 167 L1470 167" class="thin"/>
+<text x="1256" y="171" class="xs" text-anchor="end" >SCL</text>
+<polygon points="1470,167 1478,159.0 1505,159.0 1505,175.0 1478,175.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="171" class="s b" fill="#8a3ac9">SCL</text>
+<path d="M1260 185 L1470 185" class="thin"/>
+<text x="1256" y="189" class="xs" text-anchor="end" >SDA</text>
+<polygon points="1470,185 1478,177.0 1505,177.0 1505,193.0 1478,193.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="189" class="s b" fill="#8a3ac9">SDA</text>
+<text x="1270" y="101" class="xs" >10 k SCL/SDA pull-ups: measure first</text>
+<path d="M1460 215 L1498 215" class="thin"/>
+<circle cx="1520" cy="215" r="22" class="box"/>
+<text x="1520" y="221" class="t b" text-anchor="middle" font-size="16" >M</text>
+<text x="1490" y="207" class="t b" text-anchor="middle" >+</text>
+<text x="1550" y="207" class="t b" text-anchor="middle" >−</text>
+<text x="1520" y="255" class="xs b" text-anchor="middle" >FL motor</text>
+<path d="M1542 215 L1580 215" class="thin"/>
+<polygon points="1580,215 1588,207.0 1615,207.0 1615,223.0 1588,223.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="1591" y="219" class="s b" fill="#8b5a2b">MA2</text>
+<rect x="1060" y="313" width="390" height="180" rx="6" class="mod" />
+<text x="1072" y="331" class="xs b" >INA219 breakout #2 front right (CJMCU)</text>
+<text x="1072" y="345" class="xs b" fill="#8a3ac9">address 0x41 (A0 pad bridged)</text>
+<polygon points="1020,445 1012,437.0 985,437.0 985,453.0 1012,453.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="1009" y="449" class="s b" text-anchor="end" fill="#c06a00">MB1</text>
+<path d="M1020 445 L1150 445" class="thin"/>
+<text x="1066" y="439" class="xs b" >Vin+</text>
+<path d="M1150.0 445.0 L1170.0 445.0 L1173.8 450.0 L1181.2 440.0 L1188.8 450.0 L1196.2 440.0 L1203.8 450.0 L1211.2 440.0 L1218.8 450.0 L1226.2 440.0 L1230.0 445.0 L1250.0 445.0" class="thin"/>
+<text x="1200" y="467" class="xs" text-anchor="middle" >Rs R100, 0.1 Ω</text>
+<path d="M1250 445 L1460 445" class="thin"/>
+<text x="1404" y="439" class="xs b" >Vin−</text>
+<rect x="1140" y="349" width="120" height="86" rx="3" class="box" />
+<text x="1188" y="399" class="s b" text-anchor="middle" >INA219</text>
+<path d="M1160 435 L1160 445" class="thin"/>
+<circle cx="1160" cy="445" r="3.2" class="box"/>
+<circle cx="1160" cy="445" r="3.2" fill="#111"/>
+<text x="1160" y="429" class="xs" text-anchor="middle" >IN+</text>
+<path d="M1240 435 L1240 445" class="thin"/>
+<circle cx="1240" cy="445" r="3.2" class="box"/>
+<circle cx="1240" cy="445" r="3.2" fill="#111"/>
+<text x="1240" y="429" class="xs" text-anchor="middle" >IN−</text>
+<path d="M1120 373 L1140 373" class="thin"/>
+<text x="1144" y="377" class="xs" >A0</text>
+<path d="M1120 399 L1140 399" class="thin"/>
+<text x="1144" y="403" class="xs" >A1</text>
+<text x="1116" y="377" class="xs" text-anchor="end" >A0 → VS</text>
+<text x="1116" y="403" class="xs" text-anchor="end" >A1 → GND</text>
+<path d="M1260 361 L1470 361" class="thin"/>
+<text x="1256" y="365" class="xs" text-anchor="end" >VS</text>
+<polygon points="1470,361 1478,353.0 1505,353.0 1505,369.0 1478,369.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="1481" y="365" class="s b" fill="#d62828">3V3</text>
+<path d="M1260 379 L1470 379" class="thin"/>
+<text x="1256" y="383" class="xs" text-anchor="end" >GND</text>
+<path d="M1470 379 L1478 379" class="thin"/>
+<text x="1484" y="383" class="xs b" >GND</text>
+<path d="M1260 397 L1470 397" class="thin"/>
+<text x="1256" y="401" class="xs" text-anchor="end" >SCL</text>
+<polygon points="1470,397 1478,389.0 1505,389.0 1505,405.0 1478,405.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="401" class="s b" fill="#8a3ac9">SCL</text>
+<path d="M1260 415 L1470 415" class="thin"/>
+<text x="1256" y="419" class="xs" text-anchor="end" >SDA</text>
+<polygon points="1470,415 1478,407.0 1505,407.0 1505,423.0 1478,423.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="419" class="s b" fill="#8a3ac9">SDA</text>
+<text x="1270" y="331" class="xs" >10 k SCL/SDA pull-ups: measure first</text>
+<path d="M1460 445 L1498 445" class="thin"/>
+<circle cx="1520" cy="445" r="22" class="box"/>
+<text x="1520" y="451" class="t b" text-anchor="middle" font-size="16" >M</text>
+<text x="1490" y="437" class="t b" text-anchor="middle" >+</text>
+<text x="1550" y="437" class="t b" text-anchor="middle" >−</text>
+<text x="1520" y="485" class="xs b" text-anchor="middle" >FR motor</text>
+<path d="M1542 445 L1580 445" class="thin"/>
+<polygon points="1580,445 1588,437.0 1615,437.0 1615,453.0 1588,453.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="1591" y="449" class="s b" fill="#8b5a2b">MB2</text>
+<rect x="1060" y="543" width="390" height="180" rx="6" class="mod" />
+<text x="1072" y="561" class="xs b" >INA219 breakout #3 rear left (CJMCU)</text>
+<text x="1072" y="575" class="xs b" fill="#8a3ac9">address 0x44 (A1 pad bridged)</text>
+<polygon points="1020,675 1012,667.0 985,667.0 985,683.0 1012,683.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="1009" y="679" class="s b" text-anchor="end" fill="#c06a00">AO1</text>
+<path d="M1020 675 L1150 675" class="thin"/>
+<text x="1066" y="669" class="xs b" >Vin+</text>
+<path d="M1150.0 675.0 L1170.0 675.0 L1173.8 680.0 L1181.2 670.0 L1188.8 680.0 L1196.2 670.0 L1203.8 680.0 L1211.2 670.0 L1218.8 680.0 L1226.2 670.0 L1230.0 675.0 L1250.0 675.0" class="thin"/>
+<text x="1200" y="697" class="xs" text-anchor="middle" >Rs R100, 0.1 Ω</text>
+<path d="M1250 675 L1460 675" class="thin"/>
+<text x="1404" y="669" class="xs b" >Vin−</text>
+<rect x="1140" y="579" width="120" height="86" rx="3" class="box" />
+<text x="1188" y="629" class="s b" text-anchor="middle" >INA219</text>
+<path d="M1160 665 L1160 675" class="thin"/>
+<circle cx="1160" cy="675" r="3.2" class="box"/>
+<circle cx="1160" cy="675" r="3.2" fill="#111"/>
+<text x="1160" y="659" class="xs" text-anchor="middle" >IN+</text>
+<path d="M1240 665 L1240 675" class="thin"/>
+<circle cx="1240" cy="675" r="3.2" class="box"/>
+<circle cx="1240" cy="675" r="3.2" fill="#111"/>
+<text x="1240" y="659" class="xs" text-anchor="middle" >IN−</text>
+<path d="M1120 603 L1140 603" class="thin"/>
+<text x="1144" y="607" class="xs" >A0</text>
+<path d="M1120 629 L1140 629" class="thin"/>
+<text x="1144" y="633" class="xs" >A1</text>
+<text x="1116" y="607" class="xs" text-anchor="end" >A0 → GND</text>
+<text x="1116" y="633" class="xs" text-anchor="end" >A1 → VS</text>
+<path d="M1260 591 L1470 591" class="thin"/>
+<text x="1256" y="595" class="xs" text-anchor="end" >VS</text>
+<polygon points="1470,591 1478,583.0 1505,583.0 1505,599.0 1478,599.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="1481" y="595" class="s b" fill="#d62828">3V3</text>
+<path d="M1260 609 L1470 609" class="thin"/>
+<text x="1256" y="613" class="xs" text-anchor="end" >GND</text>
+<path d="M1470 609 L1478 609" class="thin"/>
+<text x="1484" y="613" class="xs b" >GND</text>
+<path d="M1260 627 L1470 627" class="thin"/>
+<text x="1256" y="631" class="xs" text-anchor="end" >SCL</text>
+<polygon points="1470,627 1478,619.0 1505,619.0 1505,635.0 1478,635.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="631" class="s b" fill="#8a3ac9">SCL</text>
+<path d="M1260 645 L1470 645" class="thin"/>
+<text x="1256" y="649" class="xs" text-anchor="end" >SDA</text>
+<polygon points="1470,645 1478,637.0 1505,637.0 1505,653.0 1478,653.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="649" class="s b" fill="#8a3ac9">SDA</text>
+<text x="1270" y="561" class="xs" >10 k SCL/SDA pull-ups: measure first</text>
+<path d="M1460 675 L1498 675" class="thin"/>
+<circle cx="1520" cy="675" r="22" class="box"/>
+<text x="1520" y="681" class="t b" text-anchor="middle" font-size="16" >M</text>
+<text x="1490" y="667" class="t b" text-anchor="middle" >+</text>
+<text x="1550" y="667" class="t b" text-anchor="middle" >−</text>
+<text x="1520" y="715" class="xs b" text-anchor="middle" >RL motor</text>
+<path d="M1542 675 L1580 675" class="thin"/>
+<polygon points="1580,675 1588,667.0 1615,667.0 1615,683.0 1588,683.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="1591" y="679" class="s b" fill="#8b5a2b">AO2</text>
+<rect x="1060" y="773" width="390" height="180" rx="6" class="mod" />
+<text x="1072" y="791" class="xs b" >INA219 breakout #4 rear right (CJMCU)</text>
+<text x="1072" y="805" class="xs b" fill="#8a3ac9">address 0x45 (both pads bridged)</text>
+<polygon points="1020,905 1012,897.0 985,897.0 985,913.0 1012,913.0" fill="#ffffff" stroke="#c06a00" stroke-width="1.3"/>
+<text x="1009" y="909" class="s b" text-anchor="end" fill="#c06a00">BO2</text>
+<path d="M1020 905 L1150 905" class="thin"/>
+<text x="1066" y="899" class="xs b" >Vin+</text>
+<path d="M1150.0 905.0 L1170.0 905.0 L1173.8 910.0 L1181.2 900.0 L1188.8 910.0 L1196.2 900.0 L1203.8 910.0 L1211.2 900.0 L1218.8 910.0 L1226.2 900.0 L1230.0 905.0 L1250.0 905.0" class="thin"/>
+<text x="1200" y="927" class="xs" text-anchor="middle" >Rs R100, 0.1 Ω</text>
+<path d="M1250 905 L1460 905" class="thin"/>
+<text x="1404" y="899" class="xs b" >Vin−</text>
+<rect x="1140" y="809" width="120" height="86" rx="3" class="box" />
+<text x="1188" y="859" class="s b" text-anchor="middle" >INA219</text>
+<path d="M1160 895 L1160 905" class="thin"/>
+<circle cx="1160" cy="905" r="3.2" class="box"/>
+<circle cx="1160" cy="905" r="3.2" fill="#111"/>
+<text x="1160" y="889" class="xs" text-anchor="middle" >IN+</text>
+<path d="M1240 895 L1240 905" class="thin"/>
+<circle cx="1240" cy="905" r="3.2" class="box"/>
+<circle cx="1240" cy="905" r="3.2" fill="#111"/>
+<text x="1240" y="889" class="xs" text-anchor="middle" >IN−</text>
+<path d="M1120 833 L1140 833" class="thin"/>
+<text x="1144" y="837" class="xs" >A0</text>
+<path d="M1120 859 L1140 859" class="thin"/>
+<text x="1144" y="863" class="xs" >A1</text>
+<text x="1116" y="837" class="xs" text-anchor="end" >A0 → VS</text>
+<text x="1116" y="863" class="xs" text-anchor="end" >A1 → VS</text>
+<path d="M1260 821 L1470 821" class="thin"/>
+<text x="1256" y="825" class="xs" text-anchor="end" >VS</text>
+<polygon points="1470,821 1478,813.0 1505,813.0 1505,829.0 1478,829.0" fill="#ffffff" stroke="#d62828" stroke-width="1.3"/>
+<text x="1481" y="825" class="s b" fill="#d62828">3V3</text>
+<path d="M1260 839 L1470 839" class="thin"/>
+<text x="1256" y="843" class="xs" text-anchor="end" >GND</text>
+<path d="M1470 839 L1478 839" class="thin"/>
+<text x="1484" y="843" class="xs b" >GND</text>
+<path d="M1260 857 L1470 857" class="thin"/>
+<text x="1256" y="861" class="xs" text-anchor="end" >SCL</text>
+<polygon points="1470,857 1478,849.0 1505,849.0 1505,865.0 1478,865.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="861" class="s b" fill="#8a3ac9">SCL</text>
+<path d="M1260 875 L1470 875" class="thin"/>
+<text x="1256" y="879" class="xs" text-anchor="end" >SDA</text>
+<polygon points="1470,875 1478,867.0 1505,867.0 1505,883.0 1478,883.0" fill="#ffffff" stroke="#8a3ac9" stroke-width="1.3"/>
+<text x="1481" y="879" class="s b" fill="#8a3ac9">SDA</text>
+<text x="1270" y="791" class="xs" >10 k SCL/SDA pull-ups: measure first</text>
+<path d="M1460 905 L1498 905" class="thin"/>
+<circle cx="1520" cy="905" r="22" class="box"/>
+<text x="1520" y="911" class="t b" text-anchor="middle" font-size="16" >M</text>
+<text x="1490" y="897" class="t b" text-anchor="middle" >+</text>
+<text x="1550" y="897" class="t b" text-anchor="middle" >−</text>
+<text x="1520" y="945" class="xs b" text-anchor="middle" >RR motor</text>
+<path d="M1542 905 L1580 905" class="thin"/>
+<polygon points="1580,905 1588,897.0 1615,897.0 1615,913.0 1588,913.0" fill="#ffffff" stroke="#8b5a2b" stroke-width="1.3"/>
+<text x="1591" y="909" class="s b" fill="#8b5a2b">BO1</text>
+<rect x="30" y="860" width="510" height="310" rx="6" class="note" />
+<text x="46" y="884" class="t b" >Rear motor drive (PWMx = STBY = 3V3)</text>
+<text x="56" y="910" class="s b" >IN1</text>
+<text x="106" y="910" class="s b" >IN2</text>
+<text x="156" y="910" class="s b" >Output</text>
+<text x="56" y="930" class="s" >H</text>
+<text x="106" y="930" class="s" >L</text>
+<text x="156" y="930" class="s" >CW (drive)</text>
+<text x="56" y="950" class="s" >L</text>
+<text x="106" y="950" class="s" >H</text>
+<text x="156" y="950" class="s" >CCW (drive)</text>
+<text x="56" y="970" class="s" >H</text>
+<text x="106" y="970" class="s" >H</text>
+<text x="156" y="970" class="s" >short brake</text>
+<text x="56" y="990" class="s" >L</text>
+<text x="106" y="990" class="s" >L</text>
+<text x="156" y="990" class="s" >off: coast</text>
+<text x="46" y="1026" class="xs" >Forward: hold IN1 high, inverted PWM on IN2. The motor</text>
+<text x="46" y="1040" class="xs" >alternates drive and short brake, as on the onboard bridge,</text>
+<text x="46" y="1054" class="xs" >so front and rear keep the same speed curve. Reverse: swap.</text>
+<text x="46" y="1076" class="xs b" >RL: IN1 = AIN1 (IO16), IN2 = AIN2 (IO5).</text>
+<text x="46" y="1090" class="xs b" >RR: IN1 = BIN1 (IO27), IN2 = BIN2 (IO4).</text>
+<text x="46" y="1112" class="xs" >The heartbeat stop and any e-stop must drive all four low.</text>
+<text x="46" y="1126" class="xs" >fPWM ≤ 100 kHz (datasheet); 16 LEDC channels, 5–8 in use.</text>
+<text x="46" y="1148" class="xs" >A wheel that runs backwards: swap its two motor wires.</text>
+<rect x="560" y="860" width="410" height="310" rx="6" class="note" />
+<text x="576" y="884" class="t b" >I²C bus (ESP32 IO32/IO33, 3.3 V)</text>
+<text x="576" y="908" class="xs" >#1 0x40 · #2 0x41 · #3 0x44 · #4 0x45 (A0 adds 1, A1 adds 4).</text>
+<text x="576" y="926" class="xs" >Already on the bus: 0x42 is the driver board's INA219.</text>
+<text x="576" y="944" class="xs" >The DFR0760 speech module is also 0x40: if it ever joins</text>
+<text x="576" y="962" class="xs" >this bus, move #1 to 0x48 (A1 to SDA).</text>
+<text x="576" y="980" class="xs" ></text>
+<text x="576" y="998" class="xs" >Each breakout carries two 10 k pull-ups (2.5 k for four), on</text>
+<text x="576" y="1016" class="xs" >top of the bus's own. Measure SDA and SCL to 3V3, power off:</text>
+<text x="576" y="1034" class="xs" >≥ about 1.5 kΩ keep them all; under, remove pairs one board</text>
+<text x="576" y="1052" class="xs" >at a time. Floor ≈ 1 kΩ (3 mA sink at 3.3 V).</text>
+<text x="576" y="1070" class="xs" ></text>
+<text x="576" y="1088" class="xs" >Sensor settings: PGA ±80 mV (±0.8 A), 12-bit, 32-sample</text>
+<text x="576" y="1106" class="xs" >average. Bus voltage is read at Vin−, the motor side.</text>
+<text x="576" y="1124" class="xs" ></text>
+<text x="576" y="1142" class="xs" >About 20 mW per shunt with its motor stalled.</text>
+<rect x="1050" y="1010" width="640" height="160" rx="6" class="note" />
+<text x="1066" y="1034" class="t b" >Supply</text>
+<text x="1066" y="1056" class="xs" >DC_IN is the battery after the driver board's SW1 and reverse-polarity FET</text>
+<text x="1066" y="1073" class="xs" >(9.0–12.6 V, 3S). It reaches the card on H5/H6 pin 2, unused on the WAVE ROVER.</text>
+<text x="1066" y="1090" class="xs" >F1 sits ahead of the module's C1; the module has no polarity protection.</text>
+<text x="1066" y="1107" class="xs" >The INA219s and the TB6612's logic run from 3.3 V: VS from the I²C splitter,</text>
+<text x="1066" y="1124" class="xs" >VCC/PWMA/PWMB/STBY from P3-2. All grounds are common.</text>
+<text x="1066" y="1141" class="xs" >MOTOR-A2 and MOTOR-B2 go unused once the rear motors move to the card.</text>
+<text x="1060" y="970" class="xs" >Front channels sense the onboard bridge (ch A left, ch B right); rear channels sense U1.</text>
+<text x="1060" y="986" class="xs" >Which stock port feeds which motor is open question 9.</text>
+<text x="30" y="1190" class="xs" fill="#777">Sources: hardware/schematics/General_Driver_for_Robots.md, hardware/datasheets/TB6612FNG_Toshiba.pdf, docs/bom.md, rear-h-bridge.md, current-sensing.md, motor-card.md.</text>
+</svg>
