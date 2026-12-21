@@ -30,6 +30,15 @@ float q0, q1, q2, q3;
 // project: QMI8658 chip temperature, deg C.
 float imuTempGet() { return qmi8658_.read_temp(); }
 
+// project: sensor on/off ({"T":156,"imu":0|1}, sensor_sleep.h). Off: QMI8658 CTRL7 = 0 (accelerometer and gyro
+// disabled) and AK09918 power-down mode. On: accelerometer + gyro back on (the boot setting) and the magnetometer
+// back to continuous 100 Hz, as imuInit() leaves them. Returns false if the magnetometer refused the mode.
+bool imuPowerSet(bool on)
+{
+    qmi8658_.enableSensors(on ? QMI8658_ACCGYR_ENABLE : QMI8658_DISABLE_ALL);
+    return magnetometer_.switchMode(on ? AK09918_CONTINUOUS_100HZ : AK09918_POWER_DOWN) == AK09918_ERR_OK;
+}
+
 void imuInit()
 {
     // Wire.begin(S_SDA, S_SCL);

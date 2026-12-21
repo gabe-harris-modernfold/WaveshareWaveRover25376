@@ -149,19 +149,52 @@ def sensor_stream(tof: int | None = None, amg: int | None = None, as7341: int | 
     return cmd
 
 
+def sensor_power(amg: bool | None = None, as7341: bool | None = None, rad: bool | None = None,
+                 oled: bool | None = None, imu: bool | None = None, ina: bool | None = None,
+                 eyes: bool | None = None) -> Cmd:
+    """Switch I2C chips on (True) or into their own low-power mode (False) (T:156, replies T:1015).
+
+    amg AMG8833 sleep, as7341 AS7341 LEDs off + power off, rad C4001 stop, oled SSD1306 display + charge pump off,
+    imu QMI8658C + AK09918C off (r/p/y and the raw values freeze), ina INA219 power-down (v freezes),
+    eyes JD eyes: tired, sleepy, tired, sleepy, asleep (about 12 s, the reply's "wind" ms), then dark with the emote
+    engine off (as eyes_engine(on=False)); any eyes command during or after lights them again.
+    Arguments left as None keep their state; with none given the board only reports. While off, T:149/150/151
+    reply err -7, the T:152 poller skips the sensor, and T:1001/T:1012 list it under "off". RAM only: all on
+    after a reset. The SEN0628 ToF has no low-power mode, so there is no tof argument (the firmware refuses
+    "tof":0). Project firmware only (sensor_sleep.h).
+    """
+    cmd: Cmd = {"T": 156}
+    for key, v in (("amg", amg), ("as", as7341), ("rad", rad), ("oled", oled), ("imu", imu), ("ina", ina),
+                   ("eyes", eyes)):
+        if v is not None:
+            cmd[key] = 1 if v else 0
+    return cmd
+
+
+def sleep_mode(asleep: bool = True, **keep: bool) -> Cmd:
+    """Sleep mode (T:156 "all"): every switch of sensor_power off at once, eyes included; asleep=False wakes all.
+
+    Keyword overrides use sensor_power's names and win for that one, e.g. sleep_mode(ina=True) keeps the battery
+    voltage coming. The ToF keeps running (no low-power mode). Project firmware only (sensor_sleep.h).
+    """
+    cmd: Cmd = {"T": 156, "all": 0 if asleep else 1}
+    cmd.update({k: v for k, v in sensor_power(**keep).items() if k != "T"})
+    return cmd
+
+
 SENSOR_HISTORY_KEYS = ("tof", "amg", "as", "rad", "imu")
 
 
 def sensor_history(sensor: str | None = None, since: int | None = None, n: int | None = None,
                    clear: bool = False) -> Cmd:
-    """Read the board's 30 s ring buffers (T:156 -> T:1015). Project firmware only.
+    """Read the board's 30 s ring buffers (T:158 -> T:1017). Project firmware only.
 
     No sensor: a summary of every ring. sensor (tof, amg, as, rad or imu): its readings, oldest first, as rows
     [board ms, ...]. since: only rows with board ms > since (page on from the last row of a reply). n: at most n rows
     ("more": 1 in the reply when newer ones remain); over serial the board caps an unbounded request at a few rows,
     over HTTP it sends the whole window. clear: empty every ring first.
     """
-    cmd: Cmd = {"T": 156}
+    cmd: Cmd = {"T": 158}
     if sensor is not None:
         if sensor not in SENSOR_HISTORY_KEYS:
             raise ValueError(f"sensor must be one of {SENSOR_HISTORY_KEYS}")
@@ -227,11 +260,11 @@ def eyes_animation(frames: list, ms: int = 100, loops: int = 0, force: bool = Fa
     return cmd
 
 
-# The emote engine's 20 emotes, id 1-20 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
+# The emote engine's 21 emotes, id 1-21 in this order (firmware/wave_rover/eyes_emote.h, EMO_NAME).
 EYES_EMOTES = ("calm", "happy", "excited", "love", "curious", "thinking", "scanning", "focused", "surprised", "startled",
-               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined")
-# Light flashes on the AS7341 board's white LEDs, ids 1-6 (firmware eyes_emote.h FL_NAME)
-EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade")
+               "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined", "alarmed")
+# Light flashes on the AS7341 board's white LEDs, ids 1-7 (firmware eyes_emote.h FL_NAME)
+EYES_FLASHES = ("pop", "heartbeat", "triple", "swell", "flicker", "fade", "landing")
 
 
 def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_ms: int | None = None,
@@ -239,13 +272,13 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 flashes: bool | None = None, flash: int | str | None = None) -> Cmd:
     """JD RGB Eyes emote engine (T:154, replies T:1013). Project firmware only. With no arguments it only reports.
 
-    emote: 1-20 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
+    emote: 1-21 or a name from EYES_EMOTES. With auto emote on it holds for hold_ms (firmware default 6000,
     0 = until changed) and auto then carries on; with auto off it stays.
     auto: True lets the rover pick the emote from what it is doing (the boot default), False stops that.
     on: False switches the engine off and the eyes dark, True switches it back on.
     brightness: master brightness, 0-100 percent.  names: ask for the list of emote names in the reply.
     flashes: False stops auto emote flashing the AS7341 board's white LEDs at the moments it notices, True (the
-    boot default) allows it.  flash: play one light flash now, 1-6 or a name from EYES_FLASHES."""
+    boot default) allows it.  flash: play one light flash now, 1-7 or a name from EYES_FLASHES."""
     cmd: Cmd = {"T": 154}
     if emote is not None:
         if isinstance(emote, str):
@@ -253,7 +286,7 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 raise ValueError(f"eyes emote must be one of {', '.join(EYES_EMOTES)}")
             emote = EYES_EMOTES.index(emote) + 1
         if not 1 <= int(emote) <= len(EYES_EMOTES):
-            raise ValueError("eyes emote must be 1-20")
+            raise ValueError(f"eyes emote must be 1-{len(EYES_EMOTES)}")
         cmd["e"] = int(emote)
     if hold_ms is not None:
         if not 0 <= int(hold_ms) <= 3600000:
@@ -275,7 +308,7 @@ def eyes_engine(emote: int | str | None = None, auto: bool | None = None, hold_m
                 raise ValueError(f"eyes flash must be one of {', '.join(EYES_FLASHES)}")
             flash = EYES_FLASHES.index(flash) + 1
         if not 1 <= int(flash) <= len(EYES_FLASHES):
-            raise ValueError("eyes flash must be 1-6")
+            raise ValueError(f"eyes flash must be 1-{len(EYES_FLASHES)}")
         cmd["flash"] = int(flash)
     if names:
         cmd["list"] = 1

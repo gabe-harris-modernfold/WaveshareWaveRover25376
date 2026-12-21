@@ -2,8 +2,9 @@
 // 18 LEDs would show, step by step, after the same rounding and write budget the firmware uses.
 //
 //   eyes_sim emote <id> <seconds> <seed>        one emote held by hand (blends in from dark)
-//   eyes_sim cycle <seconds_each> <seed>        all 20 in turn, to see the blends
-//   eyes_sim tour <seed>                        auto emote through a scripted day (drive, bump, link loss, sleep...)
+//   eyes_sim cycle <seconds_each> <seed>        all 21 in turn, to see the blends
+//   eyes_sim tour <seed>                        auto emote through a scripted day (drive, bump, link loss, sleep,
+//                                               picked up and set down...)
 //   eyes_sim idle <seconds> <seed>              auto emote, rover sitting still
 //   eyes_sim flash <seconds> <seed>             light flashes asked for by hand as fast as they are accepted
 //
@@ -89,7 +90,7 @@ int main(int argc, char** argv) {
   if (!strcmp(mode, "tour") && argc >= 3) {
     emoInit((uint32_t)strtoul(argv[2], 0, 10)); emoAutoInit();
     uint32_t lastCmd = 0; bool cmds = true;
-    for (float t = 0; t < 715.0f; t += dt, nowMs += EMO_TICK_MS) {
+    for (float t = 0; t < 735.0f; t += dt, nowMs += EMO_TICK_MS) {
       EmoIn in; idleIn(in);
       float ax = 0, ay = 0, az = 980, gyro = 0;
       float l = 0, r = 0;
@@ -99,7 +100,7 @@ int main(int argc, char** argv) {
       if (t >= 52 && t < 59)   { l = -0.7f; r = 0.7f; }                                        // spinning on the spot
       if (t >= 62 && t < 62.05f) { ax = 900; }                                                 // one bump
       if ((t >= 70 && t < 70.05f) || (t >= 71.5f && t < 71.55f) || (t >= 73 && t < 73.05f)) { ax = 900; }   // three bumps
-      if (t >= 82 && t < 84)   { gyro = 60; }                                                  // picked up
+      if (t >= 82 && t < 84)   { gyro = 60; }                                                  // turned round by hand
       if (t >= 92 && t < 94)   { gyro = 300; }                                                 // shaken
       if (t >= 102 && t < 106) { az = -980; }                                                  // upside down
       if (t >= 112 && t < 125) { l = r = 0.4f; }                                               // driving...
@@ -110,7 +111,14 @@ int main(int argc, char** argv) {
       if (t >= 334 && t < 362) { in.volts = 10.2f; }                                           // low battery
       if (t >= 367 && t < 369) { ax = 500; ay = 850; az = 0; }                                 // tipped on its side
       // 369..700: left alone -> sleepy -> asleep;  700: driven again
-      if (t >= 700)            { l = r = 0.3f; }
+      if (t >= 700 && t < 710) { l = r = 0.3f; }
+      // 714: picked up (pushed up, slowing at the top), held and turned a little in the hand, lowered, set down at 720.3
+      if (t >= 714 && t < 714.3f) { az = 980 + 350; gyro = 8; }
+      if (t >= 714.3f && t < 714.6f) { az = 980 - 250; gyro = 10; }
+      if (t >= 714.6f && t < 720.3f) {
+        ax = 150 + 70 * sinf(9.1f * t); ay = 40 * sinf(6.3f * t); az = 965 + 30 * sinf(11.7f * t); gyro = 12 + 6 * sinf(2.3f * t);
+      }
+      if (t >= 720.3f && t < 720.34f) { ax = 200; az = 980 + 600; gyro = 25; }                // touching down
       if (cmds) { lastCmd = nowMs; }
       bool hb = (nowMs - lastCmd) > 3000;
       if (hb) { l = r = 0; }

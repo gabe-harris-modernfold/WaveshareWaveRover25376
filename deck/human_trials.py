@@ -7,9 +7,12 @@
     python deck/human_trials.py tune data/human-trials/2026-12-21      # search the tracker's thresholds
 
 A recording is JSON lines: a header {"trial", "truth", "started", "via", "ave", "stream", "radar_mode", "note"}, then
-{"t": seconds from the start, "msg": <every reply the rover sent>}. The rover is parked for every trial and is never
-driven by this tool: the only commands sent are T:152 (sensor stream), T:151 (thermal averaging), T:150 (radar mode),
-T:130 and T:126 (reads). Nothing here changes the radar's saved settings.
+{"t": seconds from the start, "msg": <every reply the rover sent>, "rtt": <HTTP round trip, ms>}. The rover is parked
+for every trial but `drive-2s`, which moves it about 0.1-0.3 m each way and only runs with --drive. Every other
+command sent is T:152 (sensor stream), T:151 (thermal averaging), T:150 (radar mode), T:130 and T:126 (reads), plus
+T:146 (one ToF frame) before a drive. Nothing here changes the radar's saved settings. A drive recording also has
+{"t", "cmd": <motion command sent>} and {"t", "mark": "phase", "name"} lines, so the scorer can line the sensors up with
+what the wheels were told.
 
 Truth keys: people (0 = nobody in view), range (m, tape from the hood's front face), bearing (deg, right positive),
 heat (1 = a non-person heat source is in view), motion (approach-leave, cross, still), orient (left, high: a hand held
@@ -27,11 +30,13 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Optional
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "core"))
 
+from gyro_filter import GyroDespike  # noqa: E402
 import perception as pc  # noqa: E402
 import person_track as pt  # noqa: E402
 
@@ -77,7 +82,31 @@ TRIALS = {
                         "As seated-2m, with the radar in presence mode (mode 0). Open item: does presence mode "
                         "see a still, seated person? The tool puts the radar back in speed mode at the end."),
     "presence-empty": (60, {"people": 0}, 0, "As empty, radar in presence mode."),
+    "drive-2s": (12, {"drive": 1}, 1,
+                 "MOVES THE ROVER (needs --drive). Keep 0.5 m clear on every side, nobody near the wheels, and face a "
+                 "wall 1-2 m away (the ToF range change needs one). It checks "
+                 "the ToF ahead and the battery first, then holds still 3 s, drives forward 2 s at low power, holds "
+                 "2 s, drives back 2 s, holds 3 s. Scores the ToF's range change and the gyro's turn per leg, the "
+                 "vibration moving against still, the radar while moving, and the link's round trips."),
 }
+
+# The drive trial: (phase, seconds, direction), at --drive-power of full-scale (T:1 L/R, 0.5 = 100 % PWM).
+DRIVE_PLAN = (("still-1", 3.0, 0), ("fwd", 2.0, 1), ("still-2", 2.0, 0), ("back", 2.0, -1), ("still-3", 3.0, 0))
+DRIVE_TRIALS = ("drive-2s",)
+DRIVE_POWER, DRIVE_MAX_POWER = 0.15, 0.25   # default and ceiling of --drive-power (0.15 = 30 % PWM, about 0.1-0.3 m in 2 s)
+DRIVE_MIN_CLEAR_M = 0.45      # --drive-clear cannot go under this: a 2 s leg at 0.15 has moved the rover 0.36 m forward and 0.45 m back
+DRIVE_CLEAR_M = 0.6           # ahead of the ToF this far must hold no wall or drop in the middle columns
+DRIVE_MIN_V = 10.5            # a 3S pack is flat near 9 V and full at 12.6 V: do not drive on a sagging one
+DRIVE_CMD_S = 0.5             # the motion command is repeated this often while moving (the board's heartbeat is 3 s)
+DRIVE_LOOP_S = 0.04           # at least this long per loop: over a serial link nothing else slows the requests down
+DRIVE_POLL_S = 0.2            # T:130 (the ToF, radar and thermal readings ride in it) this often while driving;
+                              # T:126 goes every loop: a HTTP call takes 40-50 ms, so the gyro gets about 15 Hz
+TURN_GAP_S = 0.35             # a gap between gyro samples longer than this in a leg and its turn is marked ? (it may have missed some)
+TORN_DPS = 16.0               # a gyro read that stands this far off its neighbours: 256 LSB at the stock +-2048 dps range
+                              # (16 LSB per dps), the size of a high byte that changed between the two bytes of a read
+TORN_TOL = 1.5                # ... within this many dps of 16 (seen parked on 2026-12-20: +15.1, +14.9, +15.1, -16.5)
+TOF_WALL_MIN_MM = 150         # the nearest wall reading the range-change score uses (the first drive ended 0.24 m from one)
+SETTLE_S = 0.5                # a leg's turn and range change are measured this long past its last command
 
 
 # ---------------------------------------------------------------- record
@@ -94,6 +123,9 @@ class _Session:
         self.f = None
         self.t0 = time.monotonic()
         self.seen_1001 = threading.Event()
+        self.http = not args.port
+        self.last: dict = {}                              # reply T -> (time, message), the newest of each kind
+        self._sent = None
         self.tr.start_reader(self.on)
 
     def write(self, o) -> None:
@@ -102,15 +134,34 @@ class _Session:
                 self.f.write(json.dumps(o) + "\n")
 
     def on(self, msg) -> None:
+        now = time.monotonic()
+        if isinstance(msg.get("T"), int):
+            self.last[msg["T"]] = (now, msg)
         if msg.get("T") == 1001:
             self.seen_1001.set()
-        self.write({"t": round(time.monotonic() - self.t0, 3), "msg": msg})
+        row = {"t": round(now - self.t0, 3), "msg": msg}
+        if self.http and self._sent is not None:          # over HTTP the reply comes inside send(): its round trip
+            row["rtt"] = round((now - self._sent) * 1000)
+        self.write(row)
 
     def send(self, cmd) -> None:
+        self._sent = time.monotonic()
         try:
             self.tr.send(cmd)
         except OSError as e:                              # one lost HTTP reply is not the end of a trial
-            self.write({"t": round(time.monotonic() - self.t0, 3), "msg": {"err": str(e)}})
+            self.write({"t": round(time.monotonic() - self.t0, 3), "msg": {"err": str(e)},
+                        "rtt": round((time.monotonic() - self._sent) * 1000)})
+
+    def ask(self, cmd, reply_t: int, timeout: float = 2.0):
+        """Send cmd and return the reply of kind reply_t (None if none comes in `timeout` seconds)."""
+        self.last.pop(reply_t, None)
+        self.send(cmd)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if reply_t in self.last:
+                return self.last[reply_t][1]
+            time.sleep(0.02)
+        return None
 
     def wait_ready(self) -> bool:
         """Poll T:130 until the board answers (it may be booting after the port opened)."""
@@ -138,11 +189,96 @@ def _truth(base: dict, text: str) -> dict:
     return truth
 
 
+SPILL_NEAR_M = 0.30           # a "wall" nearer than this right beside a zone that sees the rover itself is spill from the
+                              # hood's edge (seen 2026-12-20 facing a wall at 0.41 m: 0.16-0.25 m in columns 4-5, one frame in three)
+
+
+def _touches_self(zones, r: int, col: int) -> bool:
+    return any(0 <= r + dr < 8 and 0 <= col + dc < 8 and zones[(r + dr) * 8 + col + dc]
+               and zones[(r + dr) * 8 + col + dc].kind == "self"
+               for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc)
+
+
+def front_blocked(d, *more, clear: float = DRIVE_CLEAR_M) -> Optional[str]:
+    """Why the middle of the ToF's view is not clear for `clear` metres (a wall or a drop there), or None. `d` is the
+    raw frame; the sensor's turn on the rover (perception.TOF_FLIP) is applied here. With more frames, a zone only
+    blocks if it blocks in at least half of them (one stray reading in one frame is noise, a wall reads every time)."""
+    frames = (d,) + more
+    need = (len(frames) + 1) // 2
+    seen: dict = {}
+    for d_ in frames:
+        zones = pc.tof_zones(pc.orient(d_, pc.TOF_FLIP))
+        if zones is None:
+            return "no usable ToF frame"
+        for col in range(2, 6):
+            for r in range(8):
+                z = zones[r * 8 + col]
+                if z is None:
+                    continue
+                # a zone looking at the floor only counts if it reads well short of the floor (half the nearest
+                # floor distance): a floor reading a centimetre under it is the sensor's noise and the rover's pitch
+                if z.kind == "wall" and z.x < SPILL_NEAR_M and _touches_self(zones, r, col):
+                    continue                              # a zone half blocked by the rover's own hood reads a mix
+                if z.kind == "wall" and z.x < clear and (not z.near or z.x < 0.5 * z.near):
+                    seen.setdefault((r, col, "wall"), []).append(f"a wall {z.x:.2f} m ahead (column {col})")
+                elif z.kind == "drop" and z.near < clear:
+                    seen.setdefault((r, col, "drop"), []).append(f"a drop {z.near:.2f} m ahead (column {col})")
+    for hits in seen.values():
+        if len(hits) >= need:
+            return hits[0]
+    return None
+
+
+def front_wall_m(d) -> Optional[float]:
+    """The nearest wall in the middle four columns of a raw ToF frame, metres, or None if there is none in view."""
+    zones = pc.tof_zones(pc.orient(d, pc.TOF_FLIP))
+    near = [z.x for r in range(8) for col in range(2, 6) for z in [zones[r * 8 + col]] if z and z.kind == "wall"] \
+        if zones else []
+    return min(near) if near else None
+
+
+def drive_preflight(ses: _Session, clear: float = DRIVE_CLEAR_M) -> Optional[str]:
+    """None if it is safe to drive, else why not: the ToF ahead must be clear and the battery healthy."""
+    frames = []
+    for k in range(3):                                    # three frames, 0.15 s apart: a stray zone is not a wall
+        tof = ses.ask({"T": 146}, 1007)
+        if not tof or pc.grid64(tof.get("d")) is None:
+            return "no ToF frame came back, so the way ahead is unknown"
+        frames.append(tof["d"])
+        time.sleep(0.15)
+    why = front_blocked(*frames, clear=clear)
+    if why:
+        return why
+    if front_wall_m(frames[-1]) is None:
+        print("  Note: no wall 0.15-3.5 m ahead, so the ToF range change cannot be scored (the gyro and the "
+              "vibration still are). Face a wall about 1-2 m away for that.")
+    base = ses.ask({"T": 130}, 1001)
+    v = base.get("v") if base else None
+    if not isinstance(v, (int, float)):
+        return "no battery reading"
+    if v < DRIVE_MIN_V:
+        return f"the battery reads {v:.1f} V, under {DRIVE_MIN_V} V"
+    return None
+
+
+def phase_at(plan, elapsed: float):
+    """(name, direction) of the plan at `elapsed` seconds; ('end', 0) past it."""
+    t = 0.0
+    for name, secs, direction in plan:
+        t += secs
+        if elapsed < t:
+            return name, direction
+    return "end", 0
+
+
 def record_one(ses: _Session, trial: str, args, day: str) -> Path:
     from wave_rover import commands as c
 
     secs, truth, rmode, how = TRIALS.get(trial, (args.secs or 30, {}, None, "(not a listed trial)"))
-    secs = args.secs or secs
+    drive = trial in DRIVE_TRIALS
+    power = min(abs(getattr(args, "drive_power", None) or DRIVE_POWER), DRIVE_MAX_POWER)
+    clear = max(getattr(args, "drive_clear", None) or DRIVE_CLEAR_M, DRIVE_MIN_CLEAR_M)
+    secs = sum(s for _, s, _ in DRIVE_PLAN) if drive else (args.secs or secs)
     truth = _truth(truth, args.truth)
     ave = args.ave or ("on" if trial == "empty-ave" else None)
     out = Path(args.out) if args.out else OUT_DIR / day / f"{trial}.jsonl"
@@ -159,28 +295,56 @@ def record_one(ses: _Session, trial: str, args, day: str) -> Path:
     ses.send(c.sensor_stream(**stream))
     try:
         if not args.no_wait:
-            input("Set the scene, then press Enter to start (Ctrl-C to abort)... ")
+            input(("Clear 0.5 m on every side and keep hands off the wheels, then press Enter to DRIVE "
+                   if drive else "Set the scene, then press Enter to start ") + "(Ctrl-C to abort)... ")
+        if drive:
+            why = drive_preflight(ses, clear)
+            if why:
+                raise SystemExit(f"Not driving: {why}.")
     except BaseException:
         ses.send(c.sensor_stream(**pc.STREAM_OFF))       # aborted at the prompt: leave the board quiet
         raise
     head = {"trial": trial, "truth": truth, "started": dt.datetime.now().isoformat(timespec="seconds"),
             "via": args.port or args.host, "ave": ave, "stream": stream, "radar_mode": rmode, "note": args.note}
+    if drive:
+        head["drive"] = {"plan": [list(p) for p in DRIVE_PLAN], "power": power, "clear_m": clear}
     with ses.lock:
         ses.f = out.open("w", encoding="utf-8")
         ses.f.write(json.dumps(head) + "\n")
     ses.write({"t": round(time.monotonic() - ses.t0, 3), "mark": "start"})
     try:
-        end, next_imu = time.monotonic() + secs, 0.0
+        began = time.monotonic()
+        end, next_imu, next_poll, next_cmd, phase, moving = began + secs, 0.0, 0.0, 0.0, None, False
         while time.monotonic() < end:
             now = time.monotonic()
-            ses.send({"T": 130})
-            if now >= next_imu:
+            if drive:
+                name, direction = phase_at(DRIVE_PLAN, now - began)
+                if name != phase:
+                    phase = name
+                    next_cmd = 0.0                        # a new phase: its command (or the stop) goes out at once
+                    ses.write({"t": round(now - ses.t0, 3), "mark": "phase", "name": name})
+                if (direction or moving) and now >= next_cmd:
+                    cmd = c.speed(direction * power, direction * power)
+                    ses.send(cmd)
+                    ses.write({"t": round(time.monotonic() - ses.t0, 3), "cmd": cmd})
+                    moving, next_cmd = bool(direction), now + DRIVE_CMD_S
+                if now >= next_poll:                      # over HTTP about 22 calls a second in all: the gyro gets most
+                    ses.send({"T": 130})
+                    next_poll = now + DRIVE_POLL_S
                 ses.send({"T": 126})
-                next_imu = now + IMU_S
+            else:
+                ses.send({"T": 130})
+                if now >= next_imu:
+                    ses.send({"T": 126})
+                    next_imu = now + IMU_S
             print(f"\r  recording: {max(0, end - time.monotonic()):5.1f} s left ", end="", flush=True)
-            time.sleep(max(0.0, POLL_S - (time.monotonic() - now)))
+            time.sleep(max(0.0, (DRIVE_LOOP_S if drive else POLL_S) - (time.monotonic() - now)))
         print("\r  done.                         ")
     finally:
+        if drive:                                         # however it ends (Ctrl-C, an error): stop, three times
+            for _ in range(3):
+                ses.send(c.stop())
+            ses.write({"t": round(time.monotonic() - ses.t0, 3), "cmd": c.stop()})
         with ses.lock:
             ses.f.close()
             ses.f = None
@@ -198,6 +362,9 @@ def record(args) -> list:
     unknown = [t for t in trials if t not in TRIALS]
     if unknown and not args.secs:
         raise SystemExit(f"unknown trial(s) {unknown}: give --secs, or see `list`")
+    drives = [t for t in trials if t in DRIVE_TRIALS]
+    if drives and not getattr(args, "drive", False):
+        raise SystemExit(f"{drives} MOVES the rover (about 0.1-0.3 m each way). Add --drive to allow it.")
     day = dt.date.today().isoformat()
     ses = _Session(args)
     outs = []
@@ -205,7 +372,8 @@ def record(args) -> list:
         print(f"Connecting to {args.port or args.host} ...")
         if not ses.wait_ready():
             raise SystemExit("The rover did not answer T:130. Is the Deck app (or a serial monitor) using the link?")
-        print("Rover answering. The rover is never driven by this tool.")
+        print("Rover answering. " + ("It will be driven only in " + ", ".join(drives) + "."
+                                     if drives else "The rover is not driven by these trials."))
         for trial in trials:
             outs.append(record_one(ses, trial, args, day))
     finally:
@@ -242,6 +410,7 @@ def replay(path: Path, tof_flip: str = pc.TOF_FLIP, amg_flip: str = pc.AMG_FLIP,
     tr = pt.Tracker()
     last: dict = {}                                     # key -> (t, reading)
     gz, gz_at = None, -9.0
+    despike = GyroDespike()                              # as the Deck's link does
     reps, raw = [], {"amg": [], "rad": [], "tof": [], "th": []}
     for t, m in msgs:
         if m.get("T") == 1001:
@@ -258,15 +427,18 @@ def replay(path: Path, tof_flip: str = pc.TOF_FLIP, amg_flip: str = pc.AMG_FLIP,
                     elif k == "tof" and pc.grid64(o.get("d")):
                         raw["tof"].append((t, o["d"]))
         elif m.get("T") == 1002 and isinstance(m.get("gz"), (int, float)):
-            gz, gz_at = float(m["gz"]), t
+            gz, gz_at = despike.update(float(m["gz"])), t
         else:
             continue
         fresh = {k: v for k, v in last.items() if t - v[0] <= pc.FRESH_S[k]}
+        gz_now = gz if t - gz_at < 1.0 else None
         d = pc.orient(fresh["tof"][1].get("d"), tof_flip) if "tof" in fresh else None
         th = pc.orient(fresh["amg"][1].get("t"), amg_flip) if "amg" in fresh else None
         rad = fresh["rad"][1] if "rad" in fresh else None
-        o = tr.update(t, d=d, t=th, rad=rad, stamps={k: v[0] for k, v in fresh.items()}, parked=True,
-                      gz=gz if t - gz_at < 1.0 else None, rows=rows)
+        stamps = {k: v[0] for k, v in fresh.items()}
+        if gz_now is not None:
+            stamps["gz"] = gz_at
+        o = tr.update(t, d=d, t=th, rad=rad, stamps=stamps, parked=True, gz=gz_now, rows=rows)
         reps.append((t, o))
     return {"head": head, "reps": reps, "raw": raw}
 
@@ -358,11 +530,182 @@ def score_run(run: dict) -> dict:
     return s
 
 
+def _load_all(path) -> tuple:
+    """(head, [(seconds from the start mark, line)]) with every line kept: replies, cmd and phase marks."""
+    head, rows, started = None, [], None
+    with Path(path).open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            o = json.loads(line)
+            if head is None:
+                head = o
+            elif o.get("mark") == "start":
+                started = o["t"]
+            elif started is not None:
+                rows.append((o["t"] - started, o))
+    return head or {}, rows
+
+
+def _span(vals):
+    return max(vals) - min(vals) if len(vals) >= 2 else None
+
+
+def despike_gz(samples) -> tuple:
+    """Gyro z samples [(t, dps)] with the torn reads taken out, and how many there were. A sample that stands 16 +- 1.5
+    dps off the median of the four nearest others is that sample minus 16 (or plus): the firmware reads each axis as
+    two bytes and a high byte that changes between them is an error of exactly 256 LSB ⚠️ not proved on the board, but
+    it fits every spike seen parked. Real motion does not produce a lone step of exactly that size."""
+    out, torn = [], 0
+    for i, (t, g) in enumerate(samples):
+        near = [samples[j][1] for j in range(max(0, i - 2), min(len(samples), i + 3)) if j != i]
+        if len(near) >= 2:
+            d = g - statistics.median(near)
+            if abs(abs(d) - TORN_DPS) <= TORN_TOL:
+                g -= TORN_DPS if d > 0 else -TORN_DPS
+                torn += 1
+        out.append((t, g))
+    return out, torn
+
+
+def _turn_deg(imu, t0: float, t1: float) -> tuple:
+    """The gyro's z turned through [t0, t1], degrees (trapezoids over the T:1002 samples), and the longest gap
+    between samples in it, seconds. (None, gap) if there are under 3 samples. A point-sampled gyro misses a turn that
+    happens between its samples: check the gap (TURN_GAP_S) and the firmware's yaw before believing the number."""
+    s = [(t, g) for t, g in imu if t0 <= t <= t1]
+    if len(s) < 3:
+        return None, None
+    gap = max(b[0] - a[0] for a, b in zip(s, s[1:]))
+    return sum(0.5 * (g0 + g1) * (t1_ - t0_) for (t0_, g0), (t1_, g1) in zip(s, s[1:])), gap
+
+
+def _yaw_deg(yaws, t0: float, t1: float) -> Optional[float]:
+    """How far the firmware's fused yaw (T:1002 `y`) moved between t0 and t1, degrees, wrapped. It is not trusted
+    on the WAVE ROVER (fixed dt, no magnetometer calibration): it is the second opinion beside the gyro."""
+    a = [y for t, y in yaws if t <= t0]
+    b = [y for t, y in yaws if t <= t1]
+    if not a or not b:
+        return None
+    return (b[-1] - a[-1] + 180.0) % 360.0 - 180.0
+
+
+def _tof_move_m(frames, before: tuple, after: tuple) -> Optional[float]:
+    """How the room's distance changed between two still windows: the median change over the zones that are a wall
+    (or overhead) in both and read 0.15-3.5 m (metres, positive = further; a drive forward at a wall gives a negative
+    number). Floor zones are left out: the floor stays the same distance from the sensor however far it drives."""
+    def window(w):
+        fs = [d for t, d in frames if w[0] <= t <= w[1]]
+        if len(fs) < 2:
+            return None, None
+        d = [statistics.median(f[i] for f in fs) for i in range(64)]
+        return d, pc.tof_zones(pc.orient(d, pc.TOF_FLIP))
+    (a, za), (b, zb) = window(before), window(after)
+    if a is None or b is None:
+        return None
+    diffs = []
+    oa, ob = pc.orient(a, pc.TOF_FLIP), pc.orient(b, pc.TOF_FLIP)
+    for i in range(64):
+        x, y = za[i], zb[i]
+        if x and y and x.kind in ("wall", "over") and y.kind in ("wall", "over") and TOF_WALL_MIN_MM <= oa[i] <= 3500 \
+                and TOF_WALL_MIN_MM <= ob[i] <= 3500:
+            diffs.append((ob[i] - oa[i]) / 1000.0)
+    return statistics.median(diffs) if len(diffs) >= 4 else None
+
+
+def score_drive(path) -> dict:
+    """The drive trial: per leg, the ToF's range change and the gyro's turn; vibration and radar moving against
+    still; how often the sensors answered and how long the link took. The wheels have no encoders, so the ToF
+    (against a wall) and the gyro are the only record of what a leg did."""
+    head, rows = _load_all(path)
+    marks = [(t, o["name"]) for t, o in rows if o.get("mark") == "phase"]
+    last_t = rows[-1][0] if rows else 0.0
+    win = {name: (t, marks[i + 1][0] if i + 1 < len(marks) else last_t) for i, (t, name) in enumerate(marks)}
+    msgs = [(t, o["msg"]) for t, o in rows if isinstance(o.get("msg"), dict)]
+    imu = [(t, m) for t, m in msgs if m.get("T") == 1002 and isinstance(m.get("gz"), (int, float))]
+    frames = [(t, m["tof"]["d"]) for t, m in msgs if m.get("T") == 1001 and isinstance(m.get("tof"), dict)
+              and pc.grid64(m["tof"].get("d"))]
+    rad = [(t, m["rad"]) for t, m in msgs if m.get("T") == 1001 and isinstance(m.get("rad"), dict)
+           and "err" not in m["rad"]]
+    gz, torn = despike_gz([(t, float(m["gz"])) for t, m in imu])
+    yaws = [(t, float(m["y"])) for t, m in imu if isinstance(m.get("y"), (int, float))]
+    cmds = [o["cmd"] for _, o in rows if isinstance(o.get("cmd"), dict) and o["cmd"].get("T") == 1]
+    s = {"trial": head.get("trial"), "drive": True, "phases": len(win), "cmds": len(cmds), "gz_torn": torn,
+         "power": max((abs(m.get("L", 0)) for m in cmds), default=0.0)}
+    if len(win) < 5:
+        return s
+
+    def settled(name):                                    # the last second of a still window: the wheels have stopped
+        return win[name][1] - 1.0, win[name][1]
+    legs = {"fwd": ("still-1", "still-2"), "back": ("still-2", "still-3")}
+    for leg, (b, a) in legs.items():
+        s[f"tof_{leg}_m"] = _tof_move_m(frames, settled(b), settled(a))
+        s[f"turn_{leg}_deg"], s[f"turn_{leg}_gap_s"] = _turn_deg(gz, win[leg][0], win[leg][1] + SETTLE_S)
+        s[f"yaw_{leg}_deg"] = _yaw_deg(yaws, win[leg][0], win[leg][1] + SETTLE_S)
+    if s["turn_fwd_deg"] is not None and s["turn_back_deg"] is not None:
+        s["turn_net_deg"] = s["turn_fwd_deg"] + s["turn_back_deg"]
+    if s["yaw_fwd_deg"] is not None and s["yaw_back_deg"] is not None:
+        s["yaw_net_deg"] = s["yaw_fwd_deg"] + s["yaw_back_deg"]
+    moving = [m["az"] for t, m in imu if isinstance(m.get("az"), (int, float))
+              and any(win[k][0] <= t < win[k][1] for k in ("fwd", "back"))]
+    still = [m["az"] for t, m in imu if isinstance(m.get("az"), (int, float))
+             and (win["still-1"][0] <= t < win["still-1"][1])]
+    s["vib_move_mg"] = statistics.pstdev(moving) if len(moving) >= 3 else None
+    s["vib_still_mg"] = statistics.pstdev(still) if len(still) >= 3 else None
+    dur = max(1e-6, last_t)
+    s["imu_hz"] = len(imu) / dur
+    s["imu_gap_max_s"] = max((b[0] - a[0] for a, b in zip(imu, imu[1:])), default=None)
+    s["tof_hz"] = len(frames) / dur
+
+    def radar(names):
+        w = [win[n] for n in names]
+        rs = [o for t, o in rad if any(a <= t < b for a, b in w)]
+        hits = [o["range"] for o in rs if o.get("n") == 1 and isinstance(o.get("range"), (int, float))]
+        return (len(hits) / len(rs) if rs else None), _span(hits)
+    s["radar_move_hits"], s["radar_move_span_m"] = radar(("fwd", "back"))
+    s["radar_still_hits"], s["radar_still_span_m"] = radar(("still-1",))
+    rtt = sorted(o["rtt"] for _, o in rows if isinstance(o.get("rtt"), (int, float)))
+    if rtt:
+        s["rtt_med_ms"] = rtt[len(rtt) // 2]
+        s["rtt_p95_ms"] = rtt[min(len(rtt) - 1, int(0.95 * len(rtt)))]
+        s["rtt_max_ms"] = rtt[-1]
+    return s
+
+
+def _head_of(path) -> dict:
+    with Path(path).open(encoding="utf-8") as f:
+        try:
+            return json.loads(f.readline() or "{}")
+        except json.JSONDecodeError:
+            return {}
+
+
 def score_file(path) -> dict:
+    if _head_of(path).get("trial") in DRIVE_TRIALS:
+        return score_drive(path)
     return score_run(replay(Path(path)))
 
 
+def drive_line(s: dict) -> str:
+    def f(k, fmt):
+        v = s.get(k)
+        return "-" if v is None else fmt.format(v)
+
+    def turn(leg):                                        # the gyro's turn, marked ? when samples were missing, then yaw
+        g = s.get(f"turn_{leg}_gap_s")
+        return f"{f('turn_' + leg + '_deg', '{:+.0f}')}{'?' if g is not None and g > TURN_GAP_S else ''}" \
+               f"/{f('yaw_' + leg + '_deg', '{:+.0f}')}"
+    return (f"{s.get('trial', '?'):16} ToF fwd {f('tof_fwd_m', '{:+.2f}')} back {f('tof_back_m', '{:+.2f}')} m  "
+            f"turn gyro/fw-yaw fwd {turn('fwd')} back {turn('back')} deg  vib move/still "
+            f"{f('vib_move_mg', '{:.0f}')}/{f('vib_still_mg', '{:.0f}')} mg  radar span move/still "
+            f"{f('radar_move_span_m', '{:.1f}')}/{f('radar_still_span_m', '{:.1f}')} m  imu {f('imu_hz', '{:.1f}')} Hz "
+            f"(gap {f('imu_gap_max_s', '{:.2f}')} s, {s.get('gz_torn', 0)} torn gz) tof {f('tof_hz', '{:.1f}')} Hz  "
+            f"rtt p95 {f('rtt_p95_ms', '{:.0f}')} max {f('rtt_max_ms', '{:.0f}')} ms")
+
+
 def summary_line(s: dict) -> str:
+    if s.get("drive"):
+        return drive_line(s)
+
     def f(k, fmt):
         v = s.get(k)
         return "-" if v is None else (fmt.format(v) if not isinstance(v, tuple) else str(v))
@@ -439,6 +782,11 @@ def main(argv=None) -> None:
     r.add_argument("--note", default="")
     r.add_argument("--out")
     r.add_argument("--no-wait", action="store_true", help="start at once instead of waiting for Enter")
+    r.add_argument("--drive", action="store_true", help="allow the trials that MOVE the rover (drive-2s)")
+    r.add_argument("--drive-clear", type=float, default=DRIVE_CLEAR_M,
+                   help=f"how far ahead the ToF must be clear of walls and drops, m (default {DRIVE_CLEAR_M}, floor {DRIVE_MIN_CLEAR_M})")
+    r.add_argument("--drive-power", type=float, default=DRIVE_POWER,
+                   help=f"drive trial power, T:1 L/R (0.5 = full PWM); default {DRIVE_POWER}, capped at {DRIVE_MAX_POWER}")
     for name in ("replay", "score", "tune"):
         p = sub.add_parser(name)
         p.add_argument("target", nargs="+")
@@ -451,6 +799,9 @@ def main(argv=None) -> None:
         record(a)
     elif a.cmd == "replay":
         for f in [f for t in a.target for f in files_in(t)]:
+            if _head_of(f).get("trial") in DRIVE_TRIALS:
+                print(summary_line(score_drive(f)))
+                continue
             run = replay(f)
             for t, o in run["reps"][::10]:
                 rng = f"{o['range']:.2f}{o['range_src'][:1]}" if o["range"] is not None else "  -  "

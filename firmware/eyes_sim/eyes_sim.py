@@ -1,12 +1,12 @@
 """PC simulator for the JD RGB Eyes emote engine (firmware/wave_rover/eyes_emote.h, compiled unchanged).
 
-  python firmware/eyes_sim/eyes_sim.py sheet                 contact sheet of all 20 emotes -> out/emotes.png
+  python firmware/eyes_sim/eyes_sim.py sheet                 contact sheet of all 21 emotes -> out/emotes.png
   python firmware/eyes_sim/eyes_sim.py gif happy             one emote, 12 s -> out/happy.gif  (--seconds, --seed)
-  python firmware/eyes_sim/eyes_sim.py gif cycle             all 20 in turn, 4 s each, to see the blends
+  python firmware/eyes_sim/eyes_sim.py gif cycle             all 21 in turn, 4 s each, to see the blends
   python firmware/eyes_sim/eyes_sim.py gif tour              auto emote through a scripted day (long)
   python firmware/eyes_sim/eyes_sim.py timeline              which emote auto picks in the scripted day, and why,
                                                              and the light flashes it fires
-  python firmware/eyes_sim/eyes_sim.py flashes               the six light-flash patterns, level by 40 ms step
+  python firmware/eyes_sim/eyes_sim.py flashes               the seven light-flash patterns, level by 40 ms step
   python firmware/eyes_sim/eyes_sim.py stats                 I2C load and how often frames repeat, per emote
 
 What it shows is the LED levels after the firmware's own rounding and write budget. Colours and brightness on a
@@ -29,8 +29,8 @@ EXE = BUILD / ("eyes_sim.exe" if os.name == "nt" else "eyes_sim")
 OUT = HERE / "out"
 TICK_MS = 40
 NAMES = ("none calm happy excited love curious thinking scanning focused surprised startled wary frustrated angry "
-         "sad sleepy asleep dizzy tired confused determined").split()
-FLASHES = "pop heartbeat triple swell flicker fade".split()   # light flashes on the AS7341 board's white LEDs
+         "sad sleepy asleep dizzy tired confused determined alarmed").split()
+FLASHES = "pop heartbeat triple swell flicker fade landing".split()   # light flashes on the AS7341 board's white LEDs
 FLASH_MAX_MA = 20
 
 
@@ -96,11 +96,11 @@ def flash_plays(rows: list) -> list:
 
 
 def emote_id(name: str) -> int:
-    if name.isdigit() and 1 <= int(name) <= 20:
+    if name.isdigit() and 1 <= int(name) < len(NAMES):
         return int(name)
     if name in NAMES[1:]:
         return NAMES.index(name)
-    sys.exit(f"emote: 1-20 or one of {', '.join(NAMES[1:])}")
+    sys.exit(f"emote: 1-{len(NAMES) - 1} or one of {', '.join(NAMES[1:])}")
 
 
 # ------------------------------------------------------------------ drawing
@@ -135,16 +135,16 @@ def draw_face(img, px: list, ox: int = 0, oy: int = 0, ma: int = 0) -> None:
 
 
 def cmd_sheet(args) -> None:
-    """20 rows, one per emote: frames 0.32 s apart from second 2 on, so each row is a few seconds of that emote."""
+    """One row per emote: frames 0.32 s apart from second 2 on, so each row is a few seconds of that emote."""
     from PIL import Image, ImageDraw, ImageFont
     cols, step, label_w = args.frames, 8, 150
-    img = Image.new("RGB", (label_w + cols * FACE_W, 20 * FACE_H), (0, 0, 0))
+    img = Image.new("RGB", (label_w + cols * FACE_W, (len(NAMES) - 1) * FACE_H), (0, 0, 0))
     d = ImageDraw.Draw(img)
     try:
         font = ImageFont.truetype("arial.ttf", 18)
     except OSError:
         font = ImageFont.load_default()
-    for e in range(1, 21):
+    for e in range(1, len(NAMES)):
         rows = run("emote", e, 2 + cols * step * TICK_MS / 1000 + 1, args.seed + e)
         y = (e - 1) * FACE_H
         d.text((8, y + FACE_H // 2 - 10), f"{e} {NAMES[e]}", fill=(200, 200, 200), font=font)
@@ -215,7 +215,7 @@ def stats(e: int, seconds: float = 300, seed: int = 1) -> dict:
 
 def cmd_stats(args) -> None:
     print(f"{'emote':11s} {'LED writes/s':>12s} {'bus %':>6s} {'distinct frames':>16s} {'2 s windows repeated':>21s} {'levels':>7s}")
-    for e in range(1, 21):
+    for e in range(1, len(NAMES)):
         s = stats(e, args.seconds, args.seed)
         bus = s["writes_per_s"] * 0.3 / 10           # about 0.3 ms of bus per LED write at 100 kHz
         print(f"{s['emote']:11s} {s['writes_per_s']:12.1f} {bus:6.1f} {s['distinct_frames']:8d} of {s['frames']:5d} "

@@ -90,7 +90,13 @@ StaticJsonDocument<512> jsonInfoHttp;
 // wall-clock time: SNTP over the STA link, or set by the host, {"T":155} (project addition).
 #include "ntp_time.h"
 
-// 30 s history of each sensor in ring buffers, {"T":156} (project addition).
+// sensors on or off, each in its own low-power mode, {"T":156} (project addition).
+#include "sensor_sleep.h"
+
+// firmware update over Wi-Fi, {"T":157} and POST /update (project addition).
+#include "ota_update.h"
+
+// 30 s history of each sensor in ring buffers, {"T":158} (project addition).
 #include "sensor_hist.h"
 
 // functions for uart json ctrl.
@@ -223,6 +229,7 @@ void setup() {
   screenLine_3 = "WiFi init";
   oled_update();
   if(InfoPrint == 1){Serial.println("WiFi init.");}
+  otaSetup();             // project: update key from NVS; is this build on trial after an update (ota_update.h)
   ntpSetup();             // project: time server and time zone from NVS (ntp_time.h); SNTP starts in loop()
   initWifi();
 
@@ -298,7 +305,9 @@ void loop() {
   sensorPoll();
   eyesAnimTick();
   eyesEmoteLoop();
+  sensorSleepLoop();      // project: the eyes' wind-down before sleep, {"T":156} (sensor_sleep.h)
   ntpTick();              // project: starts SNTP once the STA link is up (ntp_time.h)
+  otaLoop();              // project: accepts a build on trial, or rolls it back (ota_update.h)
 
   if (baseFeedbackFlow) {
     baseInfoFeedback();

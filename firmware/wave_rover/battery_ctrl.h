@@ -18,7 +18,12 @@ void ina219_init(){
   ina219.setShuntSizeInOhms(0.01); // used in INA219.
 }
 
+// project: switched off with {"T":156,"ina":0} (sensor_sleep.h): the INA219 is in power-down mode and not read, so
+// the voltage, current and power stay at their last readings.
+bool inaOff = false;
+
 void inaDataUpdate(){
+  if (inaOff) { return; }
   shuntVoltage_mV = ina219.getShuntVoltage_mV();
   busVoltage_V = ina219.getBusVoltage_V();
   current_mA = ina219.getCurrent_mA();

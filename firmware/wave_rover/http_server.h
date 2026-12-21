@@ -7,7 +7,7 @@ void handleRoot(){
   server.send(200, "text/html", index_html); //Send web page
 }
 
-// project: chunked body for the T:156 sensor history (sensor_hist.h), too big to build as a JsonDocument.
+// project: chunked body for the T:158 sensor history (sensor_hist.h), too big to build as a JsonDocument.
 class HttpChunkOut : public Print {
  public:
   size_t write(uint8_t c) override {
@@ -38,7 +38,7 @@ void webCtrlServer(){
     projHttp = true;
     jsonCmdReceiveHandler();
     projHttp = false;
-    if (histReq.pending) {    // project: T:156 streams its reply here (sensor_hist.h)
+    if (histReq.pending) {    // project: T:158 streams its reply here (sensor_hist.h)
       histReq.pending = false;
       server.setContentLength(CONTENT_LENGTH_UNKNOWN);
       server.send(200, "text/plain", "");
@@ -55,6 +55,8 @@ void webCtrlServer(){
     jsonInfoHttp.clear();
     jsonCmdReceive.clear();
   });
+
+  otaRegister(server);   // project: POST /update, firmware over Wi-Fi (ota_update.h)
 
   // Start server
   server.begin();

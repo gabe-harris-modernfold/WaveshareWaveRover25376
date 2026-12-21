@@ -6,16 +6,16 @@
 // fixed number of readings (HIST_CAP_*): at a poller interval shorter than HIST_WIN_MS / cap the ring fills before
 // 30 s and the window is shorter ("span" in the summary says how long it really is).
 //
-// Command: {"T":156}                         summary of every sensor
-//          {"T":156,"s":"tof"}               readings of one sensor: tof, amg, as, rad or imu, oldest first
-//          {"T":156,"s":"tof","since":t}     only readings with board time > t (ms, from an earlier reply's rows)
-//          {"T":156,"s":"tof","n":k}         at most k readings; "more":1 says there are newer ones to page through
-//          {"T":156,"clr":1}                 empty every ring (then the summary)
-// Summary: {"T":1015,"win":30000,"now":ms,["utc":s.ms,]
+// Command: {"T":158}                         summary of every sensor
+//          {"T":158,"s":"tof"}               readings of one sensor: tof, amg, as, rad or imu, oldest first
+//          {"T":158,"s":"tof","since":t}     only readings with board time > t (ms, from an earlier reply's rows)
+//          {"T":158,"s":"tof","n":k}         at most k readings; "more":1 says there are newer ones to page through
+//          {"T":158,"clr":1}                 empty every ring (then the summary)
+// Summary: {"T":1017,"win":30000,"now":ms,["utc":s.ms,]
 //           "s":{"tof":{"n":k,"cap":160,"iv":ms,"span":ms,"age":ms},...}}
 //          n readings in the window, cap ring size, iv poller interval (0 off), span oldest to newest in the window,
 //          age of the newest (-1 when n is 0).
-// Readings: {"T":1015,"s":"tof","now":ms,["utc":s.ms,]"cols":[...],"n":k,"more":0|1,"rows":[[t,...],...]}
+// Readings: {"T":1017,"s":"tof","now":ms,["utc":s.ms,]"cols":[...],"n":k,"more":0|1,"rows":[[t,...],...]}
 //          t is the board's millis() when the reading came in. Wall time of a row = utc - (now - t) / 1000 once the
 //          clock is valid ("utc" is left out before that). Columns per sensor:
 //            tof  [t, [64 distances, mm]]                    as T:1007 "d"
@@ -23,7 +23,7 @@
 //            as   [t, g, F1..F8, clr, nir, sat]              as T:1009 (raw counts)
 //            rad  [t, mode, run, pres, n, range, speed, energy]   as T:1010; fields the mode does not have are null
 //            imu  [t, r, p, y, ax, ay, az, gx, gy, gz, mx, my, mz] as T:1002 (deg, mg, deg/s, uT)
-//          Errors: {"T":1015,"ok":0,"err":"..."}.
+//          Errors: {"T":1017,"ok":0,"err":"..."}.
 // Size: a full 30 s of tof or amg at 200 ms is about 40 kB of JSON. Over HTTP (/js) the reply is streamed in chunks,
 // whole window by default. Over serial every byte blocks loop() (115200 baud, about 11.5 kB/s), so a serial request
 // without "n" gets at most HIST_SERIAL_N_* readings (about 2 kB, under 0.2 s); page with "since".

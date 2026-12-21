@@ -26,6 +26,7 @@ uint8_t asCfg0 = 0;       // CFG0 (0xA9) with the register-bank bit clear, read 
 uint8_t asLedMa = 0;      // LED current last written: 0 = off, 0xFF = not known (a write failed)
 bool asLedArmed = false;  // CONFIG.LED_SEL set since the last init
 bool asLedBusy = false;   // a light pattern is playing: the poller does not start a reading (sensor_poll.h)
+bool asOff = false;       // switched off with {"T":156,"as":0} (sensor_sleep.h): PON clear, LEDs off, not read
 
 bool asWrite(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(AS7341_ADDR);
@@ -85,6 +86,7 @@ int as7341Init() {
 bool asLedSet(uint8_t mA) {
   if (mA > AS_LED_MAX_MA) { mA = AS_LED_MAX_MA; }
   if (mA && mA < 4) { mA = 4; }
+  if (asOff) { return mA == 0; }                   // switched off: the LEDs are already off, and stay off
   if (!as7341Ready && as7341Init() != 0) { asLedMa = 0xFF; return false; }
   bool ok = asWrite(0xA9, asCfg0 | 0x10);
   if (ok && mA && !asLedArmed) { ok = asSetBits(0x70, 0x08, true); asLedArmed = ok; }
@@ -229,6 +231,7 @@ void as7341Quiesce() {
 }
 
 void as7341Feedback(int gain, int led) {
+  if (asOff) { projReply("{\"T\":1009,\"ok\":0,\"err\":-7}"); return; }    // switched off (T:156)
   as7341Quiesce();
   int err = 0;
   if (!as7341Ready) { err = as7341Init(); }

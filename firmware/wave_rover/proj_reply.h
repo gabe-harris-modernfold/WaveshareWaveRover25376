@@ -2,7 +2,7 @@
 // Each reply goes out as one JSON line on Serial and is also copied into jsonInfoHttp, so a command sent over HTTP
 // (/js?json=...) gets the same reply as its body. The vendor commands fill jsonInfoHttp themselves.
 
-// True while the /js handler runs a command, so a command with a large reply (T:156) can leave it to the handler to
+// True while the /js handler runs a command, so a command with a large reply (T:158) can leave it to the handler to
 // stream instead of printing it on Serial.
 bool projHttp = false;
 

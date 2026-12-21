@@ -4,7 +4,9 @@
 //          Keys left out keep their value; {"T":152} alone only reports.
 //          Minimums: tof 100, amg 100 (the array runs at 10 fps), as 200 (two 50 ms integrations), rad 50; max 60000.
 // Reply:   {"T":1012,"tof":ms,"amg":ms,"as":ms,"rad":ms,"fb":0|1,"fbms":n,"present":["tof",...],
-//           "reads":{"tof":n,...},"errs":{"tof":n,...}}
+//           "reads":{"tof":n,...},"errs":{"tof":n,...},"off":["amg",...]}
+//          "off" (only when one is) lists the sensors switched off with {"T":156} (sensor_sleep.h): the poller skips
+//          them but keeps their interval, so switching one back on resumes its reads.
 //          "fb" is whether T:1001 is streaming ({"T":131,"cmd":1}) and "fbms" its extra delay ({"T":142,"cmd":ms}):
 //          the readings only leave the board inside T:1001. "present" comes from the bus-scan presence map.
 // T:1001:  each new reading rides once in the next T:1001, as an object under the sensor's key, with the same fields
@@ -49,6 +51,17 @@ bool spIdle(uint8_t s) {
   }
 }
 
+// Switched off with {"T":156} (sensor_sleep.h): the poller leaves the sensor alone and keeps its interval, so
+// switching it back on resumes the reads. The ToF has no off switch.
+bool spOff(uint8_t s) {
+  switch (s) {
+  case SP_AMG: return amgOff;
+  case SP_AS:  return asOff;
+  case SP_RAD: return radOff;
+  default:     return false;
+  }
+}
+
 int spStep(uint8_t s, bool due) {
   switch (s) {
   case SP_TOF: return tofStep(due);
@@ -77,6 +90,7 @@ void sensorPoll() {
     uint32_t now = millis();
     bool due = idle && ((sp[s].interval && (int32_t)(now - sp[s].nextDue) >= 0) || sp[s].warm);
     if (s == SP_AS && asLedBusy) { due = false; }        // a light flash is playing: read when it is over
+    if (spOff(s)) { due = false; }                       // switched off (T:156)
     if (idle && !due) { continue; }                      // nothing to do: give the turn to the next sensor
     if (due) { sp[s].nextDue = now + sp[s].interval; }   // start to start
     int r = spStep(s, due);
@@ -103,7 +117,18 @@ void sensorPollWarmBoot() {
 }
 
 // Called from baseInfoFeedback() (ugv_advance.h) just before T:1001 is serialised.
+// "off" (only when one is): the sensors switched off with {"T":156} (sensor_sleep.h). For "imu" and "ina" it means
+// r/p/y and v in this frame are frozen at their last readings.
 void sensorStreamAppend(JsonDocument& doc) {
+  if (amgOff || asOff || radOff || imuOff || inaOff || oledOff) {
+    JsonArray off = doc["off"].to<JsonArray>();
+    if (amgOff)  { off.add("amg"); }
+    if (asOff)   { off.add("as"); }
+    if (radOff)  { off.add("rad"); }
+    if (imuOff)  { off.add("imu"); }
+    if (inaOff)  { off.add("ina"); }
+    if (oledOff) { off.add("oled"); }
+  }
   for (uint8_t s = 0; s < SP_N; s++) {
     if (sp[s].fresh) {
       spFill(s, doc[SP_KEY[s]].to<JsonObject>());
@@ -134,6 +159,12 @@ void sensorStreamConfig(JsonDocument& cmd) {
   doc["fbms"] = feedbackFlowExtraDelay;
   JsonArray pres = doc["present"].to<JsonArray>();
   for (uint8_t s = 0; s < SP_N; s++) { if (i2cPresent(SP_ADDR[s])) { pres.add(SP_KEY[s]); } }
+  bool anyOff = false;
+  for (uint8_t s = 0; s < SP_N; s++) { if (spOff(s)) { anyOff = true; } }
+  if (anyOff) {
+    JsonArray off = doc["off"].to<JsonArray>();
+    for (uint8_t s = 0; s < SP_N; s++) { if (spOff(s)) { off.add(SP_KEY[s]); } }
+  }
   JsonObject reads = doc["reads"].to<JsonObject>();
   JsonObject errs = doc["errs"].to<JsonObject>();
   for (uint8_t s = 0; s < SP_N; s++) { reads[SP_KEY[s]] = sp[s].reads; errs[SP_KEY[s]] = sp[s].errors; }

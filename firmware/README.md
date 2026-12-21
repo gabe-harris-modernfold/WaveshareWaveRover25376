@@ -6,7 +6,7 @@ Vendor procedure and the factory image: [docs/subsystems/firmware/README.md](../
 | Path | What |
 |---|---|
 | `wave_rover/` | Working copy of the vendor v0.9 sketch (`wave_rover.ino`). **Edit this one.** `reference/vendor-code/` stays pristine |
-| `tools/` | `setup`, `build`, `flash`, `monitor`, `backup`, `restore` scripts (PowerShell) |
+| `tools/` | `setup`, `build`, `flash`, `ota`, `monitor`, `backup`, `restore` scripts (PowerShell); `ota.py` updates over Wi-Fi |
 | `libraries.txt` | Library Manager libraries and versions |
 | `.arduino/` | Local ESP32 core 2.0.11 and libraries (git-ignored, created by `setup.ps1`) |
 | `build/`, `backups/` | Compile output and full-flash dumps (git-ignored) |
@@ -23,6 +23,7 @@ install and cannot pick up ESP32 core 3.x (which breaks the vendor code). Target
   API parity against the shipped firmware: 13 of 13 probes pass. `T:1002` adds `imu_temp`, and the `T:131` stream runs at 108 Hz instead of 79 (shorter floats).
   Details: [firmware parity](../docs/subsystems/firmware/README.md#api-parity-project-build-vs-shipped-firmware-2026-12-17).
 - ⚠️ `restore.ps1` and `monitor.ps1` are not tested on hardware yet.
+- ✅ 2026-12-21: [update over Wi-Fi](#update-over-wi-fi) verified on the unit (COM3 for the one-time USB flash and key, then 192.168.4.106 on the home Wi-Fi, USB power only so `--low`). A 1,095,664-byte build was written in 3.6 s and confirmed running and accepted 16 s after the push started. A push without `--low` (0.62 V) and one with a wrong key were both refused, with the rover still on its old build and not rebooted. A build on trial rolled back when the board was reset before accepting it. Results: [OTA test](#ota-test-on-the-unit-2026-12-21).
 
 ## Workflow
 
@@ -34,6 +35,7 @@ Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to 
 .\firmware\tools\build.ps1      # compile only
 .\firmware\tools\flash.ps1      # build, back up the board's current flash the first time, upload
 .\firmware\tools\monitor.ps1    # serial monitor at 115200; send {"T":130}
+.\firmware\tools\ota.ps1        # build and send over Wi-Fi (after the one-time setup below)
 ```
 
 - `flash.ps1` finds the CP210x port itself. Pass `-Port COM5` to override, `-NoBuild` to skip compiling, `-SkipBackup` to skip the backup.
@@ -44,6 +46,67 @@ Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to 
 - `backup.ps1` saves the full 4 MB flash to `backups/` (stock firmware plus LittleFS). `restore.ps1` writes the newest one back. The backup is the quickest way back to stock without the factory download.
 - Backups can contain WiFi credentials, so they are not committed.
 - **Power:** a USB-only board runs the ESP32 but not the motors. For motor tests, also power the board from the UPS/battery and keep the wheels off the ground.
+
+## Update over Wi-Fi
+
+Once the rover runs a build with the update code (`ota_update.h`) and has a key, every later build can go over the
+home Wi-Fi instead of USB. Uploads go to `POST /update` on the rover's existing web server (port 80). The image goes
+into the app slot that is not running (the default partition table has two, 1.25 MB each), so a cut transfer leaves
+the running firmware as it was.
+
+One-time setup, over USB:
+
+```powershell
+.\firmware\tools\flash.ps1                                  # a build with the update code
+python firmware/tools/wifi_join.py --port COM3              # if the rover is not on the home Wi-Fi yet
+python firmware/tools/ota.py setkey --port COM3 --host <ip> # give it an update key
+```
+
+Then, for every change:
+
+```powershell
+.\firmware\tools\ota.ps1 -RoverHost <ip>     # -RoverHost only the first time; it is remembered
+python firmware/tools/ota.py status          # build, slot, trial state
+```
+
+- **Key:** 32 random bytes in `~/.wave_rover/ota_key` on the PC (outside the repo, never printed) and in the rover's
+  NVS (namespace `ota`; `{"T":604}` wipes it). It can only be set over USB serial. Each upload is signed with it
+  (HMAC-SHA256 over a one-time nonce, the length and the SHA-256 of the image), so the key itself never goes over
+  Wi-Fi. `setkey` reuses the existing key, so one key serves several rovers; `--new` makes a fresh one.
+- **Refused:** over the rover's own access point (UGV: its vendor password is published), while a drive command
+  is in force (the tool sends a stop first), below 10.0 V on the INA219 (`--low` / `-Low` overrides it for bench power
+  without cells; on USB power alone use `flash.ps1`), an image bigger than the slot, or a wrong signature or SHA-256.
+- **During the upload** (3.6 s for 1.1 MB on the unit; about 16 s from push to the new build accepted) `loop()` is blocked: the motors are stopped first, and the
+  eyes, OLED, serial and the Deck's link all pause. The rover then reboots.
+- **Rollback:** a new build stays on trial until `ota.py` sees it running and accepts it (`{"T":157,"ok":1}`), or
+  its home Wi-Fi link has been up for 30 s. If it resets before then (crash, watchdog, a power cycle), the bootloader
+  starts the previous build (verified on the unit 2026-12-21, reset during the trial); if it never reaches the home
+  network, it rolls itself back after 3 min (⚠️ not tried).
+- **Proof of what runs:** `build.ps1` writes `wave_rover/build_id.h` (git commit, `+` for uncommitted edits in
+  `wave_rover/`; git-ignored). `{"T":157}` reports it with the start of the ELF SHA-256, which `ota.py` compares with
+  the build it sent.
+- **Still needs USB:** the first build with the update code, a different partition table (when the image outgrows
+  1.25 MB, the `min_spiffs` layout gives 1.9 MB slots but resets LittleFS, the Wi-Fi settings included), the
+  bootloader, and a build that breaks before it can roll back.
+- If the PC cannot reach the rover's address but the Deck can, the update has to be sent from the Deck instead: not
+  built yet.
+- A refused upload is only answered after the whole image has been sent (the web server reads the body first), so a
+  refusal takes as long as an upload and the rover's `loop()` pauses for it too.
+
+### OTA test on the unit (2026-12-21)
+
+Rover on USB power only (INA219 0.62 V), on the home Wi-Fi at 192.168.4.106; PC on the same network.
+
+| Step | Result |
+|---|---|
+| `flash.ps1 -Port COM3` (first build with the update code) | 1,095,968 bytes at 0x10000, hash verified; boots on `app0`, state `undef` |
+| `ota.py setkey --port COM3 --host 192.168.4.106` | key saved; `{"T":157}` answers over Wi-Fi with `key` 1, `sta` 1 |
+| `ota.py push` (no `--low`) | refused: `battery 0.62 V below 10.0 V`; no reboot |
+| `ota.py push --low` with a different key | refused: `signature does not match the key`; no reboot (`up` 160 s) |
+| `ota.py push --low` (new build, 1,095,664 bytes) | written in 3.6 s; rover back and accepted 16 s after the start, on `app1`, state `valid`, ELF hash matching the build sent |
+| `ota.py push --low --force --no-accept`, then the board reset over USB (RTS) about a second after it answered | written to `app0` in 6.0 s and booted there, state `pending`; after the reset it came back on `app1`, state `valid`: the bootloader rolled the build on trial back |
+
+Not tried: the 3 min self-rollback when a new build never reaches the home network, and the refusal on the rover's own access point.
 
 ## WiFi config
 
@@ -70,6 +133,8 @@ firmware mounts LittleFS with auto-format, so a missing file is not fatal.
 | `No CP210x serial port found` | Use the middle USB-C, a data cable, and the CP210x driver. Check `arduino-cli board list` |
 | Upload fails at 921600 | Edit `UploadSpeed=` in `tools/env.ps1` to 115200 |
 | `Failed to connect to ESP32` | Hold BOOT, tap EN, release BOOT, then retry |
+| `ota.py`: `no T:1016 reply` | The rover runs a build without the update code: flash once over USB |
+| `ota.py`: `only over the home network` | Use the rover's home-network address (OLED `ST:<ip>`), not 192.168.4.1 on its own access point |
 | `ledcSetup was not declared` | Wrong core. Run `setup.ps1` and check `arduino-cli core list` shows 2.0.11 |
 | Library `X.h` not found | Add it to `libraries.txt` and rerun `setup.ps1` |
 | `build.ps1` stops at the first ArduinoJson deprecation warning | You redirected stderr (`2>&1`). In Windows PowerShell 5.1 that turns warnings into errors under the script's `ErrorActionPreference = 'Stop'`. Run it without the redirect |

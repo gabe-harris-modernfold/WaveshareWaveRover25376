@@ -1,6 +1,7 @@
 // <<<<<<<<<<=== === ===SSD1306: 0x3C=== === ===>>>>>>>>>>
 // 0.91inch OLED
 bool screenDefaultMode = true;
+bool oledOff = false;   // project: panel switched off with {"T":156,"oled":0} (sensor_sleep.h)
 
 unsigned long currentTimeMillis = millis();
 unsigned long lastTimeMillis = millis();

@@ -10,6 +10,7 @@ Consolidated from the [community field review](references/community-field-review
 | Won't turn with payload | Stall torque 0.7 kg·cm | Reduce mass, lower the CG, fit higher-torque or encoder motors |
 | Stalls on carpet / below full throttle with a Jetson | Same | Lighter host; smooth floors |
 | Robot veers | Motor mismatch | `{"T":138,"L":0.98,"R":1}` then `{"T":140}` |
+| Gyro `gz` shows lone ±16 dps spikes while parked (about 1 sample in 20 at 10 Hz polling, 2026-12-20) | ±16 dps = 256 LSB at ±2048 dps: a high byte changing between the two bytes of `readWord_reg` ⚠️ not proved; the fused yaw takes them in | The Rover Deck's link filters them near rest (`deck/gyro_filter.py`, also used by the trial replay; the tracker also needs two distinct gyro samples before it counts a turn); the trial scorer uses `human_trials.despike_gz`. Firmware fix, not made: read the six gyro bytes in one burst |
 | 40-pin UART garbled or one-way | Pi console on UART, baud / framing, shared UART0 | Disable the console; use USB-C CP2102; Jetson: enable RTS/CTS or use USB |
 | UPS squeal / 5 V latches off with a Jetson | SY8286 5 V overload | Power the Jetson from the battery rail; pull the cells to reset |
 | Rover only runs while charging | Protection tripped / dead cell | Measure the cells; press BOOT; replace the cell |

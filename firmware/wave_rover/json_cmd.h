@@ -45,9 +45,9 @@
 #define FEEDBACK_NTP 1014
 
 // 30 s sensor history: summary, or the readings of one sensor (project addition, see sensor_hist.h)
-// {"T":1015,"win":30000,"now":123456,"s":{"tof":{"n":150,"cap":160,"iv":200,"span":29800,"age":120},...}}
-// {"T":1015,"s":"tof","now":123456,"cols":["t","d"],"n":150,"more":0,"rows":[[93656,[64 mm]],...]}
-#define FEEDBACK_SENSOR_HIST 1015
+// {"T":1017,"win":30000,"now":123456,"s":{"tof":{"n":150,"cap":160,"iv":200,"span":29800,"age":120},...}}
+// {"T":1017,"s":"tof","now":123456,"cols":["t","d"],"n":150,"more":0,"rows":[[93656,[64 mm]],...]}
+#define FEEDBACK_SENSOR_HIST 1017
 
 
 
@@ -437,9 +437,17 @@
 // {"T":155}  {"T":155,"srv":"pool.ntp.org"}  {"T":155,"tz":"UTC0"}  {"T":155,"on":0}  {"T":155,"epoch":1766234567.25}  {"T":155,"sync":1}
 #define CMD_NTP_TIME 155
 
+// Sensors on or off, each in its own low-power mode; 0 off, 1 on (project addition, see sensor_sleep.h)
+// {"T":156}  {"T":156,"amg":0,"as":0,"rad":0,"oled":0,"imu":0,"ina":0}
+#define CMD_SENSOR_POWER 156
+
+// Firmware update over Wi-Fi: status, nonce, accept, update key (project addition, see ota_update.h)
+// {"T":157}  {"T":157,"nonce":1}  {"T":157,"ok":1}  {"T":157,"key":"<64 hex>"} (USB serial only)
+#define CMD_OTA 157
+
 // 30 s history of each sensor, read by sensor (project addition, see sensor_hist.h)
-// {"T":156}  {"T":156,"s":"tof"}  {"T":156,"s":"imu","since":123456,"n":50}  {"T":156,"clr":1}
-#define CMD_SENSOR_HIST 156
+// {"T":158}  {"T":158,"s":"tof"}  {"T":158,"s":"imu","since":123456,"n":50}  {"T":158,"clr":1}
+#define CMD_SENSOR_HIST 158
 
 
 // append a new step at the end of the mission, using the step input.

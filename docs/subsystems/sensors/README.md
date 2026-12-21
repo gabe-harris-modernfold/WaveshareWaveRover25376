@@ -242,7 +242,7 @@ sink: off, or 4 to 20 mA in 2 mA steps (LED register 0x74: bit 7 on, bits 6:0 = 
 the LDR pin to that register; both are in the 0x60–0x74 bank behind CFG0 0xA9 bit 4;
 [datasheet](../../../hardware/datasheets/AS7341_amsOSRAM.pdf) register tables). 20 mA is the firmware's limit
 (`AS_LED_MAX_MA`). Two users: `{"T":149,"led":8}` lights the LEDs for that one reading (the floor-colour use), and the
-eyes' auto emote plays short [light flashes](../payloads/jd-rgb-eyes.md#emote-engine-20-animated-emotes-2026-12-20) on
+eyes' auto emote plays short [light flashes](../payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20) on
 them. Readings without `"led"` are always taken with the LEDs off. Whether this board's two LEDs hang on the LDR pin
 is still unverified ⚠️; a lit reading against a dark one will show it.
 
@@ -430,6 +430,57 @@ delay with `T:142` (open question 20). The per-sensor commands (`T:146`, `T:149`
 the poller runs. An 8×8 ToF frame took 86 ms round trip once the mode was set (the first `T:146` after boot took 8.7 s
 including the mode change; since 2026-12-20 that only happens after a power cycle, see the SEN0628 notes above).
 Over HTTP, `T:152` returns its `T:1012` reply as the body (2026-12-20).
+
+## Switching sensors off (project firmware, 2026-12-20)
+
+`firmware/wave_rover/sensor_sleep.h`: `{"T":156,"amg":0,"as":0,"rad":0,"oled":0,"imu":0,"ina":0}` puts each chip on
+the ESP32 bus into its own low-power mode (any subset; 1 switches it back on, `{"T":156}` only reports) → `T:1015`.
+**Sleep mode:** `{"T":156,"all":0}` switches every key below off at once, the JD eyes included (`"all":1` wakes them
+all; a key given with it wins, e.g. `"ina":1` keeps the battery voltage coming). Only the ToF keeps running.
+From Python: `commands.sensor_power(amg=False, as7341=False)` (`None` keeps a chip's state, no arguments only
+reports) and `commands.sleep_mode()` / `sleep_mode(False)` / `sleep_mode(ina=True)` (`core/wave_rover/commands.py`).
+None of them has its own power switch: everything on P1 shares the driver board's 3.3 V through the passive splitter,
+and the IMU and INA219 are on the board. So "off" is the chip's sleep mode, not zero current; to cut a P1 sensor
+completely, unplug its lead.
+
+| Key | Chip | Off | Current, on → off (datasheet) |
+|---|---|---|---|
+| `amg` | AMG8833 | Sleep mode (PCTL 0x10); on again: normal mode, 50 ms, then the full start-up on the next read | 4.5 mA → 0.2 mA |
+| `as` | AS7341 | White LEDs off, ENABLE = 0 (PON clear); no emote light flashes while off | 300 µA max → < 5 µA |
+| `rad` | SEN0610 C4001 | Stop (CTRL0 0x33), not saved to the module | not published ⚠️ |
+| `oled` | SSD1306 | Display off + charge pump off; the firmware keeps drawing into its RAM | module not measured ⚠️ |
+| `imu` | QMI8658C + AK09918C | Accel + gyro disabled, magnetometer power-down; all IMU values freeze (fused angles, the Deck's gyro, auto emote's picked-up detection) | not measured ⚠️ |
+| `ina` | INA219 (0x42) | Power-down mode; `v` freezes | ≈ 1 mA → 6 µA |
+| `eyes` | JD eyes (0x50) | A wind-down first (owner: "an emote a few times indicating it is tired"): *tired*, *sleepy*, *tired*, *sleepy*, *asleep*, about 12 s, the reply's `wind` counting it down; then the emote engine off and all 18 LEDs dark, as `T:154` `"on":0`. A `T:154` emote or switch, a raw eyes command or `"eyes":1` stops the wind-down and leaves them on. With the engine already off (a raw `T:147`/`148`/`153` picture) they go dark at once. The chip has no sleep mode; any eyes command lights them again. Not in the `off` lists: `T:1013` `on` says it | the LEDs' share, not measured ⚠️ |
+| `tof` | SEN0628 | **Refused**: no low-power command is known in the DFRobot protocol. It ranges all the time (< 80 mA, the largest load on P1) | n/a |
+
+While off, a sensor is never read: its own command replies `err` −7, the `T:152` poller skips it but keeps its interval
+(switching it on resumes the reads), and `T:1001` and `T:1012` carry `off` with its key. The state is RAM only; a reset
+switches everything on again.
+
+**Tried on the unit (2026-12-20, ESP32 on USB power, test script over COM3).** With all six switched off at once
+(`ok` 1) and back on (`ok` 1):
+- `T:149`, `T:150` and `T:151` replied `"ok":0,"err":-7`, and the poller's read counts for amg, as and rad stayed put
+  for 3 s at 200–1000 ms intervals. The ToF kept going.
+- In `T:1001`, `r`/`p`/`y` and `v` stayed exactly the same, and `off` listed all six.
+- `"tof":0` was refused (`fail:["tof"]`). Switching a sensor off again when it is already off answered `ok` 1.
+- After switching on, the AMG8833 sent a full frame (thermistor 78.2 °F), the AS7341 read as before, the radar was
+  running with a target, the IMU angles moved again and `v` changed. The poller counts rose again within 1 s.
+- All 9 chips (0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x42, 0x50, 0x69, 0x6B) answered the bus scan before, while off and after.
+
+Not checked: the current each switch saves ⚠️ (nothing measured; the figures above are datasheet values), whether
+the OLED goes dark (nobody was watching it) ⚠️, and a switch-on after a long sleep ⚠️ (this one lasted about 10 s).
+
+**Eyes and sleep mode, tried on the unit (2026-12-20).** `"all":0` answered `ok` 1 with all seven at 0 and `T:1013`
+`on` 0; `"eyes":0` again answered `ok`; `"all":1` brought all seven back (`T:1013` `on` 1, the AS7341 read again);
+`"all":0,"ina":1` left only the INA219 on. The rover was left asleep and still was 8 s later (the Deck was
+connected and did not relight the eyes). That the LEDs really went dark was seen by the owner only before this build,
+with `T:154` `"on":0`, the same steps ⚠️.
+
+**Wind-down, tried on the unit (2026-12-20).** Read back from `T:1013` every 0.3 s: *tired* at 0.1 s, *sleepy* 2.7 s,
+*tired* 4.9 s, *sleepy* 7.4 s, *asleep* 9.6 s, dark (`on` 0) by 12.5 s; the `T:1015` reply said `wind` 12400. Woken
+after: back to auto emote (*calm*, idle). `"eyes":1` at 3 s and a `T:154` *happy* at 2 s each stopped it, and the eyes
+were still on 12–13 s later. How the emotes look while winding down was not watched ⚠️.
 
 ## DFRobot HUSKYLENS 2 AI vision sensor (owned, part of the robot)
 

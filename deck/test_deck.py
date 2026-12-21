@@ -1769,11 +1769,11 @@ def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
         assert wait(lambda: faces()[-1] == {"T": 154, "e": 1, "auto": 0})
         assert app.control_rows()[rows["face"]][1] == "CALM"
         app.on_hat(-1, 0), app.on_hat(-1, 0)                           # left twice: AUTO, then round to the last one
-        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 20, "auto": 0}])
-        assert app.control_rows()[rows["face"]][1] == "DETERMINED"
+        assert wait(lambda: faces()[-2:] == [{"T": 154, "auto": 1}, {"T": 154, "e": 21, "auto": 0}])
+        assert app.control_rows()[rows["face"]][1] == "ALARMED"
         assert app.tap(1000, rd.ROW_Y0 + rows["face"] * rd.ROW_DY + 20)    # a tap on the row: the next one, AUTO again
         assert app.emote == 0 and wait(lambda: faces()[-1] == {"T": 154, "auto": 1})
-        assert len(rd.FACES) == 21 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
+        assert len(rd.FACES) == 22 and rd.ROW_Y0 + len(app.control_rows()) * rd.ROW_DY <= 760   # the rows fit the panel
         assert app.drive == (0.0, 0.0) and last_drive(tr) in (None, (0.0, 0.0))    # the face never drives
         app.mode = "settings"
         n = len(faces())
@@ -1782,6 +1782,16 @@ def test_dpad_left_right_picks_the_face_and_auto_is_the_default():
         assert len(faces()) == n and app.emote == 0
     finally:
         link.close()
+
+
+def test_link_takes_torn_gyro_reads_out_of_the_turn_count():
+    """Lone +-16 dps gz spikes (seen parked, 2026-12-20) must not reach the turn count, the compass or the tracker."""
+    link = rd.Link(lambda: None)
+    for g in (-0.6, -0.3, -0.9, 15.1, -0.9, -1.0, -0.6, 14.9, -0.5, -16.5, -0.6, -0.5):
+        link._on_feedback({"T": 1002, "gz": g, "mx": 1, "my": 1})
+        time.sleep(0.01)
+    assert link.gyro_filter.torn == 3 and abs(link.gz) < 1.0
+    assert abs(link.turned) < 0.2, link.turned                 # raw, the three spikes alone would add about 0.5 degree here
 
 
 if __name__ == "__main__":

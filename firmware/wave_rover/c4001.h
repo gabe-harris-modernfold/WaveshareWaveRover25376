@@ -26,6 +26,8 @@
 
 #define C4001_ADDR 0x2A
 
+bool radOff = false;   // switched off with {"T":156,"rad":0} (sensor_sleep.h): stopped (CTRL0 0x33), not read
+
 bool c4001ReadBytes(uint8_t reg, uint8_t* buf, uint8_t n) {
   Wire.beginTransmission(C4001_ADDR);
   Wire.write(reg);
@@ -169,6 +171,7 @@ int c4001WriteCfg(JsonDocument& cmd, int mode) {
 }
 
 void c4001Feedback(JsonDocument& cmd) {
+  if (radOff) { projReply("{\"T\":1010,\"ok\":0,\"err\":-7}"); return; }   // switched off (T:156)
   int wantMode = cmd["m"] | -1;
   c4001Quiesce();
   int st = c4001Status();

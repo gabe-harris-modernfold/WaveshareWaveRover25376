@@ -1,4 +1,4 @@
-// JD RGB Eyes emote engine: 20 procedural emotes that blend into each other. Project addition, see CHANGES.md.
+// JD RGB Eyes emote engine: 21 procedural emotes that blend into each other. Project addition, see CHANGES.md.
 //
 // This file is plain C++ (no Arduino calls), so the PC simulator (firmware/eyes_sim) compiles the same code.
 // The Arduino side (timing, I2C writes, {"T":154}) is eyes_emote_ctrl.h.
@@ -6,8 +6,8 @@
 // How a face is made:
 //   An emote is not a list of frames. It is a POSE, a set of numbers: an eye shape (9 brightness values per eye), two
 //   colours, how much of a moving bright pupil there is, lid droop, breathing depth and rate, blink rate, and a
-//   weight for each of 12 effects (sparkle, orbit, sweep, heartbeat, tear, spiral, drain, flicker, zzz, ripple, wave,
-//   nodding off). Changing emote blends every one of those numbers from the old pose to the new one, so any emote
+//   weight for each of 13 effects (sparkle, orbit, sweep, heartbeat, tear, spiral, drain, flicker, zzz, ripple, wave,
+//   nodding off, alarm). Changing emote blends every one of those numbers from the old pose to the new one, so any emote
 //   fades into any other with no jump, and two effects overlap while one fades out and the other fades in.
 //   About half of the changes also blink at the midpoint, the way a face does.
 //   On top of the pose run parts that are random and never line up: gaze (saccades to random targets, eased by a
@@ -21,6 +21,9 @@
 // Auto emote (on at boot): emoAutoStep() picks the emote from what the rover is doing (see emoAutoStep).
 // Light flashes: six short patterns on the white LEDs of the AS7341 spectral board mark the moments auto emote
 //   notices (a bump, a hello, the link dropping). See "light flashes" below.
+// Picked up: while the rover is off the ground (lifted, carried, dropped) auto emote shows flashing red crosses
+//   ("alarmed") over everything else, and the moment it is set down again the AS7341 LEDs flash ("landing").
+//   See "picked up and set down" in emoAutoStep.
 //
 // Layout assumed (the same as tof_eyes.h, not fully checked on the unit): LEDs 0..8 are the eye on the viewer's left,
 // 9..17 the eye on the viewer's right, each row-major from the top-left as seen from the front.
@@ -33,7 +36,7 @@
 #include <math.h>
 #include <string.h>
 
-#define EMO_COUNT 20          // emote ids 1..20; 0 is "none" (dark)
+#define EMO_COUNT 21          // emote ids 1..21; 0 is "none" (dark)
 #define EMO_GAMMA 1.0f        // level = 7 * v^gamma. 1.0 = straight. Not tuned on the unit.
 #define EMO_PI 3.14159265f
 #define EMO_TICK_MS 40        // one engine step: 25 per second
@@ -42,16 +45,16 @@
 enum {
   EMO_NONE = 0, EMO_CALM, EMO_HAPPY, EMO_EXCITED, EMO_LOVE, EMO_CURIOUS, EMO_THINKING, EMO_SCANNING, EMO_FOCUSED,
   EMO_SURPRISED, EMO_STARTLED, EMO_WARY, EMO_FRUSTRATED, EMO_ANGRY, EMO_SAD, EMO_SLEEPY, EMO_ASLEEP, EMO_DIZZY,
-  EMO_TIRED, EMO_CONFUSED, EMO_DETERMINED
+  EMO_TIRED, EMO_CONFUSED, EMO_DETERMINED, EMO_ALARMED
 };
 
 static const char* const EMO_NAME[EMO_COUNT + 1] = {
   "none", "calm", "happy", "excited", "love", "curious", "thinking", "scanning", "focused", "surprised", "startled",
-  "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined"
+  "wary", "frustrated", "angry", "sad", "sleepy", "asleep", "dizzy", "tired", "confused", "determined", "alarmed"
 };
 
 enum { FX_SPARKLE, FX_ORBIT, FX_SWEEP, FX_HEART, FX_TEAR, FX_SPIRAL, FX_DRAIN, FX_FLICKER, FX_ZZZ, FX_PULSE, FX_WAVE,
-       FX_NOD, FX_N };
+       FX_NOD, FX_ALARM, FX_N };
 
 enum { G_GLANCE = 1, G_LOOK = 2, G_SQUINT = 4, G_WIDEN = 8, G_WINK = 16, G_ROLL = 32, G_NOD = 64, G_TILT = 128,
        G_SWELL = 256, G_MORPH = 512, G_SWAP = 1024 };
@@ -142,7 +145,7 @@ static void emoShape(EmoPose& p, const char* l, const char* r, bool flip) {
 
 #define EMO_RGB(dst, r, g, bl) do { (dst)[0] = (r); (dst)[1] = (g); (dst)[2] = (bl); } while (0)
 
-// The 20 emotes. variant picks one of the emote's shapes; flip mirrors the face.
+// The 21 emotes. variant picks one of the emote's shapes; flip mirrors the face.
 static void emoBuild(int id, int variant, bool flip, EmoPose& p, EmoMeta& m) {
   memset(&p, 0, sizeof(p));
   EMO_RGB(p.a, 1, 1, 1); EMO_RGB(p.b, 1, 1, 1);
@@ -293,6 +296,13 @@ static void emoBuild(int id, int variant, bool flip, EmoPose& p, EmoMeta& m) {
     p.fx[FX_PULSE] = 0.5f; p.fx[FX_WAVE] = 0.25f;
     m.gestureRate = 0.2f; m.fadeMs = 350; m.gestures = G_SQUINT | G_SWELL | G_NOD | G_MORPH;
     break;
+  case EMO_ALARMED:     // picked up: red crosses flashing, now together, now eye to eye, now stroke by stroke
+    L = "909090909";
+    EMO_RGB(p.a, 1.0f, 0.0f, 0.0f); EMO_RGB(p.b, 1.0f, 0.12f, 0.0f); p.colMix = 0.5f;
+    p.breathAmp = 0.0f; p.blinkRate = 0.0f; p.shimmer = 0.18f; p.spot = 0.0f; p.gazeRange = 0.0f; p.tempo = 1.4f;
+    p.fx[FX_ALARM] = 1.0f;
+    m.gestureRate = 0.0f; m.gestures = 0; m.fadeMs = 60; m.flash = 0.45f;
+    break;
   default:              // EMO_NONE: dark, nothing moving
     p.bright = 0.0f; p.blinkRate = 0.0f; p.breathAmp = 0.0f; p.shimmer = 0.0f;
     m.gestureRate = 0.0f; m.gestures = 0; m.fadeMs = 600;
@@ -333,6 +343,7 @@ struct EmoEngine {
   float pulseR, pulseT;
   float wavePh;
   float nodL, nodRate, nodPeak, nodT; uint8_t nodPhase;
+  float alPh, alModeT; uint8_t alMode, alDbl;
   float rgb[18][3];                  // the frame, 0..1
 };
 static EmoEngine emo;
@@ -722,6 +733,31 @@ static void emoTick(float dt) {
     }
     lidExtra = w * e.nodL;
   } else { e.nodL = 0; e.nodPhase = 0; }
+  // alarm: the shape flashes hard at about 3 Hz, its rate wandering, now and then a double flash. Which LEDs take turns
+  // changes every few seconds: the whole face, the two eyes in turn (like a level crossing), or the two strokes of
+  // each cross in turn. What is not lit keeps a dim ember, so the cross never quite goes out.
+  w = c.fx[FX_ALARM];
+  if (w > 0.01f) {
+    e.alModeT -= dt;
+    if (e.alModeT <= 0) {
+      float r = emoFrand();
+      e.alMode = (uint8_t)(r < 0.5f ? 0 : (r < 0.8f ? 1 : 2));
+      e.alModeT = emoRange(1.5f, 4.5f);
+    }
+    e.alPh += (2.6f + 1.2f * emoNoise(28, t * 0.35f)) * dt;
+    if (e.alPh >= 1.0f) { e.alPh -= floorf(e.alPh); e.alDbl = (uint8_t)(e.alMode == 0 && emoChance(0.18f)); }
+    float ph = e.alPh;
+    bool on = e.alDbl ? (ph < 0.2f || (ph >= 0.3f && ph < 0.5f)) : ph < 0.55f;
+    float hi = 1.0f - 0.38f * emoSmooth((on ? ph : ph - 0.55f) / 0.55f);   // a bright snap that sags
+    for (int i = 0; i < 18; i++) {
+      int eye = i / 9, row = (i % 9) / 3, col = i % 3;
+      bool lit;
+      if (e.alMode == 1) { lit = on == (eye == 0); }
+      else if (e.alMode == 2) { lit = row == 1 && col == 1 ? true : (on ? row == col : row == 2 - col); }
+      else { lit = on; }
+      mul[i] *= emoLerp(1.0f, lit ? hi : 0.12f, w);
+    }
+  }
 
   // ---- compose
   float colG = emoNoise(59, t * 0.17f);
@@ -802,14 +838,37 @@ static int emoPickWrites(const uint16_t* shown, const uint16_t* want, uint8_t* w
 // ---------------------------------------------------------------- IMU summary
 // Fed every loop() pass, read once per tick: a slow average of the accelerometer (which way is down), the biggest
 // jolt away from that average since the last tick, the running vibration level, and the peak turn rate.
+// For "picked up" also: how far each axis spread in the tick (from the sample before it, so a tick of one sample
+// still counts), and the longest unbroken run of samples with the total acceleration well above 1 g (lifted: pushed
+// up) or well below it (falling).
+#define EMO_LIFT_MG 100.0f         // |a| this far above its resting value...
+#define EMO_LIFT_S 0.10f           // ...without a break for this long: lifted. A bump rings both ways and is shorter.
+#define EMO_FALL_MG 400.0f         // |a| under this...
+#define EMO_FALL_S 0.06f           // ...for this long: falling (dropped or thrown)
+
 struct EmoImu {
   bool ok; float lx, ly, lz; float peak, vib, gyro; bool primed;
+  float gRef;                        // |a| at rest, mg: learned while still (about 980 after the boot offsets)
+  float px, py, pz;                  // the sample before
+  float lo[3], hi[3]; bool spanOpen; // this tick's spread per axis
+  float upRun, downRun, upMax, downMax;
 };
 static EmoImu emoImu;
 
 static void emoImuFeed(float axMg, float ayMg, float azMg, float gxD, float gyD, float gzD, float dt) {
   EmoImu& m = emoImu;
-  if (!m.primed) { m.lx = axMg; m.ly = ayMg; m.lz = azMg; m.primed = true; }
+  float mag = sqrtf(axMg * axMg + ayMg * ayMg + azMg * azMg);
+  if (!m.primed) { m.lx = axMg; m.ly = ayMg; m.lz = azMg; m.gRef = mag; m.px = axMg; m.py = ayMg; m.pz = azMg; m.primed = true; }
+  if (!m.spanOpen) {
+    m.lo[0] = m.hi[0] = m.px; m.lo[1] = m.hi[1] = m.py; m.lo[2] = m.hi[2] = m.pz; m.spanOpen = true;
+  }
+  float s3[3] = {axMg, ayMg, azMg};
+  for (int k = 0; k < 3; k++) { if (s3[k] < m.lo[k]) { m.lo[k] = s3[k]; } if (s3[k] > m.hi[k]) { m.hi[k] = s3[k]; } }
+  m.px = axMg; m.py = ayMg; m.pz = azMg;
+  m.upRun = mag > m.gRef + EMO_LIFT_MG ? m.upRun + dt : 0.0f;
+  m.downRun = mag < EMO_FALL_MG ? m.downRun + dt : 0.0f;
+  if (m.upRun > m.upMax) { m.upMax = m.upRun; }
+  if (m.downRun > m.downMax) { m.downMax = m.downRun; }
   float k = dt / (0.5f + dt);
   m.lx += (axMg - m.lx) * k; m.ly += (ayMg - m.ly) * k; m.lz += (azMg - m.lz) * k;
   float dx = axMg - m.lx, dy = ayMg - m.ly, dz = azMg - m.lz;
@@ -843,8 +902,9 @@ struct EmoAuto {
   uint8_t trans, transNext; float transLeft, transNextS; const char* transWhy;
   float idleS, moveS, spinS, blockedS, lowS, upsideS, tiltS, handledS, shakeS, movingAgo, lostS, bumpCool, bumpHeat;
   float personGoneS, fidgetT, cruiseT, bootS;
+  float heldS, stillS, contactS, tiltOffS, restX, restY, restZ;   // picked up and set down
   uint8_t cruiseMood;
-  bool linkLost, lowBatt, person, radWas, handledLatch, prevHb;
+  bool linkLost, lowBatt, person, radWas, handledLatch, prevHb, held, restOk;
   uint8_t shown;
 };
 static EmoAuto emoAuto;
@@ -856,12 +916,15 @@ static EmoAuto emoAuto;
 // A flash marks a moment, not a mood: it is asked for where emoAutoStep() detects an event (emoTransient) and
 // where a standing state that is news begins (link lost, low battery, asleep, upside down). Fidgets and the
 // everyday states (cruising, obstacle, idle) never flash.
+// The one exception is "landing": it fires the moment the rover is set down after being picked up, goes ahead of a
+// pattern playing or the dark gap after one, and is never refused for the budget (it still spends from it).
 // Limits: a pattern has at most three pulses, 0.6 s of dark follows every pattern, and auto flashes draw on a
 // budget (EMO_FLASH_BUDGET, one back every EMO_FLASH_REFILL_S), so there are never more than three flashes in any
 // second and a rough ride does not strobe. Each play varies its timing and levels a little.
-enum { FL_NONE = 0, FL_POP, FL_HEART, FL_TRIPLE, FL_SWELL, FL_FLICKER, FL_FADE, FL_COUNT = FL_FADE };
+enum { FL_NONE = 0, FL_POP, FL_HEART, FL_TRIPLE, FL_SWELL, FL_FLICKER, FL_FADE, FL_LAND, FL_COUNT = FL_LAND };
 
-static const char* const FL_NAME[FL_COUNT + 1] = {"none", "pop", "heartbeat", "triple", "swell", "flicker", "fade"};
+static const char* const FL_NAME[FL_COUNT + 1] = {"none", "pop", "heartbeat", "triple", "swell", "flicker", "fade",
+                                                  "landing"};
 
 #define EMO_FLASH_MAX_MA 20        // LED current at full level. Project limit for this board (sensors README).
 #define EMO_FLASH_GAP_S 0.6f       // dark after a pattern before the next may start
@@ -922,6 +985,13 @@ static float emoFlashLevel(const EmoFlash& f) {
   }
   case FL_FADE:                                  // on, then a long fade to dark
     return t < 0.08f ? 0.5f : 0.9f * emoClamp(1.0f - (t - 0.08f) / (f.dur - 0.08f), 0.0f, 1.0f);
+  case FL_LAND: {                                // the thud of touching down: full at once, falling away, one small bounce
+    if (t < 0.06f) { return 1.0f; }
+    float thud = emoClamp(1.0f - (t - 0.06f) / p[0], 0.0f, 1.0f); thud *= thud;
+    float b = t - p[1], bounce = 0;
+    if (b >= 0) { bounce = b < 0.06f ? p[2] : p[2] * emoClamp(1.0f - (b - 0.06f) / 0.18f, 0.0f, 1.0f); }
+    return thud > bounce ? thud : bounce;
+  }
   }
   return 0;
 }
@@ -939,6 +1009,10 @@ static void emoFlashStart(uint8_t kind, float gain) {
     for (int k = 0; k < 3; k++) { f.p[2 + k] = emoRange(0.08f, 0.20f); f.p[5 + k] = emoRange(0.4f, 1.0f); }
     f.p[5 + (emoRand() % 3)] = 1.0f;             // one of the three is always full
     f.dur = f.p[0] + f.p[1] + f.p[4];
+    break;
+  case FL_LAND:
+    f.p[0] = emoRange(0.14f, 0.22f); f.p[1] = emoRange(0.26f, 0.34f); f.p[2] = emoRange(0.35f, 0.55f);
+    f.dur = f.p[1] + 0.24f;
     break;
   default:         f.dur = emoRange(1.2f, 1.8f); break;   // FL_FADE
   }
@@ -973,10 +1047,20 @@ static void emoFlashStep(float dt) {
 // shown by hand, a pattern is playing or has only just ended, or the budget is spent.
 static void emoFlashAsk(uint8_t kind, float gain) {
   EmoFlash& f = emoFlash;
-  if (!kind || !f.on || f.hold || !emoAuto.on || emoAuto.manual) { return; }
+  if (!kind || !f.on || f.hold || !emoAuto.on || emoAuto.manual || emoAuto.held) { return; }
   if (f.kind || f.cool > 0 || f.tokens < 1.0f) { return; }
   f.tokens -= 1.0f;
   emoFlashStart(kind, gain);
+}
+
+// The landing flash: the same switches as emoFlashAsk, but it goes ahead of a pattern playing and the gap after one,
+// and the budget only counts it.
+static void emoFlashLand() {
+  EmoFlash& f = emoFlash;
+  if (!f.on || f.hold || !emoAuto.on || emoAuto.manual) { return; }
+  f.tokens = f.tokens >= 1.0f ? f.tokens - 1.0f : 0.0f;
+  f.cool = 0;
+  emoFlashStart(FL_LAND, 1.0f);
 }
 
 static void emoAutoInit() {
@@ -1003,6 +1087,11 @@ static void emoTransient(uint8_t id, float secs, const char* why, uint8_t flash 
 #define EMO_WARM_C 4.0f            // thermal: a pixel this much above the frame average is somebody
 #define EMO_SLEEPY_S 120.0f        // idle this long: sleepy
 #define EMO_ASLEEP_S 300.0f        // and this long: asleep
+#define EMO_STILL_DPS 3.0f         // a step is still when the turn rate stays under this (gz rests 0.3..0.6 off)...
+#define EMO_STILL_MG 25.0f         // ...and no axis of the accelerometer spreads more than this (noise is about 2.4 mg RMS)
+#define EMO_LAND_MG 80.0f          // a step spreading this much while held: touching down (or a jerk in the hand)
+#define EMO_LIFT_TILT_DEG 20.0f    // turned this far from how it last rested, and not still, for 0.3 s: picked up
+#define EMO_HELD_MIN_S 0.6f        // held for less than this was a false alarm: no landing flash
 
 // Pick the emote. Returns the emote to show, sets emoAuto.why, and points the gaze (emo.att*).
 static uint8_t emoAutoStep(const EmoIn& in, float dt) {
@@ -1035,25 +1124,70 @@ static uint8_t emoAutoStep(const EmoIn& in, float dt) {
     float n = sqrtf(imu.lx * imu.lx + imu.ly * imu.ly + imu.lz * imu.lz);
     if (n > 300.0f) { tilt = acosf(emoClamp(imu.lz / n, -1.0f, 1.0f)) * 57.2958f; upside = imu.lz < -500.0f; }
     a.bumpCool -= dt; a.bumpHeat -= dt / 8.0f; if (a.bumpHeat < 0) { a.bumpHeat = 0; }
-    float bumpAt = 5.0f * imu.vib > EMO_BUMP_MG ? 5.0f * imu.vib : EMO_BUMP_MG;
-    if (imu.peak > bumpAt && a.bumpCool <= 0 && a.bootS > 3.0f) {
-      a.bumpCool = 0.7f; a.bumpHeat += 1.0f;
-      if (a.bumpHeat >= 2.4f) { emoTransient(EMO_ANGRY, 5.0f, "bumped again", FL_TRIPLE); a.bumpHeat = 1.2f; }   // third in about 10 s
-      else { emoTransient(EMO_STARTLED, 1.4f, "bump", FL_POP); }
-      if (a.idleS > 30.0f) { a.idleS = 30.0f; }           // a bump wakes it
+
+    // picked up and set down. Held: lifted (|a| pushed well above 1 g for EMO_LIFT_S), dropped (well under 1 g), or
+    // turned well away from how it last rested while being moved. Only with the wheels stopped for a second: driving
+    // shakes it too much to tell, and a drive command ends it. Set down: still for 0.1 s within 0.5 s of a jolt, or
+    // still for 1 s (put down gently). Thresholds are estimates, not tuned on the rover.
+    float span = 0;
+    for (int k = 0; k < 3; k++) { float d = imu.hi[k] - imu.lo[k]; if (d > span) { span = d; } }
+    float mag = sqrtf(imu.px * imu.px + imu.py * imu.py + imu.pz * imu.pz);
+    bool quiet = imu.gyro < EMO_STILL_DPS && span < EMO_STILL_MG;
+    bool still = quiet && fabsf(mag - imu.gRef) < 50.0f;    // and not being pushed: |a| is what it is at rest
+    a.stillS = still ? a.stillS + dt : 0;
+    if (quiet && !a.held && mag > 300.0f) {           // learn how it rests, from the latest sample
+      imu.gRef += (mag - imu.gRef) * (dt / (2.0f + dt));
+      a.restX = imu.px / mag; a.restY = imu.py / mag; a.restZ = imu.pz / mag; a.restOk = true;
     }
-    if (!moving && a.idleS > 1.5f && imu.gyro > EMO_HANDLED_DPS) { a.handledS += dt; }
-    else { a.handledS -= dt; if (a.handledS < 0) { a.handledS = 0; a.handledLatch = false; } }
-    if (a.handledS > 0.25f && !a.handledLatch && a.trans != EMO_STARTLED && a.trans != EMO_ANGRY) {
-      a.handledLatch = true;
-      emoTransient(EMO_SURPRISED, 1.3f, "picked up", FL_POP, 0.6f); a.transNext = EMO_CURIOUS; a.transNextS = 4.0f;
-      if (a.idleS > 30.0f) { a.idleS = 30.0f; }
+    if (moving) { a.held = false; a.tiltOffS = 0; }
+    else if (!a.held) {
+      float off = 0;
+      if (a.restOk && n > 300.0f) {
+        off = acosf(emoClamp((imu.lx * a.restX + imu.ly * a.restY + imu.lz * a.restZ) / n, -1.0f, 1.0f)) * 57.2958f;
+      }
+      a.tiltOffS = (off > EMO_LIFT_TILT_DEG && !still) ? a.tiltOffS + dt : 0;
+      if (a.movingAgo > 1.0f && a.bootS > 3.0f &&
+          (imu.upMax >= EMO_LIFT_S || imu.downMax >= EMO_FALL_S || a.tiltOffS > 0.3f)) {
+        a.held = true; a.heldS = 0; a.contactS = 99; a.tiltOffS = 0; a.stillS = 0;
+        a.trans = 0; a.transNext = 0; a.shakeS = 0; a.handledS = 0; a.handledLatch = true;
+        if (a.idleS > 30.0f) { a.idleS = 30.0f; }       // being picked up wakes it
+      }
+    } else {
+      a.heldS += dt;
+      a.contactS = span > EMO_LAND_MG ? 0 : a.contactS + dt;
+      if ((a.contactS < 0.5f && a.stillS >= 0.1f) || a.stillS >= 1.0f) {
+        a.held = false;
+        imu.lx = imu.px; imu.ly = imu.py; imu.lz = imu.pz;   // rest from here: the slow average would lag a turn in the hand
+        a.bumpCool = 0.7f;                                    // and the thud is not a bump
+        if (a.heldS >= EMO_HELD_MIN_S) {
+          emoFlashLand();
+          emoTransient(EMO_SURPRISED, 1.0f, "set down"); a.transNext = EMO_CURIOUS; a.transNextS = 3.0f;
+        }
+      }
     }
-    if (!moving && imu.gyro > EMO_SHAKEN_DPS) { a.shakeS += dt; } else { a.shakeS -= 0.5f * dt; if (a.shakeS < 0) { a.shakeS = 0; } }
-    if (a.shakeS > 0.7f) { emoTransient(EMO_DIZZY, 5.0f, "shaken", FL_FLICKER); a.shakeS = 0; }
-    a.upsideS = upside ? a.upsideS + dt : 0;
-    a.tiltS = (tilt > EMO_TILT_DEG && !upside) ? a.tiltS + dt : 0;
-    imu.peak = 0; imu.gyro = 0;
+
+    if (!a.held) {
+      float bumpAt = 5.0f * imu.vib > EMO_BUMP_MG ? 5.0f * imu.vib : EMO_BUMP_MG;
+      if (imu.peak > bumpAt && a.bumpCool <= 0 && a.bootS > 3.0f) {
+        a.bumpCool = 0.7f; a.bumpHeat += 1.0f;
+        if (a.bumpHeat >= 2.4f) { emoTransient(EMO_ANGRY, 5.0f, "bumped again", FL_TRIPLE); a.bumpHeat = 1.2f; }   // third in about 10 s
+        else { emoTransient(EMO_STARTLED, 1.4f, "bump", FL_POP); }
+        if (a.idleS > 30.0f) { a.idleS = 30.0f; }           // a bump wakes it
+      }
+      // turned round by hand on the floor (no lift): surprised, then a look round
+      if (!moving && a.idleS > 1.5f && imu.gyro > EMO_HANDLED_DPS) { a.handledS += dt; }
+      else { a.handledS -= dt; if (a.handledS < 0) { a.handledS = 0; a.handledLatch = false; } }
+      if (a.handledS > 0.25f && !a.handledLatch && a.trans != EMO_STARTLED && a.trans != EMO_ANGRY) {
+        a.handledLatch = true;
+        emoTransient(EMO_SURPRISED, 1.3f, "handled", FL_POP, 0.6f); a.transNext = EMO_CURIOUS; a.transNextS = 4.0f;
+        if (a.idleS > 30.0f) { a.idleS = 30.0f; }
+      }
+      if (!moving && imu.gyro > EMO_SHAKEN_DPS) { a.shakeS += dt; } else { a.shakeS -= 0.5f * dt; if (a.shakeS < 0) { a.shakeS = 0; } }
+      if (a.shakeS > 0.7f) { emoTransient(EMO_DIZZY, 5.0f, "shaken", FL_FLICKER); a.shakeS = 0; }
+    }
+    a.upsideS = upside && !a.held ? a.upsideS + dt : 0;
+    a.tiltS = (tilt > EMO_TILT_DEG && !upside && !a.held) ? a.tiltS + dt : 0;
+    imu.peak = 0; imu.gyro = 0; imu.upMax = 0; imu.downMax = 0; imu.spanOpen = false;
   }
 
   // people
@@ -1145,6 +1279,7 @@ static uint8_t emoAutoStep(const EmoIn& in, float dt) {
       else { a.trans = 0; }
     }
   }
+  if (a.held) { return EMO_ALARMED; }       // off the ground: over everything else
   return a.trans ? a.trans : a.base;
 }
 
@@ -1169,6 +1304,7 @@ static const char* emoWhy() {
   EmoAuto& a = emoAuto;
   if (a.manual) { return "manual"; }
   if (!a.on) { return "auto off"; }
+  if (a.held) { return "picked up"; }
   return a.trans ? a.transWhy : a.why;
 }
 

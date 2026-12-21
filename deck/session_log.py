@@ -108,7 +108,8 @@ class SessionLog:
             fb = link.feedback or {}
             v = fb.get("v")
             self.line(f"TICK fps={fps:.0f} v={v if v is not None else '-'} drive={app.drive[0]:+.2f},{app.drive[1]:+.2f}"
-                      f" wheels={link.wheels[0]:+.3f},{link.wheels[1]:+.3f} link={now['link']}")
+                      f" wheels={link.wheels[0]:+.3f},{link.wheels[1]:+.3f} link={now['link']}"
+                      f" torn_gz={getattr(getattr(link, 'gyro_filter', None), 'torn', 0)}")
 
     def close(self) -> None:
         self.line("END")

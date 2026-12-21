@@ -14,6 +14,7 @@
 #define AMG8833_ADDR 0x69
 
 bool amgReady = false;
+bool amgOff = false;   // switched off with {"T":156,"amg":0} (sensor_sleep.h): sleep mode, not read
 
 bool amgWrite(uint8_t reg, uint8_t val) {
   Wire.beginTransmission(AMG8833_ADDR);
@@ -118,6 +119,7 @@ void amgQuiesce() {
 }
 
 void amg8833Feedback(int ave) {
+  if (amgOff) { projReply("{\"T\":1011,\"ok\":0,\"err\":-7}"); return; }   // switched off (T:156)
   amgQuiesce();
   if (ave == 0 || ave == 1) {
     amgAverage = ave == 1;
