@@ -125,6 +125,9 @@ Front piece:
 
 - Sensor screws, pan heads self-tapping into printed pilots: ToF 4 × M3 × 6, AMG8833 2 × M2.5 × 8, AS7341 1 × M2.5 × 6,
   C4001 radar 1 × M3 × 8, JD eyes 2 × M3 × 8 (upper) + 2 × M3 × 5 (lower)
+- DFR0760 speech module, right side wall over the I²C board's input plug: 4 × M3 × 6 from inside into the 6.24 mm
+  bosses, speaker face to the wall (the grille), Gravity socket to the rear. Set its I2C/UART switch to I2C first: it
+  faces the wall once fitted. Its cable runs back past the seam, so unplug it before lifting the front piece off
 
 Rear piece:
 

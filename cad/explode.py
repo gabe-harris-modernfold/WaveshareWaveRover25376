@@ -134,7 +134,8 @@ NOT_FITTED = ("d500_", "stack_lidar_mount", "pi_zero_2w",   # the config keeps t
 #                                                             it: validate.py compares it with the vendor STL
 WALL_PULL = {"tof": (-14, 0, 0), "amg8833": (-14, 0, 0), "as7341": (-14, 0, 0),   # front wall: back off it, inward
              "c4001": (-8, 0, -14), "jd_eyes": (-8, 0, -14),                     # under the sloped roof: back and down
-             "oled": (14, 0, 0)}                                                  # rear wall: forward, inward
+             "oled": (14, 0, 0),                                                  # rear wall: forward, inward
+             "speech": (0, 14, 0)}                                                # right side wall: inward (+y)
 
 
 def plate_group(n: str, group: str) -> str:
