@@ -154,8 +154,9 @@ only points the way:
 | **B** | STOP at once, no glide. Let go of the trigger, then squeeze again to drive |
 | **X** | Lights |
 | Hold **A** on the SCOPE page | Scan spin: one slow turn on the spot while the ToF maps the openings round the rover. It turns only while A is held (see the SCOPE page below) |
-| **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
-| **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round |
+| **Y** | Steps through the pages: dash, **DATA** (graphs), **SCOPE** (the rover's perception: radar, ToF, thermal, light, compass), **RECORDINGS** (record, keep and play back the thermal and ToF pictures on the Deck), dash. The header button does the same and says where the next press goes. The OLED message Y used to send is gone |
+| **RB** | A recording on and off, on every driving page (see the RECORDINGS page below). It only writes to the Deck |
+| **D-pad** up / down | Engine sound volume: OFF, LOW, MED, LOUD (saved). A tap on the D-pad row steps it round. On the RECORDINGS page the D-pad works the list and the playback instead |
 | **D-pad** left / right | The rover's face on the JD eyes: **AUTO** (the rover picks its own emote, the default), then each of the 22 emotes held by hand (CALM … SPARKLE), round and round. A tap on the row steps to the next. Not saved: the Deck starts on AUTO and sends its choice whenever the link comes up. Needs the project firmware with `T:154` ([emote engine](../subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20)) |
 | **View** (Back) | Settings: rover address, maximum speed and turn rate, floor (Auto, Carpet or Laminate: picks the tuned spin), connection (Wi-Fi or a USB serial port), power (cells or charger only). D-pad to edit, A saves, B cancels |
 | Hold **Menu** (Start) 1 s | Quit |
@@ -202,8 +203,8 @@ and each wheel's speed changes by at most 1.5 m/s² (0 to 0.30 m/s in 0.2 s; str
 losing focus still stop at once. The rates are first guesses, tuned by feel on the floor ⚠️.
 
 Sticks centred also stops, and the screen says POINT A STICK. If a trigger is already squeezed when the app starts or
-settings are saved, the screen says LET GO FIRST and nothing moves until it has been released once. LB and RB do nothing
-while driving (in Settings they step the address by 10). On the Deck, Start is the **Menu** button (three lines). The
+settings are saved, the screen says LET GO FIRST and nothing moves until it has been released once. LB does nothing
+while driving and RB starts and stops a recording (in Settings they step the address by 10). On the Deck, Start is the **Menu** button (three lines). The
 **…** button and the Steam button are not used.
 
 The screen's two dials show the stick that points (POINT, which is the right stick's turn when that has taken over) and
@@ -214,7 +215,7 @@ one exception: a tap on the SCOPE page's **CONTACT** card switches the [tracking
 
 | Tap | Does |
 |---|---|
-| **B / STOP**, **X / Lights**, **Y / Data page**, the header's **DATA** / **SCOPE** / **DASH** button, **View / Settings** rows (marked ▸) | The same as the button |
+| **B / STOP**, **X / Lights**, **Y / Data page**, the header's **DATA** / **SCOPE** / **REC** / **DASH** button, **View / Settings** rows (marked ▸) | The same as the button |
 | A settings field | Selects it. Its left end (−, ‹) steps down, its right end (+, ›) steps up; the middle of Connection or Power steps to the next choice |
 | **SAVE** / **CANCEL** in Settings | Save and reconnect / cancel |
 | The black button on the first-run warning | Clears it |
@@ -317,8 +318,44 @@ ahead of every poll ([inside the app](#the-link-one-writer-motion-first)).
   −71 dBm on 6 GHz (6615 MHz, `iw dev wlan0 link` over SSH), rover −47 and −51 dBm on 2.4 GHz (`T:405` from the PC).
   So in that spot the **Deck's** hop was the weak one, not the rover's. One reading each, not a survey ⚠️.
 
+**RECORDINGS page: the Deck's own recordings (2026-12-23, the user's request).** The third press of Y (or of the
+header button, which says **REC** on the SCOPE page and **DASH** here). The Deck records what the rover's sensors
+show, keeps the recordings itself and plays them back: the thermal picture beside the ToF depth picture, drawn as on
+the SCOPE page's cards, with the speed asked for, the gyro's turn rate, the heading and the battery under them.
+Nothing is stored on the rover and nothing is sent anywhere: a recording is a file in
+`~/.local/share/rover-deck/recordings/` on the Deck until it is deleted on this page. Driving carries on underneath
+as on the DATA and SCOPE pages, and nothing on the page can move the rover.
+
+| Do | With |
+|---|---|
+| Start and stop a recording | **RB** on any driving page, or a tap on **RECORD** / **STOP** here. A red lamp with the time shows on the header's black stripe on every page while it runs. It stops by itself after 10 minutes, and when the Deck's disk has under 200 MB left |
+| Pick LIVE VIEW or a recording | D-pad up and down, or a tap on its row. LIVE VIEW is what the sensors show now; the recordings are newest first, each with its start time and length |
+| Play and pause | **A**, or a tap on **PLAY** / **PAUSE**. From the end, A plays it again from the start |
+| Move in it | D-pad left and right: 5 s back and on. A tap on the timeline jumps there |
+| Delete | A tap on **DELETE**, then a second tap within 3 s while it says TAP AGAIN. For good: there is no bin. The recording being made cannot be deleted |
+
+- **What is in a recording:** every thermal, ToF, light and radar reading the Deck received, as the rover sent it,
+  with its arrival time, and ten times a second the speed and turn asked for, the gyro's `gz`, the compass heading
+  and the battery voltage. About 4 kB a second, 15 MB an hour. The file is JSON lines (`deck/recorder.py` describes
+  them); a recording cut short by a flat battery still lists and plays.
+- **It records what the Deck receives,** about 5 readings a second per sensor over Wi-Fi, fewer when the link is
+  slow, and nothing while there is NO LINK (the pictures say NO DATA there on playback). It does not read the
+  board's own 30 s history (`T:158`); `local/ir_tof_video.py` on the PC does that.
+- **While a recording runs the P1 sensors stay on** on every page (`T:152`, as for SCOPE), and the Deck polls as
+  fast as on the SCOPE page, so the DATA page's graphs get slightly fewer gyro readings. On this page the sensors
+  are on for LIVE VIEW whether or not anything is being recorded.
+- **On this page the D-pad works the list,** not the engine volume and the face.
+- **The range in the ToF card's corner** is the nearest thing in the way taken from the middle reading of three
+  frames in a row, so one stray reading does not move it (two were seen in a 57 s drive on 2026-12-22, and the
+  rover's own body spilling into the zone beside it four times). The picture itself shows every reading as it came.
+- **The disk is worked by a thread of its own** (`recorder.Store`): writing, listing, reading back and deleting
+  never hold up a frame, so a slow card cannot delay a stop.
+- Drilled against the demo rover only (`deck/test_rec.py`, 12 drills) and looked at in `deck/preview.py --page rec`
+  and `--page recording`. **Not yet run on the Deck or against the rover ⚠️**: how many readings a second it gets
+  there, and what the page costs in frame rate, are not measured.
+
 **SCOPE page: the rover's perception (2026-12-20, the user's request).** The second press of Y (or of the header
-button, which says **SCOPE** on the DATA page and **DASH** here) shows what the P1 sensors see, on one screen titled
+button, which says **SCOPE** on the DATA page and **REC** here) shows what the P1 sensors see, on one screen titled
 PERCEPTION. Driving carries on underneath exactly as on the DATA page (status and speed in the title bar, B stops,
 taps reach nothing but the header). Temperatures on this page are in °F.
 
@@ -663,15 +700,16 @@ the frame round it.
 
 ```bash
 python deck/rover_deck.py --demo --windowed            # fake rover and fake pad
-python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope, tof, scan)
+python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope, tof, scan, rec, recording)
 python deck/preview.py out.png --page tof --tof real1  # the same, with a ToF frame recorded off the rover (real1, real2, or a JSON file)
 python deck/test_deck.py                               # safety drills
 python deck/test_link.py                               # the link: order on the wire, blips, outages, signal
+python deck/test_rec.py                                # the Deck's own recordings: the recorder and the RECORDINGS page
 ```
 
 `deck/preview.py` is the way to look at a change without a rover or a Deck: it runs the real app headless against the
 demo rover and saves the page as a PNG (`--page scope`, `tof` for the ToF card opened out, `scan` after a scan spin
-of the demo room, `track` with the tracking spin switched on, or any `--scenario` name). `--tof real1` or `real2` swaps in a frame read off the rover on
+of the demo room, `track` with the tracking spin switched on, `rec` for the RECORDINGS page playing a made-up recording, `recording` for it with a recording running, or any `--scenario` name). `--tof real1` or `real2` swaps in a frame read off the rover on
 2026-12-20; `--tof frame.json` takes one of your own (64 mm values in the order the rover sends them). It needs
 `pygame-ce` and `numpy` (`pip install -r local/requirements-gamepad.txt numpy`), and reads and writes a throwaway
 settings file, never `~/.config/wave-rover/deck.json`.

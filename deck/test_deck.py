@@ -761,7 +761,8 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         assert app.mode == "data"
         step(app, 1)
         assert link.imu_poll_s == rd.DATA_IMU_POLL_S                   # reads faster for the 2 s graphs
-        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "scope"  # the header button steps on: SCOPE, then the dash
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "scope"  # the header button steps on: SCOPE,
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "rec"    # RECORDINGS, then the dash
         assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main"
         step(app, 1)
         assert link.imu_poll_s == rd.IMU_POLL_S
@@ -778,6 +779,7 @@ def test_data_page_y_or_header_button_and_driving_carries_on():
         assert app.drive == (0.0, 0.0)
         pad.ax["rt"] = 0.0
         step(app, 1)
+        app.on_button("y")
         app.on_button("y")
         app.on_button("y")
         assert app.mode == "main"
@@ -815,7 +817,10 @@ def test_scope_page_is_the_second_press_and_reads_the_sensors_only_while_up():
         app.on_button("b")                                           # B still stops at once
         step(app, 1)
         assert app.drive == (0.0, 0.0)
-        app.on_button("y")                                           # the third press: back to the dash
+        app.on_button("y")                                           # the third press: RECORDINGS, which shows them too
+        step(app, 1)
+        assert app.mode == "rec" and link.sense_on and link.poll_s == rd.SCOPE_POLL_S
+        app.on_button("y")                                           # the fourth press: back to the dash
         step(app, 1)
         assert app.mode == "main" and not link.sense_on and link.poll_s == rd.POLL_S
         assert wait(lambda: sent(tr, 152, tof=0, amg=0, rad=0) and sent(tr, 152)[-1]["as"] == 0)   # reads off again
@@ -1478,7 +1483,7 @@ def test_scope_page_shows_every_sensor_and_says_what_is_missing():
         assert app.tap(*centre(rd.BIG_RECT)) and not app.tof_big
         assert not app.tap(640, 400) and not app.tof_big             # the plan is not a button
         app.tof_big = True
-        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "main" and app.tof_big   # the header still works
+        assert app.tap(*centre(rd.DATA_RECT)) and app.mode == "rec" and app.tof_big    # the header still works
         app.mode = "scope"
         link.senses.clear()                                          # readings stop (sensor unplugged): they go stale
         link.senses.add_status({"present": ["tof"]})

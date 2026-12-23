@@ -1,12 +1,12 @@
 """Rover Deck: full-screen Steam Deck controller for the WAVE ROVER.
 
 Spec: docs/project/deck-app-spec.md. Squeeze LT or RT to go (harder is faster), point the way with the left stick (or steer
-with the right), let go or press B to stop, View (Back) for settings, hold Start to quit.
+with the right), let go or press B to stop, View (Back) for settings, hold Start to quit. Y steps through the pages: dash, DATA, SCOPE, RECORDINGS.
 
   python deck/rover_deck.py                 # fullscreen, uses ~/.config/wave-rover/deck.json
   python deck/rover_deck.py --windowed      # window on a PC
   python deck/rover_deck.py --demo          # fake rover and fake pad, no hardware
-  python deck/rover_deck.py --demo --shot out.png --scenario scope      # render one frame headless (settings, data, ...)
+  python deck/rover_deck.py --demo --shot out.png --scenario scope      # render one frame headless (settings, data, rec, ...)
 """
 import argparse
 import json
@@ -28,6 +28,7 @@ from sensor_log import LONG_S, SLOW_FRESH_S, SensorLog  # noqa: E402
 from session_log import SessionLog  # noqa: E402
 import perception as pc  # noqa: E402
 import person_track as pt  # noqa: E402
+import recorder  # noqa: E402
 import track_spin as ts  # noqa: E402
 from wave_rover.kinematics import twist_to_wheels  # noqa: E402,F401  (the tests reach it as rover_deck.twist_to_wheels)
 from wave_rover import SerialTransport  # noqa: E402
@@ -37,6 +38,7 @@ from link import (DATA_IMU_POLL_S, DATA_POLL_S, IMU_POLL_S, POLL_S, SCOPE_IMU_PO
                   Link, wifi_transport)
 from page_dash import NO_BATT_V, VG_MIN_SPAN, VG_MIN_T, DashPage, vgraph_view  # noqa: E402,F401
 from page_data import DataPage  # noqa: E402
+from page_rec import REC_SKIP_S, RecPage  # noqa: E402
 from page_scope import ScopePage  # noqa: E402
 from page_settings import SettingsPage  # noqa: E402
 from theme import (BAD, BG, BIG_RECT, BOOST_RECT, CANCEL_RECT, CHIP, CONTACT_RECT, CYCLE_FIELDS, DATA_RECT,  # noqa: E402,F401
@@ -54,7 +56,8 @@ DEFAULTS = {"host": "192.168.4.1", "serial_port": "", "linear": 0.30, "angular":
             "power": "cells", "floor": "auto", "engine": "loud", "engine_fx": True}
 RADAR_RETRY_S = 6.0          # a radar mode change is asked for at most this often
 RADAR_SETTLE_S = 2.0         # ... and the change back, after the page closes, waits this long after the last one
-PAGES = ("main", "data", "scope")   # Y (or the header button) steps through these; driving carries on in all three
+PAGES = ("main", "data", "scope", "rec")   # Y (or the header button) steps through these; driving carries on in all four
+SENSE_PAGES = ("scope", "rec")      # the P1 sensors are read in the background while one of these is up (and while recording)
 # The charger jack and the cells feed the same rail, so `v` cannot tell them apart (12.38 V steady from the
 # 12.6 V charger with no cells, bench 2026-12-18). The user says which in Settings: "cells" or "adapter".
 POWER_CHOICES = ("cells", "adapter")
@@ -139,7 +142,7 @@ class RealPad:
             return False
 
 # ---------------------------------------------------------------- app
-class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
+class App(Widgets, DashPage, DataPage, ScopePage, RecPage, SettingsPage):
     def __init__(self, pg, screen, cfg: dict, link: Link, pad, demo: bool):
         self.pg, self.screen, self.cfg, self.link, self.pad, self.demo = pg, screen, cfg, link, pad, demo
         self.mode = "main" if cfg.get("ack_warning") else "warning"
@@ -192,6 +195,20 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
         self.scan_at: Optional[float] = None
         self.tspin = ts.TrackSpin()   # SCOPE page: the tracking spin (a tap on the CONTACT card): it finds a person and
                                       # ... puts the rover where it measures them best, one burst every 30 s
+        self.store = recorder.Store(None if demo else recorder.REC_DIR)   # RECORDINGS page: the Deck's own recordings
+        self.rec = recorder.Recorder(self.store)   # ... the one being made (RB, or the page's RECORD key)
+        self.rec_path: Optional[Path] = None    # ... the one picked in the list (None: LIVE VIEW)
+        self.rec_top = 0              # ... the list's first row on the screen
+        self.playing = False          # ... the picked recording is playing
+        self.play_pos = 0.0           # ... and how far in it is, seconds
+        self.play_at = time.monotonic()
+        self.rec_del: tuple = (None, 0.0)       # ... DELETE tapped once: (which recording, when)
+        self.rec_after_delete: Optional[int] = None   # ... the row to pick once the list is back without the deleted one
+        self.rec_listed = 0           # ... the store's list count last seen
+        self.rec_live: list = []      # ... LIVE VIEW: the last three ToF frames (stamp, frame), for the range readout
+        self.rec_heat: Optional[tuple] = None   # ... LIVE VIEW: the thermal scale, eased
+        self.rec_pics: dict = {}      # ... the two pictures as last made
+        self.rec_tof: tuple = (None, [], None)  # ... and the ToF frame as last sorted (key, greys, nearest)
         self.spun = False             # the last frame was a gyro-held spin
         self.spin_dps = 0.0
         self.clock = time.monotonic   # tests swap in a fake clock
@@ -385,8 +402,14 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
             self.link.send_once(c.io_pwm(v, v))
         elif name == "a" and self.mode == "scope":
             self.start_scan()         # the scan spin: it turns only while A stays held (update)
-        elif name == "y":             # dash -> DATA -> SCOPE -> dash (driving carries on in all three)
+        elif name == "a" and self.mode == "rec":
+            self.rec_play()           # RECORDINGS page: play and pause the picked recording
+        elif name == "rb":
+            self.rec_toggle()         # a recording on and off, on every driving page (it only writes to the Deck)
+        elif name == "y":             # dash -> DATA -> SCOPE -> RECORDINGS -> dash (driving carries on in all four)
             self.mode = PAGES[(PAGES.index(self.mode) + 1) % len(PAGES)]
+            if self.mode == "rec":
+                self.rec_open()
         elif name == "engine":        # a tap on the D-pad row: the next volume, round
             self.step_engine(1, wrap=True)
         elif name == "face":          # a tap on the face row: the next emote, round
@@ -397,6 +420,12 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
             self.start_down = time.monotonic()
 
     def on_hat(self, x: int, y: int) -> None:
+        if self.mode == "rec":                 # RECORDINGS page: the D-pad works the list and the playback
+            if y:
+                self.rec_step(-y)
+            if x:
+                self.rec_seek(self.play_pos + x * REC_SKIP_S)
+            return
         if self.mode in PAGES:
             if y:
                 self.step_engine(y)            # D-pad up and down: engine sound volume
@@ -456,6 +485,8 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
             if self.tof_big:
                 return data + [(BIG_RECT, lambda dx, w: self.toggle_tof())]
             return data + [(TOF_RECT, lambda dx, w: self.toggle_tof()), (CONTACT_RECT, lambda dx, w: self.toggle_track())]
+        if self.mode == "rec":
+            return data + self.rec_targets()
         if self.mode != "main":
             return data
         return data + [((900, ROW_Y0 + i * ROW_DY, 320, 40), (lambda b: lambda dx, w: self.on_button(b))(b))
@@ -691,8 +722,14 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
         self.watch_compass()
         # the DATA page reads the rover faster, for its 2 s graphs; the SCOPE page for its sensors and compass ring
         self.link.imu_poll_s, self.link.poll_s = {"data": (DATA_IMU_POLL_S, DATA_POLL_S),
-                                                  "scope": (SCOPE_IMU_POLL_S, SCOPE_POLL_S)}.get(self.mode, (IMU_POLL_S, POLL_S))
-        self.link.sense_on = self.mode == "scope"      # P1 sensors read in the background only while it is up
+                                                  "scope": (SCOPE_IMU_POLL_S, SCOPE_POLL_S),
+                                                  "rec": (SCOPE_IMU_POLL_S, SCOPE_POLL_S)}.get(self.mode, (IMU_POLL_S, POLL_S))
+        if self.rec.on and self.mode not in SENSE_PAGES:   # a recording takes the readings as fast as the SCOPE page
+            self.link.imu_poll_s = min(self.link.imu_poll_s, SCOPE_IMU_POLL_S)
+            self.link.poll_s = min(self.link.poll_s, SCOPE_POLL_S)
+        # the P1 sensors are read in the background only while a page that shows them is up, or a recording runs
+        self.link.sense_on = self.mode in SENSE_PAGES or self.rec.on
+        self.rec_tick()
         self.watch_radar()
     # ---- drawing (the pieces are in widgets.py and the page_*.py files)
     def draw(self) -> None:
@@ -703,10 +740,13 @@ class App(Widgets, DashPage, DataPage, ScopePage, SettingsPage):
             self.draw_data()
         elif self.mode == "scope":
             self.draw_scope()
+        elif self.mode == "rec":
+            self.draw_rec()
         else:
             self.draw_battery()
             self.draw_drive()
             self.draw_controls()
+        self.draw_rec_lamp()
         self.hazard(0, H - 12, W, 12, 12)
         link = self.link
         if not link.ok and link.err:
@@ -754,7 +794,7 @@ def main() -> None:
     ap.add_argument("--windowed", action="store_true")
     ap.add_argument("--demo", action="store_true", help="fake rover and fake pad")
     ap.add_argument("--shot", metavar="PNG", help="render frames headless, save a PNG, exit")
-    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan", "track"])
+    ap.add_argument("--scenario", default="main", choices=["main", "settings", "nolink", "warning", "stopped", "usbpower", "adapter", "data", "scope", "tof", "scan", "track", "rec", "recording"])
     args = ap.parse_args()
     if args.shot:
         os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -864,6 +904,17 @@ def main() -> None:
                     app.mode = "scope" if args.scenario == "track" else args.scenario
                 elif args.scenario in ("tof", "scan"):     # the SCOPE page with its ToF card opened out
                     app.mode, app.tof_big = "scope", True
+            if args.shot and args.scenario in ("rec", "recording") and frames == 5:   # the RECORDINGS page ...
+                app.mode = "rec"
+                recorder.demo_recordings(app.store)              # ... with three made-up recordings in its list
+                app.rec_open()
+                app.store.idle()
+                if args.scenario == "rec":                       # ... one of them picked and part played
+                    app.rec_pick(1)
+                    app.store.idle()
+                    app.play_pos = 14.0
+            if args.shot and args.scenario == "recording" and frames == 30:   # ... or with a recording running
+                app.rec_toggle()
             if args.shot and args.scenario == "track" and frames == 60:   # ... with the tracking spin switched on
                 app.need_release = False
                 app.toggle_track()
@@ -884,7 +935,7 @@ def main() -> None:
             app.draw()
             pygame.display.flip()
             frames += 1
-            if args.shot and frames >= (150 if args.scenario in ("scope", "tof", "scan", "track") else 40):   # the scope waits for its readings
+            if args.shot and frames >= (150 if args.scenario in ("scope", "tof", "scan", "track", "rec", "recording") else 40):   # the scope waits for its readings
                 pygame.image.save(screen, args.shot)
                 print(f"saved {args.shot} status={app.status!r} link_ok={link.ok} err={link.err!r} drive={app.drive}")
                 break
@@ -892,6 +943,8 @@ def main() -> None:
     finally:
         link.set_drive(0.0, 0.0)
         link.close(final=app.final_commands())
+        app.rec.stop(time.monotonic())                 # a recording still running is finished off and kept
+        app.store.close()
         app.signal.close()
         if app.sound:
             app.sound.close()

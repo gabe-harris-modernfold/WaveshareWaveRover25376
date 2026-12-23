@@ -210,10 +210,11 @@ class Clip:
         self.shake = np.array([mag[max(0, i - 4):i + 1].std() for i in range(len(mag))])   # mg over 0.5 s
 
     def _steady(self, i: int) -> np.ndarray:
-        """Frame i for the range readout: zone by zone the middle reading of it and the frame either side, by the
-        Deck's rule (perception.TofView, TOF_MEDIAN) but centred, as the whole clip is known. A zone that reads
-        something in one frame only (a stray return, or the rover's own body spilling into the zone beside it)
-        is "nothing there". The picture itself still shows every reading as it came.
+        """Frame i for the range readout: zone by zone the middle reading of it and the frame either side, "no
+        target" counting as the furthest (the Deck steadies its views the same way, perception.Steady, but from
+        the last three frames: here the whole clip is known). A zone that reads something in one frame only (a
+        stray return, or the rover's own body spilling into the zone beside it) is "nothing there". The picture
+        itself still shows every reading as it came.
 
         A return under TOF_MIN_MM counts as TOF_MIN_MM: the zone that sees the rover's own body reads 12 to 28 mm
         (seen 2026-12-22), and only while it counts as a reading does tof_zones take it, and the spill into the
@@ -222,12 +223,8 @@ class Clip:
                 if 0 <= j < len(self.tof) and abs(self.tof_t[j] - self.tof_t[i]) <= TOF_STEADY_S]
         stack = np.stack(near).reshape(len(near), 64)
         stack = np.where((stack > 0) & (stack < pc.TOF_MIN_MM), pc.TOF_MIN_MM, stack)
-        out = np.full(64, float(pc.TOF_NONE_MM), dtype=np.float32)
-        for z, col in enumerate(stack.T):
-            ok = sorted(float(v) for v in col if pc.tof_ok(v))
-            if 2 * len(ok) > len(near):
-                out[z] = ok[(len(ok) - 1) // 2]
-        return out.reshape(8, 8)
+        stack = np.where(stack < pc.TOF_MIN_MM, pc.TOF_NONE_MM, np.minimum(stack, pc.TOF_NONE_MM))   # nothing: far
+        return np.sort(stack, axis=0)[len(near) // 2].reshape(8, 8).astype(np.float32)
 
     @staticmethod
     def _things(frame: np.ndarray) -> tuple:
