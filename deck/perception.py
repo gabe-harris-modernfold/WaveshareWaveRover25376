@@ -9,9 +9,12 @@ next T:1001 (firmware/wave_rover/sensor_poll.h):
                              speed mode    {"mode":1,"n":0|1,"range":m,"speed":m/s,"energy":raw}
 No pygame here: the page draws from these functions and the tests call them directly.
 
-Not checked on the rover ⚠️: left-right of the two 8x8 arrays once mounted (TOF_FLIP and AMG_FLIP below are the
-defaults; deck.json "tof_flip" and "amg_flip" override them), the ToF's height and what it takes for floor, a drop
-or the rover itself (TOF_HEIGHT_M and the constants after it), and the warm-body thresholds, which are first guesses.
+Checked on the rover, 2026-12-23 (local/tof_cal.py, docs/subsystems/sensors/README.md): the ToF's turn (TOF_FLIP "hv"
+draws a box on the rover's left at the left and the floor at the bottom), its lean and height with the leaned hood
+(deck.json "tof_pitch_deg" 13.0 and "tof_height_m" 0.100 on the Deck), and what it takes for floor, a drop or the rover
+itself, against recordings of an open floor and of a wall at three distances. Not checked on the rover ⚠️: left-right
+of the thermal array (AMG_FLIP; deck.json "tof_flip" and "amg_flip" override both defaults) and the warm-body
+thresholds, which are first guesses.
 """
 import math
 from typing import NamedTuple, Optional
@@ -33,17 +36,21 @@ TOF_MIN_MM = 20
 TOF_HEIGHT_M = 0.096          # the VL53L7CX above the floor (deck.json "tof_height_m"): the hood model puts the board's
                               # probe edge 94.0 mm up and the chip 2.3 mm above it (cad/wave_rover_cad/params.py tof_z,
                               # tof_probe_b). Two frames off the rover agree: its bottom row read 0.196 and 0.200 m
-                              # over a floor, which is 0.097 and 0.099 m of height (2026-12-20) ⚠️ not measured
-TOF_PITCH_DEG = 0.0           # how far above level the ToF looks (deck.json "tof_pitch_deg"). 0 is the hood on the rover
-                              # now, level. The next hood leans the board back 15 (cad params sensors.tof_tilt: level, the
-                              # lower four rows were all floor): set it to 15 when that hood is on, and the floor
-                              # rows, the drive view and the demo follow. Not checked on the rover ⚠️
+                              # over a floor, which is 0.097 and 0.099 m of height (2026-12-20). With the leaned hood the
+                              # floor row gives 0.096 m at a lean of 13.5 and 0.100 m at 13.0 (rover 2026-12-23)
+TOF_PITCH_DEG = 0.0           # how far above level the ToF looks (deck.json "tof_pitch_deg"). 0 is a level hood. The hood
+                              # on the rover since 2026-12-23 leans the board back (cad params sensors.tof_tilt 15;
+                              # measured 11.0 to 13.5): the Deck's deck.json holds 13.0, with "tof_height_m" 0.100, and
+                              # the floor rows and the drive view follow. Left at 0 with that hood, the open floor
+                              # reads as a drop 0.17 m ahead. The demo's room is made for this default, not the setting
 TOF_SAME_M = 0.25             # neighbouring zones this close are one surface; further apart than this
 TOF_SAME_K = 0.15             # ... and this share of the nearer one, they are two things, one in front of the other
 TOF_SELF_M = 0.10             # a return nearer than this is the rover itself ⚠️: the same zones read 0.02 to 0.09 m in
                               # two different rooms (2026-12-20), so it is the hood's window edge and the nose
 TOF_SPILL_M = 0.20            # ... and so is a return nearer than this right beside one: a zone half blocked by the
-                              # rover reads a mix of it and what is behind ⚠️ (both frames: 0.10 to 0.17 m round the block)
+                              # rover reads a mix of it and what is behind (0.10 to 0.17 m round the block, 2026-12-20;
+                              # 0.10 to 0.25 m beside the nose zone in 5 to 38 % of frames, 2026-12-23). The zone to
+                              # its left or right, looking at the floor, is the rover up to where its floor begins
 TOF_OVER_M = 0.25             # a thing whose underside is higher than this is overhead ⚠️ a guess at what the rover
                               # passes under (hood knee 123 mm, cad params): drawn hollow, never counted as in the way
 TOF_FLOOR_K = (0.8, 1.25)     # a zone that looks at the floor reads between its nearest and furthest floor; nearer
@@ -56,7 +63,10 @@ TOF_TURN_DPS = 20.0           # turning faster than this the picture changes any
 TOF_EASE_S = (0.12, 0.35)     # what is drawn closes on what is read with these time constants: coming nearer, going away
 TOF_FADE_S = 0.25             # a thing rises into the picture, and sinks out of it, over this long
 TOF_SAY_M = 0.02              # a printed distance changes only once it is this far out; a zone's own distance once
-TOF_SAME_PART = 0.02          # ... it is this far out or this share of itself, whichever is more (the rest is jitter)
+TOF_SAME_PART = 0.02          # ... it is this far out or this share of itself, whichever is more (the rest is jitter:
+                              # a matt wall reads within 0.7 to 0.85 % of its range, 1 sigma, rover 2026-12-23)
+TOF_FLOOR_PART = 0.10         # ... and a floor zone this share: the floor is seen at a shallow angle and reads within
+                              # 3.6 % (11 to 19 mm at 0.39 m, 1 sigma, same day), so 2 % was under one sigma of it
 PATH_HALF_M = 0.115           # half the path the rover sweeps: 0.170 m over the tyres (track 0.1267 + tyre 0.0433,
                               # robot-spec) and 30 mm to spare each side
 VIEW_CAM = (0.35, 0.45, 35.0)  # the ToF DEPTH view's camera: metres behind the ToF, metres up, degrees looking down
@@ -119,6 +129,12 @@ def tof_ok(mm) -> bool:
     return TOF_MIN_MM <= mm < TOF_NONE_MM
 
 
+def tof_seen(mm) -> bool:
+    """The zone read something, the rover's own body included. The zone on the nose reads 3 to 49 mm, half of the
+    time under TOF_MIN_MM (rover 2026-12-23): not a range to trust, but not "nothing there" either."""
+    return 0 < mm < TOF_NONE_MM
+
+
 class Zone(NamedTuple):
     """One ToF zone's return, placed around the rover. Metres; x ahead of the ToF, y to the right, z up from the floor."""
     kind: str       # "wall" in the way, "over" overhead, "floor", "drop" (the floor is missing), "self" (the rover)
@@ -134,8 +150,8 @@ class Zone(NamedTuple):
 def row_ahead(i: int, pitch: float = None) -> float:
     """Straight-ahead metres per metre the sensor reads, for zone i's row. The module reports how far a return is along
     its own axis, so a board leaning up by `pitch` degrees reads a return at elevation e (off the axis) as
-    cos(e) / cos(pitch + e) of how far ahead it is; level, that is 1 ⚠️ (the module reports distance that way, not along
-    the line of sight; not checked on this module)."""
+    cos(e) / cos(pitch + e) of how far ahead it is; level, that is 1. Checked on the rover 2026-12-23: a wall at 0.8 m
+    fits flat to 10.7 mm rms read this way, 32.5 mm read along the line of sight (local/tof_cal.py)."""
     p = TOF_PITCH_DEG if pitch is None else pitch
     e = math.radians(((3.5 - i // 8) * TOF_FOV / 8.0))
     return math.cos(math.radians(p) + e) / math.cos(e)
@@ -159,20 +175,21 @@ def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M, pitch: fl
 def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: float = None) -> Optional[list]:
     """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing.
 
-    Each zone is 7.5 degrees square. The reading is taken as the distance along the sensor's axis ⚠️ (the VL53L7CX
-    reports it that way, not along the line of sight; not checked on this module, and the two differ by 10 % at
-    most), which row_ahead turns into how far ahead it is when the sensor leans up (`pitch`, default TOF_PITCH_DEG).
+    Each zone is 7.5 degrees square. The reading is the distance along the sensor's axis (the VL53L7CX
+    reports it that way, not along the line of sight; checked on the rover 2026-12-23, see row_ahead), which row_ahead turns into how far ahead it is when the sensor leans up (`pitch`, default TOF_PITCH_DEG).
     What a return is follows from where the zone looks:
-      nearer than `own`                the rover itself (and a return under TOF_SPILL_M right beside one)
+      nearer than `own`                the rover itself, readings under TOF_MIN_MM included (and right beside one, a
+                                       return under TOF_SPILL_M, or nearer than the floor in the zone left or right)
       a zone looking level or up       a wall, or overhead if all of it is above TOF_OVER_M and nothing stands under it
       a zone looking down at the floor floor if the reading is where the floor should be, a wall if it is nearer
-                                       (something stands on the floor), a drop if it is further (no floor there)
+                                       (something stands on the floor), a drop if it is further (no floor there),
+                                       unless a wall stands above it at that distance: then it reads the wall's foot
     The row at the horizon cannot tell a low thing from the floor behind it: that is the sensor, not this code."""
     if d is None:
         return None
     out = []
     for i, mm in enumerate(d):
-        if not tof_ok(mm):
+        if not tof_seen(mm):
             out.append(None)
             continue
         z = zone_at(i, "", mm / 1000.0 * row_ahead(i, pitch), height, pitch)
@@ -191,11 +208,22 @@ def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: f
         z, under = out[i], out[i + 8]                 # same distance is that wall carrying on up
         if z and under and z.kind == "over" and under.kind == "wall" and abs(z.x - under.x) <= max(0.15, 0.15 * z.x):
             out[i] = z._replace(kind="wall")
+    for i in range(8, 64):                            # a floor zone that reads past its floor, with a wall above it at
+        z = out[i]                                    # that distance, reads the wall's foot: there is no hole
+        if z and z.kind == "drop" and any(
+                out[j] and out[j].kind == "wall" and abs(out[j].x - z.x) <= max(0.15, 0.15 * z.x)
+                for j in range(i % 8, i, 8)):
+            out[i] = z._replace(kind="floor")         # not "wall": a mix of floor and wall, it reads up to 0.04 m
+                                                      # short of the wall the zones above give (rover, 2026-12-23)
     own_at = [i for i, z in enumerate(out) if z and z.kind == "self"]
     for i in own_at:                                  # zones round a blocked one, reading close: the rover too
         for j in (i - 9, i - 8, i - 7, i - 1, i + 1, i + 7, i + 8, i + 9):
-            if 0 <= j < 64 and abs(j % 8 - i % 8) <= 1 and out[j] and out[j].kind == "wall" and out[j].x < TOF_SPILL_M:
-                out[j] = out[j]._replace(kind="self")
+            z = out[j] if 0 <= j < 64 and abs(j % 8 - i % 8) <= 1 else None
+            # The zone to its left or right, if it looks at the floor, reads a mix of the rover and the floor: anything
+            # up to where its floor begins (seen: 0.10 to 0.25 m with the floor at 0.42 m). The zones above do not.
+            reach = max(TOF_SPILL_M, TOF_FLOOR_K[0] * z.near) if z and j // 8 == i // 8 else TOF_SPILL_M
+            if z and z.kind == "wall" and z.x < reach:
+                out[j] = z._replace(kind="self")
     return out
 
 
@@ -315,7 +343,7 @@ class Steady:
         self.past = ([] if turning else self.past[-(TOF_MEDIAN - 1):]) + [list(d)]
         mid = []
         for i in range(64):
-            ok = sorted(f[i] for f in self.past if tof_ok(f[i]))
+            ok = sorted(f[i] for f in self.past if tof_seen(f[i]))
             mid.append(ok[(len(ok) - 1) // 2] if 2 * len(ok) > len(self.past) else TOF_NONE_MM)
         new = tof_zones(mid, height, own, self.pitch)
         if self.zones is None or turning:
@@ -326,7 +354,8 @@ class Steady:
             kind, held = z.kind if z else "", was.kind if was else ""
             if kind == held:                             # the same thing: follow it once it has really moved
                 self.since[i] = now
-                if z and abs(z.x - was.x) > max(TOF_SAY_M, TOF_SAME_PART * was.x):
+                part = TOF_FLOOR_PART if kind == "floor" else TOF_SAME_PART
+                if z and abs(z.x - was.x) > max(TOF_SAY_M, part * was.x):
                     self.zones[i] = z
             elif TOF_RANK.get(kind, 0) >= TOF_RANK.get(held, 0) or now - self.since[i] >= TOF_HOLD_S:
                 self.zones[i], self.since[i] = z, now

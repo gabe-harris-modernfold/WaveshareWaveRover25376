@@ -99,16 +99,21 @@ No register address and no checksum. The library's default address is 0x33; this
 **Which way up (2026-12-20, owner):** on the hood the SEN0628 is mounted **upside down** (probe edge at the bottom,
 `cad/wave_rover_cad/hood_sensors.py`), a half turn in its own plane, so its rows and its columns both arrive reversed.
 Rover Deck turns the frame back by default (`TOF_FLIP = "hv"` in `deck/perception.py`; `deck.json` `"tof_flip"`
-overrides it). That assumes the module's own order draws upright when it is mounted the right way up, which is not
-checked; left-right on the rover is not checked either ⚠️.
+overrides it). **Checked on the rover 2026-12-23:** with `"hv"` a box standing 0.3 m ahead on the rover's left showed
+in column 0 (the left) of the turned frame, rows 4 to 6, at 384 to 393 mm, and the floor in the bottom row
+(`python local/tof_cal.py side left --pitch 15`, leaned hood). Up-down and left-right are both right ✅.
 
 **Which way it looks (2026-12-20, owner: "picking up too much floor").** Mounted level 96 mm up, the lower four rows
 (0 to 30° down) all meet the floor, from 0.2 m out to the horizon: half the frame is floor. The hood model now leans
 the board back **15°** (`sensors.tof_tilt` in `cad/wave_rover_cad/params.py`, turning about the bottom hole row, so
 the chip stays 96.3 mm up): two rows meet the floor, from 0.36 m out, and the top row looks 41° up. The AMG8833 beside
 it leans back 15° too (`sensors.amg_tilt`). Rover Deck must be told: `"tof_pitch_deg": 15` in `deck.json` once the
-new hood is printed and on (default 0, the level hood on the rover now). Fit-checked in CAD with the driver plate
-only; not yet printed or read on the rover ⚠️.
+new hood is printed and on (the code's default is still 0, the level hood). Fit-checked in CAD with the driver plate
+only. **The leaned hood is on the rover (owner, 2026-12-23).** Its real lean is not measured yet ⚠️: one recording
+that day had the floor only in the bottom row at 360 to 404 mm, which fits about 14° (the rover was being moved, so
+that is a hint, not a result); the calibration below measured 11.0 to 13.5°. **The Deck's `deck.json` had no ToF
+keys, so it ran at 0°; `"tof_pitch_deg": 13.0` and `"tof_height_m": 0.100` were written to it on 2026-12-23**
+(backup `deck.json.bak-20261223` beside it; the app reads the file when it starts).
 | One zone | cmd 3, args `x y` → uint16 little-endian | Not used yet |
 
 ### First frames on the unit (2026-12-19)
@@ -129,6 +134,94 @@ Board on USB power, sensor on the bench (not mounted, pose not recorded). Four f
   after `T:152`, then one every 0.21 s at a 200 ms interval. After a full power cycle the 9 s mode change still happens
   once, in the background from boot ⚠️ (that path is not yet seen on hardware). `{"T":146}` stops the motors first,
   because the heartbeat does not run while it waits.
+
+### Calibration (tooling 2026-12-23)
+
+`python local/tof_cal.py record --wall 1.0` records the rover parked square to a wall and fits the wall and the floor
+as flat surfaces. The report gives the scale against a tape, whether a zone reads along the sensor's axis or its line
+of sight, the sensor's height, pitch and roll, each zone's noise, and the zones that read the rover itself, with the
+`deck.json` values that follow. See [ToF calibration](../../guides/tof-calibration.md). Checked on made-up frames; one
+transport check on the rover (frames every 200 ms, none repeated; the nose zone read 9 to 38 mm, half of them under
+the 20 mm minimum). **No wall recording yet**, so units, scale and mounting are still unverified ⚠️.
+
+**Still baseline, leaned hood, nothing in view (rover, 2026-12-23, 103 frames over 20 s, gyro within 0.7 °/s):**
+
+| Finding | Value |
+|---|---|
+| Frame rate | One fresh frame every 200 ms at a 200 ms interval (longest gap 244 ms), none repeated |
+| Floor | Only the bottom row reads it: 352, 369, 390, 394, 393, 369 mm across columns 0 to 5, 335 mm in column 7. The outer zones read 6 to 10 % shorter than the middle ones, which neither a reading along the axis nor one along the line of sight explains on a flat floor ⚠️ |
+| Lean or height | One row cannot give both: the middle zones fit **13.5° lean at 96 mm**, or **85 mm at 15°** ⚠️ (the wall recording will say which) |
+| Noise on the floor row | **11 to 18 mm (1 σ), about 3.6 %** of the 390 mm reading; single readings range ±40 mm. The Deck's jitter band there is 20 mm, 1.4 σ |
+| The rover itself | Zone r7c6 (bottom row, second from the right) reads the nose: 6 to 49 mm, middle 24. The nose also shows in the zones beside it: r7c5 in 19 % of frames, r7c7 in 38 % |
+| Far returns | 24 of the upper zones read something in 1 to 14 % of frames, mostly at 2.5 to 4.0 m: the room at the edge of the sensor's reach |
+
+The floor type and the room were not recorded.
+
+**Wall recording, 0.800 m by tape from the sensor's face, leaned hood (rover, 2026-12-23, 101 frames, gyro within
+0.5 °/s; `out/tof_cal/20261223-073559.json`).** One distance, one wall, one tape reading: good to about ±1 % ⚠️.
+
+| Finding | Value |
+|---|---|
+| Units and scale | **Millimetres ✅.** The wall fitted as a flat surface lies 0.817 m away: the sensor reads **about 2 % long** (0.81 to 0.82 m depending on which zones are fitted), inside the module's ±5 to 6 % |
+| What a reading is | **The distance along the sensor's axis ✅**, as `deck/perception.py` takes it. Fitted that way the 48 wall zones miss a flat wall by 10.7 mm rms; taken along each zone's line of sight, by 32.5 mm (still 19 mm with the field of view left free) |
+| Sensor lean | **13.5° above level** from all 48 wall zones, but **11.6° from the 30 inner zones alone**: the answer rests on the outer zones (see the second distance below). Not the 15° of the CAD either way. At 13.5° the still baseline's middle floor zones give 96 to 97 mm of height, the CAD's 96 mm; at 11.3° they give 113 mm |
+| Zone errors | What is left after the fit is a pattern, not noise: the middle zones read 5 to 13 mm long, a ring round them 4 to 16 mm short, the top corners 20 to 36 mm long (2.5 to 4 %). Changing the field of view from 60° does not remove it. It grows with range (second distance, below) |
+| Noise on the wall | **6.7 mm (1 σ), 0.78 %** at 870 mm; the Deck's 20 mm jitter band is 3 σ there. The top-left corner zone spreads 28 mm |
+| Floor row near a wall | The left three floor zones read the floor (360 to 408 mm). The middle three flip between the floor (about 420 mm) and the foot of the wall (about 750 mm) from frame to frame |
+| Yaw | The wall lies 5.4° off square, nearer on the right. At the second distance, the rover set down again, it was 0.9°: it was mostly how the rover stood |
+
+**Second wall distance, 0.500 m by tape, same wall (rover, 2026-12-23, 101 frames, gyro within 0.6 °/s;
+`out/tof_cal/20261223-073948.json`):**
+
+| Finding | 0.500 m | 0.800 m |
+|---|---|---|
+| Wall fitted, all 48 zones | 0.508 m (**1.6 % long**), 4.5 mm rms | 0.817 m (**2.2 % long**), 10.7 mm rms |
+| Wall fitted, 30 inner zones | 0.511 m (2.3 % long), 3.1 mm rms | 0.824 m (3.0 % long), 4.4 mm rms |
+| Lean, all zones / inner zones | 12.3° / 11.0° | 13.5° / 11.6° |
+| Read along the axis / the line of sight | 4.5 / 22.4 mm rms: the axis ✅ | 10.7 / 32.5 mm rms: the axis ✅ |
+| Noise on the wall (1 σ) | 3.7 mm at 535 mm (0.68 %) | 6.7 mm at 870 mm (0.78 %) |
+| Bottom row | All of it reads the foot of the wall (444 to 449 mm), not the floor | Left three zones the floor, middle three flipping |
+
+**Third wall distance, 1.200 m by tape, same wall (rover, 2026-12-23, 101 frames, gyro within 0.6 °/s;
+`out/tof_cal/20261223-074320.json`).** At this distance the cone is wider than the clear wall: the right column read
+past it (1.25 to 1.44 m, nothing at the top), the top of the left column read something nearer, and the fit left
+those out (38 zones used). Wall fitted at **1.209 m** (30 inner zones: 1.212 m), lean 13.1° (inner 12.5°), noise
+10.8 mm at 1268 mm (0.85 %), along the axis 29.2 mm rms against 45.5 mm along the line of sight (no zones left out).
+The bottom row read the open floor again: 358, 375, 391, 395, 398, 384 mm, as in the still baseline.
+
+What the three distances say together:
+
+- **Scale: right to about 1 %, with a fixed 12 mm on top.** Tape 0.500 / 0.800 / 1.200 m read as 0.508 / 0.817 /
+  1.209 m: `reading = 0.9996 × distance + 11.7 mm`, the three points within 6 mm of that line (inner zones:
+  `0.9996 × distance + 16.3 mm`, within 8 mm). So the "1.6 to 2.2 % long" of the first two distances was mostly a
+  constant, not a gain. A constant of 12 to 16 mm is also what a tape started a little in front of the chip would
+  give: where the module's zero is against its face was not measured ⚠️.
+- **Lean: 11.0 to 13.5°, about 12.5° ⚠️.** All wall zones: 12.3, 13.5, 13.1°. Inner zones: 11.0, 11.6, 12.5°. Not
+  the CAD's 15°. With the open-floor reading (391 to 398 mm in the middle zones) the height is 96 mm at 13.5°, 100 mm
+  at 13.0°, 113 mm at 11.3°. For the Deck's floor sorting any lean from 11 to 15° puts that reading inside the floor
+  band; 0° (the code's default) puts it in the "drop" band.
+- **The zone errors are a share of the range, about 0.8 % rms.** Over the 38 zones fitted at all three distances the
+  misfit is 0.77, 0.94 and 0.85 % of the range (3.9, 7.7, 10.3 mm). The pattern repeats (correlation 0.81 between
+  0.5 and 0.8 m, 0.64 and 0.39 with the cut-off 1.2 m frame): the lower middle zones read 0.6 to 1.4 % long, the ring
+  round them 0.3 to 1.4 % short. Taking the mean pattern out leaves 0.3 to 0.55 %. A per-zone gain table would
+  therefore gain about half a percent of range: less than one frame's noise. Not worth building yet.
+- **Noise on a matt wall is 0.7 to 0.85 % of the range (1 σ)** at all three distances (3.7, 6.7, 10.8 mm). The
+  Deck's 2 % band (`TOF_SAME_PART`) is 2.3 to 3 σ there. On the floor row it is 11 to 19 mm at 0.39 m, where the
+  band is the fixed 20 mm (`TOF_SAY_M`): about 1.4 σ, too tight.
+- **What the lean setting changes** (the recorded frames run through `perception.tof_zones` on the PC): at 0° the
+  open floor's bottom row sorts as a drop and the path "ends" 0.17 m ahead, with or without a wall. At 13° and
+  100 mm the open floor is floor and the path is open, and the wall taped at 0.800 m shows as a wall 0.797 m ahead.
+- **The Deck's sorting was fixed against these recordings (2026-12-23, `deck/perception.py`,
+  [guide](../../guides/rover-deck.md)).** Replayed through `Steady` at 13° and 0.100 m, 20 s each, before → after:
+  frames with a wall in the bottom row that is not there, 24 / 3 / 32 / 15 → 0 (open floor / wall at 0.5 / 0.8 /
+  1.2 m); changes of what ends the path, 12 / 0 / 14 / 0 → 0; changes of the printed distance, 12 / 2 / 19 / 9 → 0.
+  The path's end now reads 0.497, 0.797 and 1.180 to 1.203 m against the tape's 0.500, 0.800 and 1.200 m. Replayed on
+  the PC from recordings. The file was put on the Deck the same day (that file only, the old one kept beside it as
+  `perception.py.bak-20261223`) and gave the same answers there on two of these frames. After a restart the owner looked
+  at SCOPE with the rover on the open floor: no bar in front of it ("looks right", 2026-12-23) ✅. In `--demo` the Deck now draws a wall 0.21 m ahead: the demo room is made for a level
+  sensor (`TOF_PITCH_DEG` 0) and sorted with the Deck's 13°. Demo only; real frames are not affected.
+- **The nose** (zone r7c6) shows in the zones beside it in 5 to 38 % of frames, and a floor zone that reaches the
+  foot of a wall flips between floor and wall.
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
