@@ -37,9 +37,91 @@ uint8_t QMI8658::read_reg(uint8_t reg)
 }
 
 // project: TEMP_L/TEMP_H (0x33/0x34), 16-bit two's complement, 256 LSB/deg C, refreshed at 8 Hz (QMI8658C datasheet, Table 18).
+// The value comes with every read_burst(); only before the first one is the chip asked directly.
 float QMI8658::read_temp(void)
 {
+  if (temp_valid) { return temp_c; }
   return (int16_t)readWord_reg(TEMP_L) / 256.0f;
+}
+
+// project: n registers from `reg` in ONE I2C transaction (register address, repeated start, n bytes; the chip's
+// address auto-increment is on, CTRL1 bit 6). The vendor readWord_reg() above costs three transactions per 16-bit
+// value, its two endTransmission() calls each going on the bus, so one IMU sample took 18 transactions and about
+// 6 ms of every loop() pass.
+bool QMI8658::read_regs(uint8_t reg, uint8_t* buf, uint8_t n)
+{
+  Wire.beginTransmission(QMI8658_ADDR);
+  Wire.write(reg);
+  last_status = Wire.endTransmission(false);
+  if (last_status != 0) { return false; }
+  if (Wire.requestFrom((uint8_t)QMI8658_ADDR, n) != n) { last_status = 4; return false; }
+  for (uint8_t i = 0; i < n; i++) { buf[i] = Wire.read(); }
+  return true;
+}
+
+// project: switch on the chip's sample locking (SyncSample mode, QMI8658C datasheet ch. 13). Without it the data
+// registers change while they are being read, so about 1 read in 50 mixed the low byte of one sample with the high
+// byte of the next: lone spikes of +-16 dps on a gyro axis (firmware defect F21). Steps, as the datasheet gives them:
+// AHB clock gating off (0x01 in CAL1_L, CTRL9 command 0x12, wait for CmdDone in STATUSINT, acknowledge), then
+// CTRL7 = 0x83. Then it is checked that samples really arrive in this mode; if not, the chip goes back to the plain
+// mode (still read in one transaction) and false is returned.
+bool QMI8658::sync_enable(void)
+{
+  uint8_t b[20];
+  sync_on = false;
+  write_reg(Qmi8658Register_Cal1_L, 0x01);
+  write_reg(Qmi8658Register_Ctrl9, 0x12);
+  bool done = false;
+  for (uint8_t i = 0; i < 50 && !done; i++) {
+    delay(1);
+    done = read_regs(Qmi8658Register_StatusInt, b, 1) && (b[0] & 0x80);
+  }
+  write_reg(Qmi8658Register_Ctrl9, (unsigned char)qmi8658_Ctrl9_Cmd_NOP);
+  delay(2);
+  if (done) {
+    write_reg(Qmi8658Register_Ctrl7, 0x80 | QMI8658_ACCGYR_ENABLE);
+    delay(30);
+    uint8_t good = 0;
+    for (uint8_t i = 0; i < 12; i++) {
+      delay(3);
+      if (!read_regs(Qmi8658Register_StatusInt, b, 20) || !(b[0] & 0x01)) { continue; }
+      bool flat = true;                       // a live sample is never six identical bytes of acceleration
+      for (uint8_t k = 9; k < 14; k++) { if (b[k] != b[8]) { flat = false; } }
+      if (!flat) { good++; }
+    }
+    if (good >= 8) { sync_on = true; return true; }
+  }
+  write_reg(Qmi8658Register_Ctrl7, QMI8658_ACCGYR_ENABLE);
+  delay(30);
+  return false;
+}
+
+// project: one sample, in the same units and with the same offsets as read_sensor_data(), plus the temperature.
+// With sample locking: 20 bytes from STATUSINT (reading it with Avail set locks the sample; reading GZ_H, the last
+// byte, releases it). Without: 14 bytes from TEMP_L.
+int QMI8658::read_burst(float acc[3], float gyro[3])
+{
+  uint8_t b[20];
+  const uint8_t* d;                           // TEMP_L, TEMP_H, AX_L .. GZ_H
+  if (sync_on) {
+    if (!read_regs(Qmi8658Register_StatusInt, b, 20)) { return -1; }
+    if (!(b[0] & 0x01)) { return 0; }
+    d = b + 6;
+  } else {
+    if (!read_regs(Qmi8658Register_Tempearture_L, b, 14)) { return -1; }
+    d = b;
+  }
+  temp_c = (int16_t)((uint16_t)d[1] << 8 | d[0]) / 256.0f;
+  temp_valid = true;
+  short raw[6];
+  for (uint8_t i = 0; i < 6; i++) { raw[i] = (short)((uint16_t)d[3 + 2 * i] << 8 | d[2 + 2 * i]); }
+  acc[0] = (float)(raw[0]*1000.0f)/g_imu.ssvt_a - TempAcc.X_Off_Err;
+  acc[1] = (float)(raw[1]*1000.0f)/g_imu.ssvt_a - TempAcc.Y_Off_Err;
+  acc[2] = (float)(raw[2]*1000.0f)/g_imu.ssvt_a - TempAcc.Z_Off_Err;
+  gyro[0] = (float)(raw[3]*1.0f)/g_imu.ssvt_g - TempGyr.X_Off_Err;
+  gyro[1] = (float)(raw[4]*1.0f)/g_imu.ssvt_g - TempGyr.Y_Off_Err;
+  gyro[2] = (float)(raw[5]*1.0f)/g_imu.ssvt_g - TempGyr.Z_Off_Err;
+  return 1;
 }
 
 uint16_t QMI8658::readWord_reg(uint8_t reg)
@@ -362,7 +444,8 @@ void QMI8658::enableSensors(unsigned char enableFlags)
 	qmi8658_write_reg(Qmi8658Register_Ctrl7, enableFlags | 0x80);
 #elif defined(QMI8658_USE_FIFO)
 	//qmi8658_write_reg(Qmi8658Register_Ctrl7, enableFlags|QMI8658_DRDY_DISABLE);
-	write_reg(Qmi8658Register_Ctrl7, enableFlags);
+	// project: keep the sample-locking bit (CTRL7 bit 7) when the sensors are switched back on.
+	write_reg(Qmi8658Register_Ctrl7, (sync_on && (enableFlags & 0x03)) ? (enableFlags | 0x80) : enableFlags);
 #else
 	qmi8658_write_reg(Qmi8658Register_Ctrl7, enableFlags);
 #endif

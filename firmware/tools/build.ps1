@@ -22,4 +22,18 @@ if ($old -ne $text) { [IO.File]::WriteAllText($stamp, $text) }
 Write-Host "Build stamp: $commit"
 
 Invoke-Cli compile --fqbn $Fqbn --build-path $BuildDir --warnings default $Sketch
+# Keep this build's ELF under the first 16 hex digits of its SHA-256, the id a crash record carries
+# ({"T":162}, crash_box.h), so tools/crash.py can turn the addresses of an old crash into source lines after
+# later builds. firmware/backups is git-ignored; the newest 8 are kept (about 20 MB each).
+$elf = Join-Path $BuildDir 'wave_rover.ino.elf'
+if (Test-Path $elf) {
+    $elfDir = Join-Path $FwRoot 'backups\elf'
+    New-Item -ItemType Directory -Force $elfDir | Out-Null
+    $id = (Get-FileHash -Algorithm SHA256 $elf).Hash.Substring(0, 16).ToLower()
+    Copy-Item $elf (Join-Path $elfDir "$id.elf") -Force
+    Get-ChildItem $elfDir -Filter *.elf | Sort-Object LastWriteTime -Descending | Select-Object -Skip 8 |
+        Remove-Item -Force
+    Write-Host "ELF kept:    backups\elf\$id.elf"
+}
+
 Write-Host "`nBuild output: $BuildDir"

@@ -8,8 +8,15 @@ IMU_ST_SENSOR_DATA stMagnRawData;
 float temp;
 
 
+float espTempC = 0;   // project: ESP32 die temperature, sampled once a second (diag.h)
+
 void imu_init() {
 	imuInit();
+	// project: say which way the IMU is read (QMI8658.cpp)
+	ImuDiag d = imuDiagGet();
+	if (!d.found) { rlog(LOG_E, "imu: QMI8658 not found"); }
+	else if (!d.sync) { rlog(LOG_W, "imu: sample locking not available, plain reads"); }
+	else { rlog(LOG_I, "imu: sample locking on"); }
 }
 
 
@@ -19,9 +26,43 @@ bool imuOff = false;
 uint32_t imuWakeAt = 0;
 #define IMU_WAKE_MS 100
 
+// project: runs every IMU_PERIOD_MS from the loop table (wave_rover.ino), no longer every pass: one sample is one
+// I2C transaction (about 2.4 ms on the 100 kHz bus), the magnetometer is read every second time, and the filter gets
+// the measured time between samples. A chip that stops answering is tried once a second and logged.
+#define IMU_PERIOD_MS 10
+#define IMU_FAIL_SLOW 20
+uint16_t imuFailStreak = 0;
+uint32_t imuRetryAt = 0;
+uint32_t imuLastUs = 0;
+bool imuLastValid = false;
+bool imuMagnTurn = false;
+
 void updateIMUData() {
-	if (imuOff || (int32_t)(millis() - imuWakeAt) < 0) { return; }
-	imuDataGet( &stAngles, &stGyroRawData, &stAccelRawData, &stMagnRawData);
+	if (imuOff || (int32_t)(millis() - imuWakeAt) < 0) { imuLastValid = false; return; }
+	if (imuFailStreak >= IMU_FAIL_SLOW) {
+		if ((int32_t)(millis() - imuRetryAt) < 0) { return; }
+		imuRetryAt = millis() + 1000;
+	}
+	uint32_t nowUs = micros();
+	float dt = imuLastValid ? (uint32_t)(nowUs - imuLastUs) * 1e-6f : IMU_PERIOD_MS * 0.001f;
+	if (dt < 0.002f) { dt = 0.002f; }
+	if (dt > 0.1f) { dt = 0.1f; }
+	imuMagnTurn = !imuMagnTurn;
+	int got = imuDataGet( &stAngles, &stGyroRawData, &stAccelRawData, &stMagnRawData, dt, imuMagnTurn);
+	if (got < 0) {
+		if (imuFailStreak < 0xFFFF) { imuFailStreak++; }
+		if (imuFailStreak == IMU_FAIL_SLOW) {
+			rlog(LOG_E, "imu: no answer on I2C, values frozen, trying once a second");
+			imuRetryAt = millis() + 1000;
+		}
+		imuLastValid = false;
+		return;
+	}
+	if (imuFailStreak >= IMU_FAIL_SLOW) { rlog(LOG_I, "imu: answering again"); }
+	imuFailStreak = 0;
+	if (got == 0) { return; }
+	imuLastUs = nowUs;
+	imuLastValid = true;
 
 	ax = stAccelRawData.X;
 	ay = stAccelRawData.Y;
@@ -96,12 +137,10 @@ void getIMUData() {
 
 	// project: v0.9 sent the never-assigned global `temp` (always 0). The shipped firmware sends the ESP32 die
 	// temperature, so match that, and add the QMI8658 chip temperature as imu_temp.
-	jsonInfoHttp["temp"] = temperatureRead();
+	jsonInfoHttp["temp"] = espTempC;
 	jsonInfoHttp["imu_temp"] = imuTempGet();
 
-	String getInfoJsonString;
-	serializeJson(jsonInfoHttp, getInfoJsonString);
-	Serial.println(getInfoJsonString);
+	projReply(jsonInfoHttp);   // project: serialised once, for serial and the HTTP body (proj_reply.h)
 }
 
 void getIMUOffset() {

@@ -45,8 +45,11 @@ StaticJsonDocument<512> jsonInfoHttp;
 // define json cmd.
 #include "json_cmd.h"
 
-// Replies of the project commands, also the HTTP body (project addition).
+// Replies of the commands: serial line and HTTP body, serialised once (project addition).
 #include "proj_reply.h"
+
+// Event log in RTC memory, kept over a reset, {"T":161} (project addition).
+#include "rover_log.h"
 
 // I2C bus scan, {"T":145} (project addition).
 #include "i2c_scan.h"
@@ -59,6 +62,15 @@ StaticJsonDocument<512> jsonInfoHttp;
 
 // functions for editing the files in flash.
 #include "files_ctrl.h"
+
+// Black box and crash records, {"T":162} (project addition).
+#include "crash_box.h"
+
+// Motor guard: the motion failsafe when loop() is not running (project addition).
+#include "guard.h"
+
+// loop() as a table of timed tasks (project addition).
+#include "sched.h"
 
 // advance functions for ugv ctrl.
 #include "ugv_advance.h"
@@ -102,6 +114,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // DFR0760 speech synthesis module on P1, {"T":159} (project addition).
 #include "speech.h"
 
+// Board health, event log and crash record commands, {"T":160..162} (project addition).
+#include "diag.h"
+
 // functions for uart json ctrl.
 #include "uart_ctrl.h"
 
@@ -136,10 +151,77 @@ void moduleType_Gimbal() {
 }
 
 
+// ---- loop() (project: was one flat function; see sched.h)
+
+void moduleLoop() {
+  // read and compute the info of joints.
+  switch (moduleType) {
+  case 1: moduleType_RoArmM2();break;
+  case 2: moduleType_Gimbal();break;
+  }
+}
+
+void wheelsLoop() {
+  getLeftSpeed();
+
+  LeftPidControllerCompute();
+  
+  getRightSpeed();
+  
+  RightPidControllerCompute();
+}
+
+void eyesLoop() {
+  eyesAnimTick();
+  eyesEmoteLoop();
+  sensorSleepLoop();      // the eyes' wind-down before sleep, {"T":156} (sensor_sleep.h)
+}
+
+void feedbackLoop() {
+  if (baseFeedbackFlow) {
+    baseInfoStream();
+  }
+}
+
+// What loop() does, in order: name (for {"T":160} and crash records), function, period in ms (0 = every pass).
+// Most functions pace themselves; the periods here are for the ones that used to run on every pass and need not.
+LoopTask loopTasks[] = {
+  {"serial",  serialCtrl,     0},
+  {"http",    httpLoop,       0},
+  {"module",  moduleLoop,     0},
+  {"espnow",  espNowLoop,     0},     // commands received over ESP-NOW (esp_now_ctrl.h)
+  {"wheels",  wheelsLoop,     10},
+  {"guard",   guardLoop,      0},     // finishes a stop the motor guard made (guard.h)
+  {"oled",    oledInfoUpdate, 500},
+  {"imu",     updateIMUData,  IMU_PERIOD_MS},
+  {"hist",    histImuTick,    0},     // IMU into the 30 s history every 100 ms (sensor_hist.h)
+  {"sensors", sensorPoll,     0},     // background P1 sensor reads (sensor_poll.h)
+  {"eyes",    eyesLoop,       0},
+  {"time",    ntpTick,        250},   // starts SNTP once the STA link is up (ntp_time.h)
+  {"ota",     otaLoop,        100},   // accepts a build on trial, or rolls it back (ota_update.h)
+  {"speech",  speechLoop,     0},     // feeds queued text to the speech module (speech.h)
+  {"feedbk",  feedbackLoop,   0},     // the {"T":131} stream of T:1001 frames
+  {"hbeat",   heartBeatCtrl,  0},
+  {"power",   powerLoop,      1000},  // battery and temperature (diag.h)
+  {"diag",    diagTick,       1000},  // black box, low heap / low battery warnings (diag.h)
+  {"logecho", logEchoLoop,    0},     // event log lines to serial (rover_log.h)
+};
+const uint8_t LOOP_TASK_N = sizeof(loopTasks) / sizeof(loopTasks[0]);
+
+
 void setup() {
+  // project: big serial buffers, so printing does not block loop() (1 kB takes 87 ms at 115200 baud) and a burst
+  // of commands is not lost while loop() is busy. Must be set before begin().
+  Serial.setRxBufferSize(2048);
+  Serial.setTxBufferSize(4096);
   Serial.begin(115200);
   Wire.begin(S_SDA, S_SCL);
   while(!Serial) {}
+  serIdleRoom = Serial.availableForWrite();
+
+  logSetup();             // project: event log, kept from before the reset (rover_log.h)
+  bbSetup();              // project: why we booted; the last run's black box (crash_box.h)
+  espTempC = temperatureRead();
 
   ina219_init();
   inaDataUpdate();
@@ -177,6 +259,7 @@ void setup() {
   oled_update();
   if(InfoPrint == 1){Serial.println("Initialize LittleFS for Flash files ctrl.");}
   initFS();
+  crashBootRecord();      // project: /crash/<n>.json if the last run ended in a crash (crash_box.h)
 
   // init the funcs in switch_module.h
   screenLine_2 = screenLine_3;
@@ -199,6 +282,10 @@ void setup() {
   if(InfoPrint == 1){Serial.println("ServoCtrl init UART2TTL...");}
   RoArmM2_servoInit();
 
+  // project: with no arm or gimbal fitted (moduleType 0, the WAVE ROVER as built) the servo check, the move to the
+  // init position and the torque reset are skipped. They found no servo, waited for each one anyway and made every
+  // boot about 10 s longer (firmware defect F16).
+  if (moduleType != 0) {
   // check the status of the servos.
   screenLine_2 = screenLine_3;
   screenLine_3 = "Bus servos status check...";
@@ -228,6 +315,9 @@ void setup() {
   oled_update();
   if(InfoPrint == 1){Serial.println("Reset joint torque to ST_TORQUE_MAX.");}
   RoArmM2_dynamicAdaptation(0, ST_TORQUE_MAX, ST_TORQUE_MAX, ST_TORQUE_MAX, ST_TORQUE_MAX);
+  } else {
+    rlog(LOG_I, "no arm or gimbal set (module 0): servo start-up skipped");
+  }
 
   screenLine_3 = "WiFi init";
   oled_update();
@@ -271,53 +361,12 @@ void setup() {
   if(InfoPrint == 1){Serial.println("Application initialization settings.");}
   createMission("boot", "these cmds run automatically at boot.");
   missionPlay("boot", 1);
+
+  guardStart();           // project: motor guard, from here on (guard.h)
+  diagSetup();            // project: "ready" line in the event log (diag.h)
 }
 
 
 void loop() {
-  serialCtrl();
-  server.handleClient();
-
-  // read and compute the info of joints.
-  switch (moduleType) {
-  case 1: moduleType_RoArmM2();break;
-  case 2: moduleType_Gimbal();break;
-  }
-
-  // recv esp-now json cmd.
-  if(runNewJsonCmd) {
-    jsonCmdReceiveHandler();
-    jsonCmdReceive.clear();
-    runNewJsonCmd = false;
-  }
-
-  getLeftSpeed();
-
-  LeftPidControllerCompute();
-  
-  getRightSpeed();
-  
-  RightPidControllerCompute();
-  
-  oledInfoUpdate();
-
-  updateIMUData();
-  histImuTick();          // project: IMU into the 30 s history every 100 ms (sensor_hist.h)
-
-  // project: background P1 sensor reads (sensor_poll.h) and eyes animation (tof_eyes.h), both non-blocking.
-  sensorPoll();
-  eyesAnimTick();
-  eyesEmoteLoop();
-  sensorSleepLoop();      // project: the eyes' wind-down before sleep, {"T":156} (sensor_sleep.h)
-  ntpTick();              // project: starts SNTP once the STA link is up (ntp_time.h)
-  otaLoop();              // project: accepts a build on trial, or rolls it back (ota_update.h)
-  speechLoop();           // project: feeds queued text to the speech module (speech.h)
-
-  if (baseFeedbackFlow) {
-    baseInfoFeedback();
-  }
-
-  heartBeatCtrl();
-
-  size_t freeHeap = esp_get_free_heap_size();
+  schedRun();             // project: one pass over loopTasks[] above (sched.h)
 }

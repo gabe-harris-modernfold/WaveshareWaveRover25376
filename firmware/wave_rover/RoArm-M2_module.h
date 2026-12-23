@@ -300,6 +300,7 @@ int RoArmM2_shoulderJointCtrlRad(byte returnType, double radInput, u16 speedInpu
   else if(returnType == SHOULDER_DRIVEN_SERVO_ID){
     return goalPos[2];
   }
+  return goalPos[1];   // project: the vendor code fell off the end here (firmware defect F15)
 }
 
 
@@ -803,6 +804,7 @@ double maxNumInArray(){
     }
     return maxVal;
   }
+  return 0;   // project: no return for other EEMode values in the vendor code (firmware defect F15)
 }
 
 

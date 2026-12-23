@@ -137,7 +137,7 @@ a sensor that stops answering is marked absent, and present again when it answer
   little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.
 - **Bus time:** stock firmware runs `Wire` at the default 100 kHz. A full 128 × 32 OLED refresh is about 50 ms of bus time,
   and an 8×8 ToF frame (64 × 2 bytes plus framing) is roughly 15 ms. Reading the ToF at 15 Hz in `loop()` beside the
-  IMU and OLED will stretch the loop, and the IMU fusion assumes a fixed dt of 0.048 s. Measure the loop rate before and
+  IMU and OLED will stretch the loop, and the vendor IMU fusion assumes a fixed dt of 0.048 s (the project build of 2026-12-22 measures it). Measure the loop rate before and
   after (open question 20), and consider 400 kHz (open question 21). **Measured 2026-12-19:** with the poller reading
 ToF and AMG8833 every 200 ms, AS7341 every 1 s and the radar every 100 ms, `T:1001` still streamed at 55 frames/s
 (124/s with the poller off, with no extra delay) and no read failed in 15 s. The drop is the 115200-baud link

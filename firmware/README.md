@@ -6,10 +6,11 @@ Vendor procedure and the factory image: [docs/subsystems/firmware/README.md](../
 | Path | What |
 |---|---|
 | `wave_rover/` | Working copy of the vendor v0.9 sketch (`wave_rover.ino`). **Edit this one.** `reference/vendor-code/` stays pristine |
-| `tools/` | `setup`, `build`, `flash`, `ota`, `monitor`, `backup`, `restore` scripts (PowerShell); `ota.py` updates over Wi-Fi |
+| `tools/` | `setup`, `build`, `flash`, `ota`, `monitor`, `backup`, `restore` scripts (PowerShell); `ota.py` updates over Wi-Fi ; `crash.py` reads the event log, health and crash records; `perf_probe.py` times commands over Wi-Fi |
+| `host_tests/` | PC tests of firmware code that is plain C++ (`python firmware/host_tests/run.py`; needs g++, clang++ or MSVC) |
 | `libraries.txt` | Library Manager libraries and versions |
 | `.arduino/` | Local ESP32 core 2.0.11 and libraries (git-ignored, created by `setup.ps1`) |
-| `build/`, `backups/` | Compile output and full-flash dumps (git-ignored) |
+| `build/`, `backups/` | Compile output and full-flash dumps (git-ignored) . `backups/elf/` keeps the ELF of the newest 8 builds, named by ELF id, for decoding crash backtraces |
 | `oled_sim/` | PC simulator for the OLED: real Adafruit GFX/SSD1306 code + firmware `oled_ctrl.h` on an emulated SSD1306. See [oled-simulator.md](../docs/guides/oled-simulator.md) |
 
 The toolchain is `arduino-cli` with everything kept in `firmware/.arduino`, so it does not touch a global Arduino IDE
@@ -40,6 +41,7 @@ Run from the repo root. Connect the driver board's **middle USB-C** (CP2102) to 
 
 - `flash.ps1` finds the CP210x port itself. Pass `-Port COM5` to override, `-NoBuild` to skip compiling, `-SkipBackup` to skip the backup.
 - `api_parity.py` checks a build against a known-good one. `capture --port COMx --out firmware/backups/<name>.json` waits for boot, sends 13 safe probes (reads, zero speed, bad input) and toggles the `T:131` stream. `compare A B` reports PASS/FAIL per probe. Capture before flashing, then after.
+- `crash.py` (over Wi-Fi): `health` (loop rate and task times, heap, battery, IMU, guard), `log [--boot] [--lvl 2] [--follow]`, `list`, `show <n>` (a crash record with its backtrace as source lines), `dump` (the core dump, signed, with the gdb command to open it), `clear [--dump]`, `test <kind> --yes`. `perf_probe.py --n 100 [--poller] [--out <json>]` times command round trips. See [diagnostics](../docs/subsystems/firmware/diagnostics.md).
 - `wifi_join.py --port COMx` joins the rover to a home Wi-Fi network (one `T:407`, mode AP+STA, saved to flash). You type the name and password at the prompt; the password is not echoed, printed or saved on the PC. Prints the rover's address. See [Rover Deck](../docs/guides/rover-deck.md#put-the-rover-on-your-home-wi-fi).
 - `drive_test.py step --port COMx --cmd '<json>' --secs <s>` runs one motor command with keep-alive, then stops. Wheels up, one step at a time.
 - `imu_stream_test.py` (no motors): `rates --port COMx --out <json>` measures `T:126` latency and poll rates and the `T:131` stream with `T:142`; `turn --port COMx --secs 30 [--out <json>]` integrates `gz` while you turn the rover by hand; `warmup --port COMx --mins 20 --out <jsonl>` resets the board and logs gyro bias against temperature while it sits still; `sixface --port COMx --secs 240 --out <jsonl>` fits accel offset and scale while you put the rover on each of its six faces. `imu_sixface_checks.py <log>` then checks gyro x/y sign and scale, magnetometer axis alignment and the fused roll/pitch from that log, offline. Results: [IMU test](../docs/subsystems/firmware/README.md#imu-streaming-and-raw-sensor-test-2026-12-17).
@@ -136,6 +138,8 @@ firmware mounts LittleFS with auto-format, so a missing file is not fatal.
 | `Failed to connect to ESP32` | Hold BOOT, tap EN, release BOOT, then retry |
 | `ota.py`: `no T:1016 reply` | The rover runs a build without the update code: flash once over USB |
 | `ota.py`: `only over the home network` | Use the rover's home-network address (OLED `ST:<ip>`), not 192.168.4.1 on its own access point |
+| Link fails with `region dram0_0_seg overflowed` | The sketch's static data is at the limit (about 0.7 kB spare since 2026-12-22). Put the new buffer on the heap, or shrink one |
+| The rover reset by itself | `python firmware/tools/crash.py`, then `crash.py show <n>` and `crash.py log` |
 | `ledcSetup was not declared` | Wrong core. Run `setup.ps1` and check `arduino-cli core list` shows 2.0.11 |
 | Library `X.h` not found | Add it to `libraries.txt` and rerun `setup.ps1` |
 | `build.ps1` stops at the first ArduinoJson deprecation warning | You redirected stderr (`2>&1`). In Windows PowerShell 5.1 that turns warnings into errors under the script's `ErrorActionPreference = 'Stop'`. Run it without the redirect |

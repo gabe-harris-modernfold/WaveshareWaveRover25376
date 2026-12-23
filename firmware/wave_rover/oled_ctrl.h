@@ -64,7 +64,12 @@ void oledInfoUpdate() {
     return;
   }
   // inaDataUpdate();
-  screenLine_3 = "V:"+String(loadVoltage_V);
+  // project: no redraw when the line has not changed; a redraw holds the I2C bus, and loop(), for about 50 ms.
+  String voltLine = "V:"+String(loadVoltage_V);
+  if (voltLine == screenLine_3) {
+    return;
+  }
+  screenLine_3 = voltLine;
   oled_update();
   
 }

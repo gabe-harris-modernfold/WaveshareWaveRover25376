@@ -175,6 +175,7 @@ void otaAccept() {
   if (otaPending) {
     esp_ota_mark_app_valid_cancel_rollback();
     otaPending = false;
+    rlog(LOG_I, "update: build %s accepted", BUILD_ID);
   }
 }
 
@@ -248,6 +249,7 @@ void otaShaClose() {
 
 
 void otaFail(const String& err) {
+  rlog(LOG_W, "update failed: %s", err.c_str());
   if (otaWriting) { Update.abort(); }
   otaWriting = false;
   otaShaClose();
@@ -271,9 +273,11 @@ void otaUpload() {   // WebServer upload callback, once per chunk
         mbedtls_md_starts(&otaShaCtx) != 0) { otaFail("sha init"); return; }
     if (!Update.begin(otaLen, U_FLASH)) { otaFail(String("begin: ") + Update.errorString()); return; }
     otaWriting = true;
+    rlog(LOG_I, "update: upload started, %u bytes", (unsigned)otaLen);
     Serial.println("{\"T\":1016,\"ok\":1,\"msg\":\"update started\"}");
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (!otaWriting) { return; }
+    guardAlive();   // loop() waits for the whole upload: not a stuck loop() (guard.h)
     otaGot += up.currentSize;
     if (otaGot > otaLen) { otaFail("more bytes than len"); return; }
     mbedtls_md_update(&otaShaCtx, up.buf, up.currentSize);
@@ -310,6 +314,8 @@ void otaDone() {   // WebServer handler, after the whole request
   otaGot = 0;
   if (ok) {
     otaSrv->client().stop();
+    rlog(LOG_I, "update: image written, restarting into it");
+    bbMarkRestart(BB_WHY_OTA);
     delay(300);
     ESP.restart();
   }
@@ -327,7 +333,10 @@ void otaSetup() {
   esp_ota_img_states_t st;
   otaPending = esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK &&
                st == ESP_OTA_IMG_PENDING_VERIFY;
-  if (otaPending) { Serial.println("{\"T\":1016,\"ok\":1,\"msg\":\"new build on trial\"}"); }
+  if (otaPending) {
+    rlog(LOG_I, "update: new build %s on trial", BUILD_ID);
+    Serial.println("{\"T\":1016,\"ok\":1,\"msg\":\"new build on trial\"}");
+  }
 }
 
 
@@ -343,6 +352,8 @@ void otaLoop() {
   if (now >= OTA_PENDING_MAX_MS) {
     Serial.println("{\"T\":1016,\"ok\":0,\"err\":\"new build never reached the home network: rolling back\"}");
     setGoalSpeed(0, 0);
+    rlog(LOG_E, "update: build %s never reached the home network, rolling back", BUILD_ID);
+    bbMarkRestart(BB_WHY_ROLLBACK);
     delay(100);
     esp_ota_mark_app_invalid_rollback_and_reboot();
   }

@@ -1,4 +1,19 @@
-void jsonCmdReceiveHandler(){
+// project: {"T":111}, the mission delay. In slices, so the motor guard knows the wait is wanted (guard.h): a
+// mission may start the wheels, wait here and stop them in a later step.
+void cmdDelayMillis(int inputTime) {
+	uint32_t t0 = millis();
+	while (true) {
+		int32_t left = (int32_t)inputTime - (int32_t)(millis() - t0);
+		if (left <= 0) { break; }
+		guardBeat();
+		delay(left > 20 ? 20 : left);
+	}
+	guardBeat();
+}
+
+
+// The command in jsonCmdReceive, by its T. Called through jsonCmdReceiveHandler() below.
+void jsonCmdDispatch(){
 	bool viaSerial = otaFromSerial;   // project: only a line typed on USB serial may set the update key (ota_update.h)
 	otaFromSerial = false;
 	int cmdType = jsonCmdReceive["T"].as<int>();
@@ -87,6 +102,12 @@ void jsonCmdReceiveHandler(){
 												histCmd(jsonCmdReceive);break;
 	case CMD_SPEECH:
 												speechCmd(jsonCmdReceive);break;
+	case CMD_DIAG:
+												diagCmd(jsonCmdReceive);break;
+	case CMD_LOG:
+												logCmd(jsonCmdReceive);break;
+	case CMD_CRASH:
+												crashCmd(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
@@ -225,7 +246,7 @@ void jsonCmdReceiveHandler(){
 												jsonCmdReceive["xAxisAngle"]
 												);break;
 	case CMD_DELAY_MILLIS:
-												RoArmM2_delayMillis(
+												cmdDelayMillis(
 												jsonCmdReceive["cmd"]
 												);break;
 	case CMD_DYNAMIC_ADAPTATION: 
@@ -493,7 +514,9 @@ void jsonCmdReceiveHandler(){
 												);break;
 
 	// esp-32 dev ctrl.
-	case CMD_REBOOT: 			esp_restart();break;
+	case CMD_REBOOT: 			rlog(LOG_I, "restart by command T:600");
+												bbMarkRestart(BB_WHY_CMD);
+												esp_restart();break;
 	case CMD_FREE_FLASH_SPACE:
 												freeFlashSpace();break;
 	case CMD_BOOT_MISSION_INFO:
@@ -523,29 +546,73 @@ void jsonCmdReceiveHandler(){
 }
 
 
+// project: every command goes through here, whoever sends it (serial, HTTP, ESP-NOW, a mission step). The black box
+// (crash_box.h) is told which command is running and from where, so a crash record can name it.
+void jsonCmdReceiveHandler() {
+  uint8_t src = cmdSrcNext;
+  cmdSrcNext = SRC_MISSION;
+  int16_t outerT = bb.cmdT;         // a mission step runs inside the command that plays the mission
+  uint8_t outerSrc = bb.cmdSrc;
+  bbCmdBegin(jsonCmdReceive["T"] | 0, src);
+  cmdCount[src]++;
+  jsonCmdDispatch();
+  bbCmdEnd();
+  if (outerT) { bb.cmdT = outerT; bb.cmdSrc = outerSrc; }
+}
+
+
+// project: serial input, rewritten. The vendor code grew a String a byte at a time, without limit, for as long as
+// no line end came (firmware defect F3), and said nothing about a line it could not parse (F19). Now: a fixed line
+// buffer, at most SER_BUDGET bytes and one command per loop() pass (so a flood on serial cannot keep loop() from
+// the motion failsafe), and lines that are too long or not JSON are counted ({"T":160}) and logged.
+#define SER_LINE_MAX 1536
+#define SER_BUDGET 512
+char* serLine = nullptr;           // SER_LINE_MAX bytes, from the heap (the static data segment is full)
+uint16_t serLen = 0;
+bool serSkip = false;              // the rest of an over-long line is being thrown away
+uint32_t serBadLogAt = 0, serOvfLogAt = 0;
+
 void serialCtrl() {
-  static String receivedData;
-
-  while (Serial.available() > 0) {
+  if (!serLine) {
+    serLine = (char*)malloc(SER_LINE_MAX);
+    if (!serLine) { return; }
+  }
+  uint16_t budget = SER_BUDGET;
+  while (budget-- && Serial.available() > 0) {
     char receivedChar = Serial.read();
-    receivedData += receivedChar;
-
-    // Detect the end of the JSON string based on a specific termination character
-    if (receivedChar == '\n') {
-      // Now we have received the complete JSON string
-      DeserializationError err = deserializeJson(jsonCmdReceive, receivedData);
-      if (err == DeserializationError::Ok) {
-  			if (InfoPrint == 1 && uartCmdEcho) {
-  				Serial.print(receivedData);
-  			}
-        otaFromSerial = true;   // project: see ota_update.h
-        jsonCmdReceiveHandler();
-        otaFromSerial = false;
-      } else {
-        // Handle JSON parsing error here
+    if (receivedChar != '\n') {
+      if (serSkip) { continue; }
+      if (serLen >= SER_LINE_MAX - 1) {
+        serSkip = true;
+        serLen = 0;
+        serOvf++;
+        if (logEvery(serOvfLogAt, 5000)) { rlog(LOG_W, "serial: line over %d bytes thrown away", SER_LINE_MAX - 1); }
+        continue;
       }
-      // Reset the receivedData for the next JSON string
-      receivedData = "";
+      serLine[serLen++] = receivedChar;
+      continue;
     }
+    if (serSkip) { serSkip = false; serLen = 0; continue; }
+    uint16_t n = serLen;
+    serLine[n] = 0;
+    serLen = 0;
+    bool blank = true;
+    for (uint16_t i = 0; i < n; i++) { if (!isspace((unsigned char)serLine[i])) { blank = false; break; } }
+    if (blank) { continue; }
+
+    DeserializationError err = deserializeJson(jsonCmdReceive, (const char*)serLine, (size_t)n);
+    if (err == DeserializationError::Ok) {
+      if (InfoPrint == 1 && uartCmdEcho) {
+        Serial.write((const uint8_t*)serLine, n);
+        Serial.write('\n');
+      }
+      otaFromSerial = true;   // project: see ota_update.h
+      cmdSrcNext = SRC_SERIAL;
+      jsonCmdReceiveHandler();
+      otaFromSerial = false;
+      return;                 // one command per pass
+    }
+    serBad++;
+    if (logEvery(serBadLogAt, 5000)) { rlog(LOG_W, "serial: line of %u bytes is not JSON (%s)", (unsigned)n, err.c_str()); }
   }
 }

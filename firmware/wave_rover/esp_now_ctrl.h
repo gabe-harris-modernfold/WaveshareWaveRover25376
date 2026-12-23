@@ -95,15 +95,11 @@ void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
   snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
            mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
 
-  jsonInfoHttp.clear();
-  jsonInfoHttp["T"] = CMD_ESP_NOW_SEND;
-  jsonInfoHttp["mac"] = macStr;
-  jsonInfoHttp["status"] = (status == ESP_NOW_SEND_SUCCESS ? 1 : 0);
-  jsonInfoHttp["megs"] = (status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
-
-  String getInfoJsonString;
-  serializeJson(jsonInfoHttp, getInfoJsonString);
-  Serial.println(getInfoJsonString);
+  // project: this runs in the Wi-Fi task, so it no longer builds its line in jsonInfoHttp, which loop() owns.
+  char line[112];
+  snprintf(line, sizeof(line), "{\"T\":%d,\"mac\":\"%s\",\"status\":%d,\"megs\":\"%s\"}", CMD_ESP_NOW_SEND, macStr,
+           status == ESP_NOW_SEND_SUCCESS ? 1 : 0, status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail");
+  Serial.println(line);
 }
 
 
@@ -115,12 +111,41 @@ void macStringToByteArray(const String& macString, uint8_t* byteArray) {
 }
 
 
+// project: ESP-NOW receive, in two halves (firmware defect F4). The callback runs in the Wi-Fi task; the vendor
+// code parsed the message into jsonCmdReceive and ran the command right there, while loop() could be in the middle
+// of another command on the same documents, and it copied a full struct whatever the length received. Now the
+// callback only copies the message (as many bytes as arrived) into a small queue, and espNowLoop(), from loop(),
+// does what the callback used to do. Message types 1 (run now) and 2 (run in loop()) are therefore the same.
+#define ESPNOW_Q 4
+struct EspNowIn { uint8_t mac[6]; struct_message msg; };
+EspNowIn* espNowQ = nullptr;       // ESPNOW_Q entries, from the heap in initEspNow()
+volatile uint8_t espNowQHead = 0, espNowQTail = 0;   // one writer (Wi-Fi task), one reader (loop())
+volatile uint32_t espNowDropped = 0;
+uint32_t espNowLogAt = 0;
+
 void OnDataRecv(const unsigned char* mac, const unsigned char* incomingData, int len) {
-  if (espNowMode != 3){
+  if (espNowMode != 3 || len <= 0 || !espNowQ){
     return;
   }
+  uint8_t head = espNowQHead;
+  uint8_t next = (head + 1) % ESPNOW_Q;
+  if (next == espNowQTail) { espNowDropped++; return; }
+  EspNowIn& in = espNowQ[head];
+  memset(&in.msg, 0, sizeof(in.msg));
+  memcpy(&in.msg, incomingData, (size_t)len < sizeof(in.msg) ? (size_t)len : sizeof(in.msg));
+  in.msg.message[sizeof(in.msg.message) - 1] = 0;
+  memcpy(in.mac, mac, 6);
+  espNowQHead = next;
+}
 
-  memcpy(&espNowMegsRecv, incomingData, sizeof(espNowMegsRecv));
+// Called every loop() pass: one received message.
+void espNowLoop() {
+  if (!espNowQ || espNowQTail == espNowQHead) { return; }
+  EspNowIn& in = espNowQ[espNowQTail];
+  const uint8_t* mac = in.mac;
+  espNowMegsRecv = in.msg;
+  espNowQTail = (espNowQTail + 1) % ESPNOW_Q;
+
   if (espNowMegsRecv.cmd == 3) {
     char macStr[18];
     snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
@@ -142,10 +167,6 @@ void OnDataRecv(const unsigned char* mac, const unsigned char* incomingData, int
     }
   }
 
-  // if (InfoPrint == 1) {
-  //   Serial.print("Bytes received: ");Serial.println(len);
-  // }
-
   switch(espNowMegsRecv.cmd) {
     case 0: {
       RoArmM2_allJointAbsCtrl(espNowMegsRecv.base,
@@ -155,16 +176,16 @@ void OnDataRecv(const unsigned char* mac, const unsigned char* incomingData, int
                               0,
                               0);break;
     }
-    case 1: {
-      DeserializationError err = deserializeJson(jsonCmdReceive, espNowMegsRecv.message);
-        if (err == DeserializationError::Ok) {
-          jsonCmdReceiveHandler();
-        };break;
-    }
+    case 1:
     case 2: {
-      DeserializationError err = deserializeJson(jsonCmdReceive, espNowMegsRecv.message);
+      DeserializationError err = deserializeJson(jsonCmdReceive, (const char*)espNowMegsRecv.message);
         if (err == DeserializationError::Ok) {
-          runNewJsonCmd = true;
+          if (logEvery(espNowLogAt, 30000)) {
+            rlog(LOG_I, "espnow: command T:%d from %02x:%02x:%02x:%02x:%02x:%02x", jsonCmdReceive["T"] | 0,
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+          }
+          cmdSrcNext = SRC_ESPNOW;
+          jsonCmdReceiveHandler();
         };break;
     }
   }
@@ -172,6 +193,8 @@ void OnDataRecv(const unsigned char* mac, const unsigned char* incomingData, int
 
 
 void initEspNow() {
+  if (!espNowQ) { espNowQ = (EspNowIn*)calloc(ESPNOW_Q, sizeof(EspNowIn)); }
+  if (!espNowQ) { rlog(LOG_E, "espnow: no memory for the receive queue, messages are dropped"); }
   if (esp_now_init() != ESP_OK) {
     // Serial.println("Error initializing ESP-NOW");
     jsonInfoHttp.clear();
