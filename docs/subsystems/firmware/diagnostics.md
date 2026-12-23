@@ -44,7 +44,8 @@ are in the [command set](../communication/json-command-set.md).
 Nothing is pre-empted: a task that blocks still blocks the pass. The table times every task, `T:160` reports the run
 count, average and longest time of each, and a pass over 250 ms is logged with the task that took longest.
 
-Measured: 600–840 passes a second; the IMU task takes 2.9 ms every 10 ms (one 20-byte I²C transfer at 100 kHz,
+Measured (build of 2026-12-22; since 2026-12-23 it is about 7,350 passes a second and 1.04 ms, see
+[loop speed switches](#loop-speed-switches-2026-12-23)): 600–840 passes a second; the IMU task takes 2.9 ms every 10 ms (one 20-byte I²C transfer at 100 kHz,
 plus the magnetometer every second time); the longest pass is about 200–250 ms, once, when a new build is accepted
 (a flash write); after that the longest in a 5 s window was 20.6 ms (an OLED redraw). Free heap 63–65 kB, lowest
 seen 49.5 kB.
@@ -90,10 +91,11 @@ back to 100 kHz by itself, logs it and sets `imu.fell`; `{"T":160,"i2c":0}` swit
 every P1 sensor are still read at 100 kHz: the P1 modules are not known to work faster, and the battery read is
 3 ms once a second.
 
-**The 1 ms nap** (`{"T":160,"nap":0}`, kept at boot). `WebServer::handleClient()` in core 2.0.11 sleeps 1 ms in
-every pass with no client waiting, which is most of an idle pass. `nap:0` drops it; core 1 then never idles.
+**The 1 ms nap** (off at boot since the soak below; `{"T":160,"nap":1}` puts it back). `WebServer::handleClient()`
+in core 2.0.11 sleeps 1 ms in every pass with no client waiting, which is most of an idle pass. Without it core 1
+never idles.
 
-| | IMU at 100 kHz, nap on | IMU at 400 kHz, nap on (boot default) | IMU at 400 kHz, nap off |
+| | IMU at 100 kHz, nap on | IMU at 400 kHz, nap on | IMU at 400 kHz, nap off (boot default) |
 |---|---|---|---|
 | `imu` task, average / longest | 2.92 / 3.80 ms | 1.04 / 1.55 ms | 1.04 / 1.58 ms |
 | `loop()` passes a second, during the probe's 30 requests a second | 1308 | 1591 | 6167 |
@@ -107,15 +109,24 @@ every pass with no client waiting, which is most of an idle pass. `nap:0` drops 
 - **The nap costs no current that can be seen.** Six alternating 18 s blocks, 42 readings of `pwr.ma` each way:
   187.1 mA with the nap, 188.2 mA without, against a spread of 16–34 mA within a block (the eyes and the radio).
   Any difference is under about 10 mA. The ESP32 die temperature reading went from 174 °F to 178 °F over those two
-  minutes in both settings alike (the sensor is uncalibrated). Not run for longer than two minutes ⚠️.
+  minutes in both settings alike (the sensor is uncalibrated).
+- **15-minute soak with the nap off** (`firmware/backups/soak-1223-nap0.json`, a reading every 15 s; from the
+  third minute the Deck app was also polling, about 10 commands a second with the sensor poller on): 85,465 IMU
+  samples with 0 read errors and no fall-back to 100 kHz; 2,772–7,471 passes a second, median 5,390; longest pass
+  36 ms, none slow; free heap 64.7 kB at the start and 64.9 kB at the end (its low mark went from 56.1 to 41.8 kB
+  once, when the Deck connected); 0 warnings, 0 Wi-Fi drops, 0 guard trips; 197 mA on average. The die temperature
+  reading rose from 184 °F to 187 °F (189 °F at most), the IMU chip from 95.5 °F to 97.7 °F. Five minutes with the
+  nap back on, the Deck gone: die 185–186 °F, IMU chip 97.2 °F, 202 mA. So the nap is worth 2 °F at most and no
+  current, and it is off from boot in the build flashed after the soak (7,411 passes a second 22 s after boot).
+  Only run parked ⚠️.
 - **Neither changes a Wi-Fi round trip.** The fastest is 14 ms in all three columns and the median follows the
   network that day (27–33 ms; 19–22 ms the evening before). A round trip is one TCP connection per command; the
   loop is 1 ms of it at most. The p90 column is the network too, not the switches.
 
 ```
 python firmware/tools/perf_probe.py --host <rover> --i2c 0 --nap 1   # as the build of 2026-12-22
-python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 1   # the boot default
-python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 0   # loop flat out
+python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 1   # 400 kHz, with the nap
+python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 0   # the boot default: loop flat out
 ```
 
 **One round trip for drive and read.** A motion command with `"fb":130` or `"fb":126` answers with the `T:1001` or
