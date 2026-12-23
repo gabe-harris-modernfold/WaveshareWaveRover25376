@@ -145,16 +145,18 @@ void initEncoders() {
   //   encoderB.attachHalfQuad(BENCB, BENCA);
   // }else{
   encoderA.attachHalfQuad(AENCA, AENCB);
+#if !REAR_BRIDGE_PINS   // project: attaching would turn the motor card's IO16/IO27 back into inputs
   encoderB.attachHalfQuad(BENCA, BENCB);
+  encoderB.setCount(0);
+#endif
   // }
   encoderA.setCount(0);
-  encoderB.setCount(0);
 }
 
 void getWheelSpeed() {
   unsigned long currentTime = micros();
   long encoderPulsesA = encoderA.getCount();
-  long encoderPulsesB = encoderB.getCount();
+  long encoderPulsesB = REAR_BRIDGE_PINS ? 0 : encoderB.getCount();
 
   if (!SET_MOTOR_DIR) {
     speedGetA = (plusesRate * (encoderPulsesA - lastEncoderA)) / ((double)(currentTime - lastTime) / 1000000);
@@ -182,7 +184,7 @@ void getLeftSpeed() {
 
 void getRightSpeed() {
   unsigned long currentTime = micros();
-  long encoderPulsesB = encoderB.getCount();
+  long encoderPulsesB = REAR_BRIDGE_PINS ? 0 : encoderB.getCount();
   if (!SET_MOTOR_DIR) {
     speedGetB = (plusesRate * (encoderPulsesB - lastEncoderB)) / ((double)(currentTime - lastRightSpdTime) / 1000000);
   } else {

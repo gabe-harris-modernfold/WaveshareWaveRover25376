@@ -46,6 +46,14 @@ and let the walls print solid.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
 
+## Slide-in holders trimmed (2026-12-21)
+
+- **AMG8833 (front wall, rover's left, low): card rails removed.** Its two M2.5 × 8 screws into the posts hold it on
+  their own (`sensors.amg_rails`, true brings the rails back). [Render](../../docs/render_amg_mount_no_rails.png)
+- **C4001 radar (left wall, behind the slope): the L channel's bottom ledge removed.** The side-wall channel stays, and
+  its closed bottom end carries the board's outer corner; the M3 above the top edge still clamps it
+  (`sensors.radar_ledge`). [Render](../../docs/render_radar_channel_no_ledge.png)
+
 ## LiDAR opening closed (2026-12-21)
 
 The owner asked to close the lid's LiDAR opening until the LiDAR is bought (`stack.lidar_hole: false` in the config).
@@ -125,6 +133,12 @@ Front piece:
 
 - Sensor screws, pan heads self-tapping into printed pilots: ToF 4 × M3 × 6, AMG8833 2 × M2.5 × 8, AS7341 1 × M2.5 × 6,
   C4001 radar 1 × M3 × 8, JD eyes 2 × M3 × 8 (upper) + 2 × M3 × 5 (lower)
+- DFR0760 speech module, right side wall over the I²C board's input plug: 4 × M3 × 6 from inside into the 6.24 mm
+  bosses, speaker face to the wall (the grille), Gravity socket to the rear. Set its I2C/UART switch to I2C first: it
+  faces the wall once fitted. Its cable runs back past the seam, so unplug it before lifting the front piece off
+  ([outside](../../docs/render_speech_mount_outside.png), [inside](../../docs/render_speech_mount_inside.png)).
+  The socket's rear 3 mm stands in the seam root strip, so a 0.3 mm relief is cut there; the root keeps full depth
+  from the seam to x 2.8. The plug clears the seam lap by only 0.14 mm ⚠️: if it rubs, dress the cable inward
 
 Rear piece:
 

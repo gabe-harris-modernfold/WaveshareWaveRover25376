@@ -783,6 +783,7 @@ class HoodSensors:
         ("eyes_top", 9.0),   # M3, the two upper holes (owner 2026-12-20: bosses 1 taller; M3 × 8 still fits, 6.4 thread)
         ("eyes_low", 5.0),   # M3, the two lower holes: eye_s 22 keeps their pilots off the front roof-screw driver paths
         ("oled", 6.0),       # M2.5. × 8 puts the board 6.1 back and its 45° window then reaches the screw pilots
+        ("speech", 6.0),     # M3, from inside: 4.4 of thread in the 6.24 boss
     )
     screw_skin: float = 0.6         # wall left past every pilot
     # SEN0628 8×8 ToF (DFRobot dimension drawing). UPSIDE DOWN (probe edge at the bottom): its J1 (PH2.0, 6.4 tall, 14.3..19.8
@@ -807,9 +808,11 @@ class HoodSensors:
     #                                 square view). The window starts at the module's 6.4 × 3.0 top and flares out at it
     tof_usb: str = "pocket"         # USB-C on the tab: "pocket" (0.6 relief in the wall, only cut if tof_gap is under the
     #                                 plug's 3.2 + clr) or "open" (plug from outside)
-    # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, in card rails, header edge
-    # at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
+    # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, on two screw posts, header
+    # edge at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
     amg: bool = True
+    amg_rails: bool = False         # card rails the board slid down into (owner 2026-12-21: removed; the two M2.5 screws
+    #                                 into the posts hold it alone). True brings back the rails and their head counterbores
     amg_pos: tuple[float, float] = (41.0, 92.6)     # board centre y, header edge z (92.0 level; 0.6 up so the bare AD0 pin
     #                                 tip, which dips 2.6 as the board leans back 15°, clears the hood sill). Boxed in: inboard edge 0.28 off the
     #                                 hood's front leg, and the outer post's pilot keeps 0.4 of skin where the front
@@ -824,7 +827,7 @@ class HoodSensors:
     #                                 2.9 × 2.6 window) at the can's top and flares out at it
     amg_boss: tuple[float, float] = (6.0, 2.1)   # posts from the wall to the board's two Ø3 holes: Ø, M2.5 self-tapping
     #                                 pilot Ø. Each post is cut flat clr off the Grid-EYE can (1.15 of wall left on that
-    #                                 side, 1.95 elsewhere). The rails locate, the screws hold
+    #                                 side, 1.95 elsewhere). The screws hold (and with amg_rails the rails locate)
     # AS7341: rover's right (mirror of the AMG), facing forward, board from Params.as7341 (header edge at the bottom)
     as7341: bool = True
     as_pos: tuple[float, float] = (-42.5, 93.0)     # board centre y, header edge z
@@ -845,6 +848,9 @@ class HoodSensors:
     #                                 than the first 124.7, which sat 0.5 above the carrier).
     #                                 3.5 further back than first placed so the 7.3 boss stays inside the slope
     radar_tilt: float = 20.0        # beam above horizontal (the board leans back by as much)
+    radar_ledge: bool = False       # ledge under the board's bottom edge, the L's foot (owner 2026-12-21: removed). The
+    #                                 side channel's closed bottom end still carries the outer corner, the M3 head clamps
+    #                                 the top edge. True brings the ledge back
     radar_back: float = 8.0         # ⚠️ ASSUMED depth behind the PCB (Gravity PH2.0 + plug): measure it
     radar_screw: tuple[float, float] = (4.3, 1.7)   # retaining M3: inboard of the outer edge (its head then clears
     #                                 the side rail by 0.3), its centre above the top
@@ -893,6 +899,22 @@ class HoodSensors:
     oled_boss: tuple[float, float] = (6.0, 2.1)     # standoff Ø, M2.5 self-tapping pilot Ø (the holes are Ø3.0)
     oled_view: float = 45.0         # window's half-angle round the active area (pixels), so the glass border stays hidden.
     #                                 Centred on Params.oled.active_dx, which depends on the driver end ⚠️
+    # DFRobot DFR0760 speech synthesis module (Params.speech): front piece's RIGHT side wall (-y), just above the I²C
+    # hub's right-angle input plug (owner 2026-12-21), speaker facing out through a grille in the wall, Gravity socket
+    # and cable pointing BACK, away from the front (owner 2026-12-21). Long side (37) along x, I2C/UART switch at the top
+    # (set it before fitting: it faces the wall), AOP/AON pads at the bottom
+    speech: bool = True
+    speech_pos: tuple[float, float] = (3.0, 118.0)   # board rear (socket) edge x, bottom edge z. Bottom edge 5.0 over the
+    #                                 hub's input plug (top 113.0, x 6.6..16.6); top front corner 1.0 under the nose
+    #                                 slope's inner face. The rear edge crosses the seam root (x 0..6): the plug then
+    #                                 reaches back to x -1.9 and its wire stubs to -9.9, inside the rear piece, 1.1 clear
+    #                                 of the seam lap
+    speech_gap: float = 6.24        # board top (speaker) face to the wall's inner face: the boss length (owner
+    #                                 2026-12-21). The speaker (4.5 ⚠️) then stands 1.7 off the wall, the socket 1.4
+    speech_boss: tuple[float, float] = (6.0, 2.7)   # boss Ø (on the Ø6 pad rings; 0.3 off the speaker), M3 self-
+    #                                 tapping pilot Ø
+    speech_grille: tuple[float, float, float] = (2.0, 3.2, 17.0)   # grille in the wall over the speaker cone: hole Ø,
+    #                                 hex pitch, field Ø (the cone is about Ø16.7) ⚠️ design choice
 
 
 @dataclass
@@ -1045,8 +1067,8 @@ class I2CHubBoard:
 @dataclass
 class SpeechSynthBoard:
     """DFRobot Gravity: Text to Speech Voice Synthesizer Module (DFR0760), the owned board. Wired to the ESP32 I²C
-    bus at 0x40 (owner 2026-12-21) but not mounted, so not placed on the rover yet; `cad/speech_synth.py` builds it on
-    its own.
+    bus at 0x40 (owner 2026-12-21). Mounted on the hood front piece's right wall, over the I²C hub's input plug
+    (HoodSensors.speech*, wave_rover_cad/hood_sensors.py); `cad/speech_synth.py` builds it on its own.
 
     Board frame: origin at the board centre on the TOP face (silkscreen side), +z out of it, +y away from the Gravity
     socket (socket edge at -y). Looking at the top face with the socket at the bottom: D/T, C/R, GND, VCC from left to
@@ -1067,8 +1089,10 @@ class SpeechSynthBoard:
     ring_d: float = 6.0             # drawing vectors: pad ring round each hole (both faces ⚠️)
     # speaker: round, centred in x, Ø23.0 outline on the top silkscreen, 7 × Ø1.0 holes in a hex cluster under its
     # centre, + and − wire pads (Ø2.2) at x ±4.9 on the same line (+ at -x)
-    speaker_d: float = 23.0         # drawing vectors
-    speaker_y: float = 6.87         # drawing vectors
+    # The can touches the top (+y) board edge (owner 2026-12-21), so it is drawn a little over the Ø23.0 silkscreen
+    # outline: 2 × (37/2 − 6.87) = Ø23.26, kept centred over the vent cluster. ⚠️ it may be Ø23 set 0.13 mm higher
+    speaker_d: float = 23.26        # owner 2026-12-21: reaches the top edge (silkscreen outline Ø23.0)
+    speaker_y: float = 6.87         # drawing vectors (vent cluster centre)
     speaker_h: float = 4.5          # ⚠️ typical 23 mm micro speaker; not in the drawing
     speaker_face: str = "top"       # owner 2026-12-20: on the top face, with the socket and switch
     vent_d: float = 1.0             # drawing vectors

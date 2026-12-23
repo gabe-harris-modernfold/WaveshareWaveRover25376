@@ -1,24 +1,28 @@
 """Sensor mounts in the sealed box hood (`Stack.style` "box"), and the sensor boards themselves. All in the front piece
 but the OLED, which is in the rear piece.
 
-All six boards sit on the ESP32's P1 I²C bus. Placed and fit-checked against this model on 2026-12-19, around the
+All seven boards sit on the ESP32's P1 I²C bus. Placed and fit-checked against this model on 2026-12-19, around the
 expansion plate as it is mounted (owner: "work around the plate"):
 
     SEN0628 ToF   centre of the front face, UPSIDE DOWN (probe edge at the bottom): its PH2.0 plug and cable go straight
                   back through the plate flange's own camera opening. Four M3 bosses from the wall, flared probe window.
                   Its zones arrive upside down: flip them in software.
-    AMG8833       rover's left of the ToF, in card rails from the wall, flared round window over the Grid-EYE lens; two M2.5
-                  screws through its holes into posts (the rails' back lips counterbored for the heads).
+    AMG8833       rover's left of the ToF, flared round window over the Grid-EYE lens; two M2.5 screws through its holes
+                  into posts from the wall hold it (its card rails were removed, owner 2026-12-21: sensors.amg_rails).
     AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 5.0 behind the
                   wall, flared stadium window over the chip and its two LEDs, its lower side cut to clear the standoff.
-    C4001 radar   on the left, over the driver plate, behind the slope, tilted up; an L channel on the side wall holds its
-                  bottom and outer edges, and one M3 just above its top edge clamps that edge between its head and a boss (the
-                  SEN0610's own holes are not known). No hole: it sees through the PETG.
+    C4001 radar   on the left, over the driver plate, behind the slope, tilted up; a channel on the side wall holds its
+                  outer edge (its closed bottom end carries the board's outer corner; the bottom ledge that made it an L
+                  was removed, owner 2026-12-21: sensors.radar_ledge), and one M3 just above its top edge clamps that
+                  edge between its head and a boss (the SEN0610's own holes are not known). No hole: it sees through the PETG.
     JD eyes       under the shell, in a bump that is part of the hood, on the nose slope. A flush slope has no room: the
                   board needs about 5.5 under the skin and the holder's USB-A is 2.8 under it (owner chose the bump over
                   moving the holder, 2026-12-19). The board goes in from inside the hood, LEDs first, and four M3 screws
                   hold it to bosses hanging from the bump's skin. The LEDs glow through 0.6 of PETG: no holes. The bump's
                   sides taper at 45° down into the slope and lid (owner: no square edges), hollow with a 1.2 wall.
+    DFR0760       speech synthesis module on the RIGHT side wall, just above the I²C hub's input plug (owner 2026-12-21),
+                  speaker facing out through a hex grille in the wall, Gravity socket and cable pointing back (away from
+                  the front). Four M3 × 6 from inside through its holes into 6.24 mm bosses on the wall.
     OLED          the stock 0.91" status screen, centre of the REAR wall (the rear piece), display facing back, pixels in a
                   flared window; two M2.5 screws from inside into standoffs. Read from behind the rover.
 
@@ -166,6 +170,48 @@ def radar_frame(p: Params) -> Frame:
     return Frame(s.radar_pos, (0, 1, 0), (-math.sin(t), 0, math.cos(t)))
 
 
+def speech_frame(p: Params) -> Frame:
+    """DFR0760 on the right side wall, in its own board frame (wave_rover_cad/speech_synth.py): origin at the board
+    centre on the speaker face, +x down, +y forward (socket at the rear edge), Z out through the wall (-y)."""
+    s, b = p.sensors, p.speech
+    x_r, z_b = s.speech_pos
+    w, h = b.size
+    y_in = -(p.stack.seal_box[2] - p.stack.wrap_t)   # the right wall's inner face
+    return Frame((x_r + h / 2, y_in + s.speech_gap, z_b + w / 2), (0, 0, -1), (1, 0, 0))
+
+
+def root_relief(p: Params) -> cq.Shape | None:
+    """Cut from the front piece after the seam roots go on (stack.split_hood): the DFR0760's Gravity socket stands in
+    the right wall's root strip (x 0..6, 2.2 thick), its rear 3 mm. The relief is the socket plus clr all round, so the
+    root keeps its full depth from the seam to x 2.8, where the lap flange grows out of it. The two rear screws' pilots
+    run into the strip too (x 5.2..6), so they are cut again here."""
+    if not (active(p) and p.sensors.speech):
+        return None
+    from . import speech_synth
+    b, s = p.speech, p.sensors
+    c, f = s.clr, speech_frame(p)
+    (x0, x1), (y0, y1) = b.conn_x, b.conn_y
+    pilots = [f.cyl(s.speech_boss[1], a, bb, -0.1, screw_len(p, "speech") - b.pcb_t + 0.3)
+              for a, bb in speech_synth.hole_centres(b)]
+    return union_all([f.box(x0 - c, x1 + c, y0 - c, y1 + c, 0.0, b.conn_h + c), *pilots])
+
+
+def speech_grille_ab(p: Params) -> list[tuple[float, float]]:
+    """Grille hole centres (board frame): a hex field round the speaker's axis."""
+    d, pitch, field = p.sensors.speech_grille
+    cy, r = p.speech.speaker_y, (field - d) / 2
+    dy = pitch * math.sqrt(3) / 2
+    n = int(r // dy) + 1
+    pts = []
+    for j in range(-n, n + 1):
+        off = pitch / 2 if j % 2 else 0.0
+        for i in range(-n - 1, n + 2):
+            a, b = i * pitch + off, j * dy
+            if math.hypot(a, b) <= r + 1e-6:
+                pts.append((a, cy + b))
+    return pts
+
+
 def eye_frame(p: Params) -> Frame:
     """Origin at the board's back face, bottom-edge centre; Z out of the LED face."""
     s = p.sensors
@@ -308,7 +354,8 @@ def hood_adds(p: Params) -> list[cq.Shape]:
             inside += _to_bed(p, f, a - bd / 2, a + bd / 2, b, 0, boss_len(p, f, b, bd / 2), low=bd / 2)
     if s.amg:
         w, h = p.amg8833.size
-        inside.append(_rails(p, amg_frame(p), w, h))
+        if s.amg_rails:
+            inside.append(_rails(p, amg_frame(p), w, h))
         bd = p.amg8833
         can_a = bd.can[0] / 2 + s.clr   # each post is cut flat this far off the Grid-EYE can's centre line
         fa = amg_frame(p)
@@ -332,11 +379,15 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         # one M3 just above the top edge, near the outer corner: its shank stops the board sliding up out of the slots,
         # its head and this boss clamp the top edge. The boss hangs off a bar from the side wall, in front of the board
         # plane, so the board still slides in from the top before the screw goes in from behind
-        inside.append(union_all([side, bottom, _radar_boss(p)]))
+        inside.append(union_all([side, *([bottom] if s.radar_ledge else []), _radar_boss(p)]))
     if s.oled:
         f = oled_frame(p)
         from . import oled
         inside += [f.cyl(s.oled_boss[0], a, b, 0, s.oled_gap + 0.6) for a, b in oled.hole_centres(p.oled)]
+    if s.speech:
+        from . import speech_synth
+        f = speech_frame(p)
+        inside += [f.cyl(s.speech_boss[0], a, b, 0, s.speech_gap + 0.6) for a, b in speech_synth.hole_centres(p.speech)]
     adds = [k.intersect(env) for k in inside]
     if s.eyes:
         adds.append(eye_plinth(p))
@@ -369,8 +420,9 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
                              reach(p, fa, amg_lens_b(p) + d / 2 + 6) + out, s.amg_fov))
         # each pilot runs 0.3 past the screw's tip (the post is longer than that at the top of a tilted board)
         cuts += [fa.cyl(s.amg_boss[1], a, b, -0.1, screw_len(p, "amg8833") - 1.3) for a, b in amg_hole_ab(p)]
-        pcb = p.amg8833.pcb_t   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
-        cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
+        if s.amg_rails:   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
+            pcb = p.amg8833.pcb_t
+            cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
     if s.radar:
         sa, sb = radar_screw_ab(p)
         cuts.append(radar_frame(p).cyl(s.radar_boss[1], sa, sb, -0.1, s.radar_boss[2] - s.screw_skin))
@@ -393,6 +445,13 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
         cuts.append(f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view))
         cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + pilot_end) for a, bb in oled.hole_centres(b)]
+    if s.speech:
+        from . import speech_synth
+        f, b = speech_frame(p), p.speech
+        cuts += [f.cyl(s.speech_boss[1], a, bb, -0.1, screw_len(p, "speech") - b.pcb_t + 0.3)
+                 for a, bb in speech_synth.hole_centres(b)]
+        d = s.speech_grille[0]   # one cut for the whole grille: the hood is cut once per entry
+        cuts.append(union_all([f.cyl(d, a, bb, s.speech_gap - 0.5, s.speech_gap + out) for a, bb in speech_grille_ab(p)]))
     if driver_paths(p) is not None:
         cuts.append(driver_paths(p))
     return cuts
@@ -594,6 +653,12 @@ def boards(p: Params) -> dict[str, tuple[cq.Shape, tuple]]:
         f = oled_frame(p)
         for name, (shape, rgba) in oled.board_parts(p).items():
             out[f"sensor_{name}"] = (f.place(shape), rgba)
+    if s.speech:
+        # the measured board (wave_rover_cad/speech_synth.py) is built in this frame: origin at its centre on the top face
+        from . import speech_synth
+        f = speech_frame(p)
+        for name, (shape, rgba) in speech_synth.board_parts(p).items():
+            out[f"sensor_{name}"] = (f.place(shape), rgba)
     for name, shape in screws(p).items():
         out[f"sensor_screw_{name}"] = (shape, SCREW_C)
     return out
@@ -640,4 +705,9 @@ def screws(p: Params) -> dict[str, cq.Shape]:
         out["oled"] = union_all([_screw(oled_frame(p), "M2.5", a, b, -p.oled.pcb_t, L["oled"] - p.oled.pcb_t,
                                               s.oled_boss[1])
                                  for a, b in oled.hole_centres(p.oled)])
+    if s.speech:
+        from . import speech_synth
+        t = p.speech.pcb_t
+        out["speech"] = union_all([_screw(speech_frame(p), "M3", a, b, -t, L["speech"] - t, s.speech_boss[1])
+                                   for a, b in speech_synth.hole_centres(p.speech)])
     return out

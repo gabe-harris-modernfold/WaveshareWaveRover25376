@@ -351,6 +351,12 @@ bool SET_MOTOR_DIR = false;
 #define IO4_PIN 4
 #define IO5_PIN 5
 
+// project: the motor card's rear H-bridge takes IO16/IO5 (rear left) and IO27/IO4 (rear right).
+// 1: the four pins are held low (motors coast) and {"T":132} is ignored, so a "lights" button cannot run the rear
+//    wheels. Encoder B (IO16/IO27) is not attached.
+// 0: stock behaviour, T:132 drives IO4/IO5. Never flash 0 with the motor card connected.
+#define REAR_BRIDGE_PINS 1
+
 int IO4_CH = 7;
 int IO5_CH = 8;
 

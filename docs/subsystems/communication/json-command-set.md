@@ -57,7 +57,7 @@ Example from a real unit, as seen in community logs:
 |---|---|---|---|
 | 3 | CMD_OLED_CTRL | `{"T":3,"lineNum":0,"Text":"hi"}` | Lines 0–3 |
 | −3 | CMD_OLED_DEFAULT | `{"T":-3}` | Restore status screen |
-| 132 | CMD_LED_CTRL | `{"T":132,"IO4":255,"IO5":255}` | PWM on GPIO 4/5 at 200 Hz (12 V switch outputs on boards that have them) |
+| 132 | CMD_LED_CTRL | `{"T":132,"IO4":255,"IO5":255}` | PWM on GPIO 4/5 at 200 Hz (12 V switch outputs on boards that have them). **Project firmware from 2026-12-22 ignores it** (`REAR_BRIDGE_PINS`): the pins belong to the [motor card's](../drivetrain/motor-card.md) rear motors |
 | 126 | CMD_GET_IMU_DATA | `{"T":126}` | Returns `T:1002` |
 | 127 | CMD_CALI_IMU_STEP | `{"T":127}` | Keep still about 5 s. Stores offsets |
 | 128 | CMD_GET_IMU_OFFSET | `{"T":128}` | n/a |

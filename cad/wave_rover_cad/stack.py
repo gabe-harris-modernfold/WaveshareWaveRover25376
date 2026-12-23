@@ -654,6 +654,9 @@ def split_hood(p: Params, hood: cq.Shape) -> tuple[cq.Shape, cq.Shape]:
                 laps.append(r.intersect(keep) if keep is not None else r)
     # the lid lap must not run under the walls' lap twice: union handles the overlap
     front = union_all([front, *laps])
+    relief = hood_sensors.root_relief(p)   # the speech module's socket stands in the right wall's root strip
+    if relief is not None:
+        front = front.cut(relief)
     if lidar_hole(p):   # the laps must not run into the mount's hole and flange pocket
         front = front.cut(mount_clearance(p))
     return front, rear
