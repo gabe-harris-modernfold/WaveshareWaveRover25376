@@ -265,6 +265,7 @@ void missionPlay(String inputName, int repeatTimes) {
 		}
 
 		for (int i = 1; i<=_LineNum; i++) {
+			guardBeat();   // project: a mission keeps loop() waiting on purpose; tell the motor guard (guard.h)
 			if (serialMissionAbort()) {
 				return;
 			}
@@ -376,14 +377,10 @@ void sensorStreamAppend(JsonDocument& doc);
 void ntpAppend(JsonDocument& doc);   // project: "utc" in T:1001 once the clock is valid (ntp_time.h)
 
 // baseInfoFeedback.
-void baseInfoFeedback() {
-	static unsigned long last_feedback_time;
-	if (millis() - last_feedback_time < feedbackFlowExtraDelay) {
-		return;
-	}
-	
-	last_feedback_time = millis();
-
+// project: split in three. baseInfoBuild() fills the T:1001 frame; baseInfoFeedback() is the {"T":130} command and
+// always answers (it used to share the stream's interval gate and answer nothing inside it); baseInfoStream() is the
+// {"T":131} stream, called every loop() pass.
+void baseInfoBuild() {
 	jsonInfoHttp.clear();
 	jsonInfoHttp["T"] = FEEDBACK_BASE_INFO;
 
@@ -400,7 +397,7 @@ void baseInfoFeedback() {
 	// jsonInfoHttp["q3"] = qz;
 
 	// project: the shipped firmware sends the ESP32 die temperature here; v0.9 had it commented out.
-	jsonInfoHttp["temp"] = temperatureRead();
+	jsonInfoHttp["temp"] = espTempC;
 
 	jsonInfoHttp["v"] = loadVoltage_V;
 
@@ -426,10 +423,39 @@ void baseInfoFeedback() {
 
 	sensorStreamAppend(jsonInfoHttp);
 	ntpAppend(jsonInfoHttp);
+}
 
-	String getInfoJsonString;
-	serializeJson(jsonInfoHttp, getInfoJsonString);
-	Serial.println(getInfoJsonString);
+void baseInfoFeedback() {
+	baseInfoBuild();
+	projReply(jsonInfoHttp);
+}
+
+// The stream never blocks loop(): a frame is only queued when the serial transmit buffer is (nearly) empty, so the
+// frames still follow each other as fast as the 115200 baud line carries them, and replies and log lines find room
+// in between. The vendor code wrote every frame with a blocking print, which is what set the pace of loop().
+size_t serIdleRoom = 0;      // Serial.availableForWrite() with nothing queued, taken in setup()
+uint32_t fbSent = 0;         // stream frames sent
+#define FB_QUEUE_MAX 64
+
+void baseInfoStream() {
+	static unsigned long last_feedback_time;
+	if (millis() - last_feedback_time < feedbackFlowExtraDelay) {
+		return;
+	}
+	if ((size_t)Serial.availableForWrite() + FB_QUEUE_MAX < serIdleRoom) {
+		return;
+	}
+	last_feedback_time = millis();
+	baseInfoBuild();
+	size_t n = measureJson(jsonInfoHttp);
+	if (n < REPLY_BUF_BYTES) {
+		serializeJson(jsonInfoHttp, replyBuf, REPLY_BUF_BYTES);
+		Serial.write((const uint8_t*)replyBuf, n);
+	} else {
+		serializeJson(jsonInfoHttp, Serial);
+	}
+	Serial.write((const uint8_t*)"\r\n", 2);
+	fbSent++;
 }
 
 

@@ -214,6 +214,76 @@ def sensor_history(sensor: str | None = None, since: int | None = None, n: int |
     return cmd
 
 
+def diagnostics(tasks: bool = True, reset: bool = False) -> Cmd:
+    """Board health (T:160 -> T:1019). Project firmware only.
+
+    Build, uptime, why the board booted, loop rate and longest pass, heap, serial and command counters, IMU read
+    mode and errors, battery, motor guard, Wi-Fi, log levels, crash record count. tasks: include the time each
+    loop() task takes ([name, runs, average us, longest us]). reset: start the loop timings again afterwards.
+    """
+    cmd: Cmd = {"T": 160}
+    if not tasks:
+        cmd["tasks"] = 0
+    if reset:
+        cmd["rst"] = 1
+    return cmd
+
+
+def event_log(n: int | None = None, since: int | None = None, boot: bool = False, level: int | None = None,
+              keep: int | None = None, echo: int | None = None, clear: bool = False) -> Cmd:
+    """Read the board's event log (T:161 -> T:1020). Project firmware only.
+
+    The log is kept over a reset (not over a power cycle); a "B" line marks each boot. Lines come as
+    [board ms, letter (E, W, I, D or B), text]. n: the last n lines (with since: the first n after it). since: only
+    lines after that position (the "next" of an earlier reply), for following the log. boot: only this boot's lines.
+    level: only lines at least that severe (1 error, 2 warning, 3 info, 4 debug). keep: the level kept from now on
+    (3 at boot). echo: the level also sent on serial as it happens (2 at boot, 0 none). clear: empty the log first.
+    """
+    cmd: Cmd = {"T": 161}
+    if n is not None:
+        if not 1 <= n <= 65535:
+            raise ValueError("n must be 1..65535")
+        cmd["n"] = int(n)
+    if since is not None:
+        if since < 0:
+            raise ValueError("since must be >= 0")
+        cmd["since"] = int(since)
+    if boot:
+        cmd["boot"] = 1
+    for key, value, low in (("lvl", level, 1), ("keep", keep, 1), ("echo", echo, 0)):
+        if value is not None:
+            if not low <= value <= 4:
+                raise ValueError(f"{key} must be {low}..4")
+            cmd[key] = int(value)
+    if clear:
+        cmd["clr"] = 1
+    return cmd
+
+
+def crash_records(n: int | None = None, clear: bool = False, clear_dump: bool = False, nonce: bool = False) -> Cmd:
+    """Crash records kept in the board's flash (T:162 -> T:1021). Project firmware only.
+
+    No argument: why the board last booted, whether a core dump is in flash, and one line per record. n: that record
+    in full (what was running, the black box, the core dump's backtrace addresses, the log before the reset).
+    clear: delete the records; clear_dump (with clear): erase the core dump too. nonce: add a single-use nonce for
+    GET /coredump. The deliberate test crashes ("test") are left to firmware/tools/crash.py.
+    """
+    cmd: Cmd = {"T": 162}
+    if n is not None:
+        if n < 1:
+            raise ValueError("n must be >= 1")
+        cmd["n"] = int(n)
+    if clear:
+        cmd["clr"] = 1
+        if clear_dump:
+            cmd["dump"] = 1
+    elif clear_dump:
+        raise ValueError("clear_dump needs clear")
+    if nonce:
+        cmd["nonce"] = 1
+    return cmd
+
+
 def eyes_frame_string(left: list, right: list | None = None) -> str:
     """Encode an eyes frame for T:153: each eye is 9 (r, g, b) tuples, levels 0-7, row-major from the top-left.
 

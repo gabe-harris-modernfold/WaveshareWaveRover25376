@@ -17,10 +17,57 @@
 // 2: STA
 // 3: AP+STA (default mode after first wifi connection succeed)
 byte WIFI_MODE_ON_BOOT = 1;
-const char* sta_ssid = "none";
-const char* sta_password = "none";
-const char* ap_ssid = "UGV";
-const char* ap_password = "12345678";
+// project: the four strings now live in buffers of their own. The vendor code kept pointers into whatever JSON
+// document they came from (the config file's, or the command's), which were dangling as soon as that document was
+// reused: T:405 and the config file could then carry garbage (firmware defect F23).
+char wifiStaSsidBuf[33] = "none";
+char wifiStaPassBuf[65] = "none";
+char wifiApSsidBuf[33] = "UGV";
+char wifiApPassBuf[65] = "12345678";
+const char* sta_ssid = wifiStaSsidBuf;
+const char* sta_password = wifiStaPassBuf;
+const char* ap_ssid = wifiApSsidBuf;
+const char* ap_password = wifiApPassBuf;
+
+void wifiKeep(char* buf, size_t size, const char* src) {
+  if (src == buf) { return; }
+  strlcpy(buf, src ? src : "", size);
+}
+void wifiKeepSta(const char* ssid, const char* password) {
+  wifiKeep(wifiStaSsidBuf, sizeof(wifiStaSsidBuf), ssid);
+  wifiKeep(wifiStaPassBuf, sizeof(wifiStaPassBuf), password);
+}
+void wifiKeepAp(const char* ssid, const char* password) {
+  wifiKeep(wifiApSsidBuf, sizeof(wifiApSsidBuf), ssid);
+  wifiKeep(wifiApPassBuf, sizeof(wifiApPassBuf), password);
+}
+
+// project: Wi-Fi events into the event log (rover_log.h). Runs in the Wi-Fi event task.
+uint32_t wifiDropCount = 0;        // times the home network link was lost
+volatile bool wifiStaWasUp = false;
+void wifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  switch (event) {
+  case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+    wifiStaWasUp = true;
+    rlog(LOG_I, "wifi: home network up, %s", IPAddress(info.got_ip.ip_info.ip.addr).toString().c_str());
+    break;
+  case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+    if (wifiStaWasUp) {
+      wifiStaWasUp = false;
+      wifiDropCount++;
+      rlog(LOG_W, "wifi: home network lost (reason %d)", (int)info.wifi_sta_disconnected.reason);
+    }
+    break;
+  case ARDUINO_EVENT_WIFI_AP_STACONNECTED:
+    rlog(LOG_I, "wifi: a device joined the rover's access point");
+    break;
+  case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED:
+    rlog(LOG_I, "wifi: a device left the rover's access point");
+    break;
+  default:
+    break;
+  }
+}
 
 // true: change the WIFI_MODE_ON_BOOT to 3 when first STA mode succeed.
 bool defaultModeToAPSTA = true;
@@ -81,10 +128,8 @@ bool loadWifiConfig() {
 
 		// read configuration values.
 		WIFI_MODE_ON_BOOT = wifiDoc["wifi_mode_on_boot"];
-		sta_ssid = wifiDoc["sta_ssid"];
-		sta_password = wifiDoc["sta_password"];
-		ap_ssid = wifiDoc["ap_ssid"];
-		ap_password = wifiDoc["ap_password"];
+		wifiKeepSta(wifiDoc["sta_ssid"] | "", wifiDoc["sta_password"] | "");
+		wifiKeepAp(wifiDoc["ap_ssid"] | "", wifiDoc["ap_password"] | "");
 
 		if (InfoPrint == 1) {
 			Serial.println(line);
@@ -179,8 +224,7 @@ bool wifiModeAP(const char* input_ssid, const char* input_password) {
 	}
 	WIFI_CURRENT_MODE = 1;
 	localIP = WiFi.localIP();
-	ap_ssid = input_ssid;
-	ap_password = input_password;
+	wifiKeepAp(input_ssid, input_password);
 
 	updateOledWifiInfo();
 
@@ -208,8 +252,10 @@ bool wifiModeSTA(const char* input_ssid, const char* input_password) {
 		unsigned long currentTime = millis();
 		if (InfoPrint == 1) {Serial.print(".");}
 		delay(500);
+		guardAlive();   // project: a join takes up to 15 s; not a stuck loop() (guard.h)
 
 		if (currentTime - connectionStartTime >= connectionTimeout) {
+			rlog(LOG_W, "wifi: home network not joined in %lu ms, access point only", connectionTimeout);
 			WIFI_CURRENT_MODE = -1;
 			if (InfoPrint == 1) {Serial.println(".");Serial.println("STA connection timeout.");}
 			wifiModeAP(ap_ssid, ap_password);
@@ -226,8 +272,7 @@ bool wifiModeSTA(const char* input_ssid, const char* input_password) {
 	if (InfoPrint == 1) {Serial.println(".");Serial.println("STA connection succeed.");}
 	WIFI_CURRENT_MODE = 2;
 	getIPAddress(WIFI_CURRENT_MODE);
-	sta_ssid = input_ssid;
-	sta_password = input_password;
+	wifiKeepSta(input_ssid, input_password);
 
 	jsonInfoHttp.clear();
 	jsonInfoHttp["info"] = "STA connection succeed.";
@@ -263,8 +308,7 @@ bool wifiModeAPSTA(const char* input_ap_ssid, const char* input_ap_password, con
 		Serial.println(input_ap_password);
 		Serial.println("AP Address: 192.168.4.1");
 	}
-	ap_ssid = input_ap_ssid;
-	ap_password = input_ap_password;
+	wifiKeepAp(input_ap_ssid, input_ap_password);
 	
 	WiFi.begin(input_sta_ssid, input_sta_password);
 	connectionStartTime = millis();
@@ -275,8 +319,10 @@ bool wifiModeAPSTA(const char* input_ap_ssid, const char* input_ap_password, con
 		unsigned long currentTime = millis();
 		if (InfoPrint == 1) {Serial.print(".");}
 		delay(500);
+		guardAlive();   // project: a join takes up to 15 s; not a stuck loop() (guard.h)
 
 		if (currentTime - connectionStartTime >= connectionTimeout) {
+			rlog(LOG_W, "wifi: home network not joined in %lu ms, access point only", connectionTimeout);
 			WIFI_CURRENT_MODE = -1;
 			if (InfoPrint == 1) {Serial.println(".");Serial.println("STA connection timeout.");}
 			wifiModeAP(ap_ssid, ap_password);
@@ -293,8 +339,7 @@ bool wifiModeAPSTA(const char* input_ap_ssid, const char* input_ap_password, con
 	if (InfoPrint == 1) {Serial.println("STA connection succeed.");}
 	WIFI_CURRENT_MODE = 3;
 	getIPAddress(WIFI_CURRENT_MODE);
-	sta_ssid = input_sta_ssid;
-	sta_password = input_sta_password;
+	wifiKeepSta(input_sta_ssid, input_sta_password);
 	if (defaultModeToAPSTA && !wifiConfigFound) {
 		WIFI_MODE_ON_BOOT = 3;
 		if (InfoPrint == 1) {Serial.println("[default] wifi mode on boot: AP+STA");}
@@ -377,7 +422,11 @@ void createWifiConfigFileByInput(byte inputMode, const char* inputApSsid, const 
 void wifiStatusFeedback() {
 	wifiDoc["ip"] = localIP.toString();
 	wifiDoc["rssi"] = WiFi.RSSI();
-	serializeJson(wifiDoc, Serial);
+	// project: one whole line, and left out for an HTTP command when serial is busy (proj_reply.h). The vendor code
+	// printed it without a line end, so the next frame on serial ran into it.
+	char wifiLine[384];
+	size_t wifiLineLen = serializeJson(wifiDoc, wifiLine, sizeof(wifiLine));
+	wireLine(wifiLine, wifiLineLen);
 
 	jsonInfoHttp.clear();
 	jsonInfoHttp["ip"] = wifiDoc["ip"];
@@ -396,6 +445,7 @@ void initWifi() {
 	// project: no modem sleep. The core defaults to WIFI_PS_MIN_MODEM; suspected in 1-2 s reply stalls (2026-12-22).
 	// Set before WiFi starts: the core stores it and applies it each time the STA interface starts.
 	WiFi.setSleep(false);
+	WiFi.onEvent(wifiEvent);   // project: link up / lost into the event log
 	loadWifiConfig();
 	wifiModeOnBoot();
 }

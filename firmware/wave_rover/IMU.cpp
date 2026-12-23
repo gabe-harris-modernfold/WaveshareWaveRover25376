@@ -1,7 +1,6 @@
 #include "IMU.h"
 
 void calibrateMagn();
-void imuAHRSupdate(float gx, float gy, float gz, float ax, float ay, float az, float mx, float my, float mz);
 float invSqrt(float x);
 
 /******************************************************************************
@@ -27,8 +26,12 @@ double declination_shenzhen = -3.22;
 float angles[3];
 float q0, q1, q2, q3; 
 
-// project: QMI8658 chip temperature, deg C.
+// project: QMI8658 chip temperature, deg C (from the last sample read).
 float imuTempGet() { return qmi8658_.read_temp(); }
+
+// project: counters for {"T":160}.
+static ImuDiag imuDiag_ = {false, false, 0, 0, 0, 0};
+ImuDiag imuDiagGet() { imuDiag_.sync = qmi8658_.sync_on; return imuDiag_; }
 
 // project: sensor on/off ({"T":156,"imu":0|1}, sensor_sleep.h). Off: QMI8658 CTRL7 = 0 (accelerometer and gyro
 // disabled) and AK09918 power-down mode. On: accelerometer + gyro back on (the boot setting) and the magnetometer
@@ -46,6 +49,10 @@ void imuInit()
    
     if (qmi8658_.begin() == 0)
 	      Serial.println("qmi8658_init fail");
+    else {
+        imuDiag_.found = true;
+        qmi8658_.sync_enable();   // project: sample locking, after the vendor's offset calibration (QMI8658.cpp)
+    }
 
     if (magnetometer_.initialize())
         Serial.println("AK09918_init fail") ;
@@ -75,23 +82,31 @@ void imuInit()
     q3 = 0.0f;
 }
 
-void imuDataGet(EulerAngles *pstAngles, 
+int imuDataGet(EulerAngles *pstAngles, 
                 IMU_ST_SENSOR_DATA_FLOAT *pstGyroRawData,
                 IMU_ST_SENSOR_DATA_FLOAT *pstAccelRawData,
-                IMU_ST_SENSOR_DATA *pstMagnRawData)
+                IMU_ST_SENSOR_DATA *pstMagnRawData,
+                float dtSec, bool readMagn)
 {
 
   float  acc[3], gyro[3];
   float MotionVal[9];
 
-  magnetometer_.getData(&x, &y, &z);
+  // project: one transaction for the whole sample (was 18), the magnetometer on the caller's schedule, and nothing
+  // is touched when the chip gave no new sample or did not answer.
+  int got = qmi8658_.read_burst(acc, gyro);
+  if (got < 0) { imuDiag_.errs++; return -1; }
+  if (got == 0) { imuDiag_.skips++; return 0; }
+  imuDiag_.reads++;
+
+  if (readMagn) {
+    AK09918_err_type_t magErr = magnetometer_.getData(&x, &y, &z);
+    if (magErr != AK09918_ERR_OK && magErr != AK09918_ERR_OVERFLOW) { imuDiag_.magErrs++; }
+  }
 
   pstMagnRawData->s16X = x- offset_x;
   pstMagnRawData->s16Y = y- offset_y;
   pstMagnRawData->s16Z = z- offset_z;
-
-  // qmi8658_.GetEulerAngles(&pstAngles->pitch,&pstAngles->roll,&pstAngles->yaw,acc,gyro);
-  qmi8658_.read_sensor_data(acc,gyro);
 
   // pstAngles->roll = atan2((float)acc[1], (float)acc[2]);
   // pstAngles->pitch = atan2(-(float)acc[0], sqrt((float)(acc[1] * acc[1]) + (float)(acc[2] * acc[2])));
@@ -115,7 +130,7 @@ void imuDataGet(EulerAngles *pstAngles,
 
   imuAHRSupdate((float)MotionVal[0] * 0.0175, (float)MotionVal[1] * 0.0175, (float)MotionVal[2] * 0.0175,
                 (float)MotionVal[3], (float)MotionVal[4], (float)MotionVal[5], 
-                (float)MotionVal[6], (float)MotionVal[7], MotionVal[8]);
+                (float)MotionVal[6], (float)MotionVal[7], MotionVal[8], dtSec * 0.5f);
 
 
 
@@ -131,16 +146,19 @@ void imuDataGet(EulerAngles *pstAngles,
   pstAccelRawData->Y = acc[1];
   pstAccelRawData->Z = acc[2];
 
-  return;  
+  return 1;  
 }
 
-void imuAHRSupdate(float gx, float gy, float gz, float ax, float ay, float az, float mx, float my, float mz) 
+// project: halfT is now half the measured sample period. The vendor code had it fixed at 0.024 (a 48 ms period)
+// while the filter ran every loop() pass, several times as often, so the gyro was integrated several times too fast
+// (firmware defect F7). The integral term below still starts from zero on every call, as in the vendor code.
+void imuAHRSupdate(float gx, float gy, float gz, float ax, float ay, float az, float mx, float my, float mz, float halfT) 
 {
   float norm;
   float hx, hy, hz, bx, bz;
   float vx, vy, vz, wx, wy, wz;
   float exInt = 0.0, eyInt = 0.0, ezInt = 0.0;
-  float ex, ey, ez, halfT = 0.024f; /*half the sample period*/
+  float ex, ey, ez;
 
   float q0q0 = q0 * q0;
   float q0q1 = q0 * q1;

@@ -233,7 +233,9 @@ void pidControllerInit() {
 }
 
 void leftCtrl(float pwmInputA){
-  int pwmIntA = round(pwmInputA);
+  // project: limited to the 8-bit PWM range. {"T":1} with |L| > 0.5 or {"T":11} above 255 used to write a duty past
+  // the timer's range, which wraps (firmware defect F5); now it is full speed.
+  int pwmIntA = constrain((int)round(pwmInputA), -MAX_PWM, MAX_PWM);
   emoPwmL = pwmIntA;
   if (mainType != 3) {
     speedGetA = pwmIntA;
@@ -264,7 +266,7 @@ void leftCtrl(float pwmInputA){
 }
 
 void rightCtrl(float pwmInputB){
-  int pwmIntB = round(pwmInputB);
+  int pwmIntB = constrain((int)round(pwmInputB), -MAX_PWM, MAX_PWM);   // project: as leftCtrl()
   emoPwmR = pwmIntB;
   if (mainType != 3) {
     speedGetB = pwmIntB;
@@ -395,10 +397,15 @@ void rosCtrl(float rosX, float rosZ) {
   setGoalSpeed(setpointA, setpointB);
 }
 
+uint32_t heartBeatLogAt = 0;
 void heartBeatCtrl() {
-  if (currentTimeMillis - lastCmdRecvTime > HEART_BEAT_DELAY) {
+  // project: millis(), not currentTimeMillis: that one is only refreshed by the OLED code (firmware defect F14).
+  if (millis() - lastCmdRecvTime > HEART_BEAT_DELAY) {
     if (!heartbeatStopFlag) {
       heartbeatStopFlag = true;
+      if ((emoPwmL != 0 || emoPwmR != 0) && logEvery(heartBeatLogAt, 10000)) {
+        rlog(LOG_I, "heartbeat: no motion command for %d ms, wheels stopped (pwm %d %d)", HEART_BEAT_DELAY, emoPwmL, emoPwmR);
+      }
       setGoalSpeed(0, 0);
       // leftCtrl(0);
       // rightCtrl(0);
@@ -407,6 +414,8 @@ void heartBeatCtrl() {
 }
 
 void changeHeartBeatDelay(int inputCmd) {
+  // project: the value is still taken as it comes (firmware defect F1), but it no longer goes unnoticed.
+  if (inputCmd <= 0) { rlog(LOG_W, "heartbeat set to %d: the motion failsafe is off", inputCmd); }
   HEART_BEAT_DELAY = inputCmd;
 }
 

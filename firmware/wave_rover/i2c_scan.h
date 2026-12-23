@@ -30,7 +30,13 @@ uint8_t i2cPresentMap[16];   // one bit per 7-bit address
 bool i2cScanned = false;
 
 bool i2cPresent(uint8_t addr) { return i2cPresentMap[addr >> 3] & (1 << (addr & 7)); }
+uint32_t i2cLogAt = 0;
 void i2cMark(uint8_t addr, bool on) {
+  // project: a device that stops or starts answering goes into the event log (at most 3 lines a second).
+  if (i2cScanned && on != i2cPresent(addr) && logEvery(i2cLogAt, 300)) {
+    if (on) { rlog(LOG_I, "i2c: 0x%02X answers again", addr); }
+    else    { rlog(LOG_W, "i2c: 0x%02X stopped answering", addr); }
+  }
   if (on) { i2cPresentMap[addr >> 3] |= (1 << (addr & 7)); }
   else    { i2cPresentMap[addr >> 3] &= ~(1 << (addr & 7)); }
 }
@@ -70,6 +76,24 @@ uint32_t i2cScanInto(uint8_t* map, bool quick) {
 void i2cScanBoot() {
   i2cScanInto(i2cPresentMap, true);
   i2cScanned = true;
+}
+
+// project: boot is about 10 s shorter since the servo start-up is skipped (wave_rover.ino), so a module that is
+// slow to start can miss the boot scan above. One more quick scan at I2C_LATE_SCAN_MS of uptime adds what has
+// appeared since; it never takes a device off the map. Called once a second (diag.h).
+#define I2C_LATE_SCAN_MS 15000UL
+bool i2cLateDone = false;
+void i2cScanLate() {
+  if (i2cLateDone || millis() < I2C_LATE_SCAN_MS) { return; }
+  i2cLateDone = true;
+  uint8_t map[16];
+  i2cScanInto(map, true);
+  for (uint8_t a = 0x08; a <= 0x77; a++) {
+    if ((map[a >> 3] & (1 << (a & 7))) && !i2cPresent(a)) {
+      rlog(LOG_I, "i2c: 0x%02X (%s) appeared after the boot scan", a, i2cName(a));
+      i2cPresentMap[a >> 3] |= (1 << (a & 7));
+    }
+  }
 }
 
 void i2cHexList(String& out, const char* key, const uint8_t* map, const uint8_t* other, bool inMapNotOther) {

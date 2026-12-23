@@ -77,6 +77,8 @@ AK09918_err_type_t AK09918::isDataSkip() {
 
 AK09918_err_type_t AK09918::getData(int16_t* axis_x, int16_t* axis_y, int16_t* axis_z) {
     AK09918_err_type_t err = AK09918::getRawData(axis_x, axis_y, axis_z);
+    // project: a failed read leaves the caller's values as they were; scaling them again would shrink them.
+    if (err != AK09918_ERR_OK && err != AK09918_ERR_OVERFLOW) { return err; }
     (*axis_x) = (*axis_x) * 15 / 100;
     (*axis_y) = (*axis_y) * 15 / 100;
     (*axis_z) = (*axis_z) * 15 / 100;
@@ -238,11 +240,13 @@ uint8_t AK09918::_getRawMode() {
 
 bool AK09918::readBytes(uint8_t addr,uint8_t reg,uint8_t num,uint8_t *buf)
 {
+  // project: one transaction (repeated start) instead of two, and a failed read is reported: this used to
+  // return true with 0xFF bytes when the chip did not answer.
   Wire.beginTransmission(addr);
   Wire.write(reg);
-  Wire.endTransmission();
+  if (Wire.endTransmission(false) != 0) { return false; }
 
-  Wire.requestFrom(static_cast<uint8_t>(addr), static_cast<uint8_t>(num));
+  if (Wire.requestFrom(static_cast<uint8_t>(addr), static_cast<uint8_t>(num)) != num) { return false; }
   for (int i = 0; i < num; i++)
   {
     buf[i] = Wire.read();
@@ -254,9 +258,9 @@ bool AK09918::readByte(uint8_t addr,uint8_t reg ,uint8_t *buf)
 {
   Wire.beginTransmission(addr);
   Wire.write(reg);
-  Wire.endTransmission();
+  if (Wire.endTransmission(false) != 0) { return false; }   // project: as readBytes()
 
-  Wire.requestFrom(static_cast<uint8_t>(addr), static_cast<uint8_t>(1));
+  if (Wire.requestFrom(static_cast<uint8_t>(addr), static_cast<uint8_t>(1)) != 1) { return false; }
   buf[0] = Wire.read();
   return true;
 }

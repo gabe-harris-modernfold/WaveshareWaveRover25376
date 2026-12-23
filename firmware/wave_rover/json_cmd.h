@@ -53,6 +53,19 @@
 // {"T":1018,"ok":1,"st":"talk","left":120,"q":1024,"err":0}
 #define FEEDBACK_SPEECH 1018
 
+// Board health (project addition, see diag.h)
+// {"T":1019,"ok":1,"build":"1cf6b21","up":812,"boot":{"n":3,"reason":"sw","ms":6100},"loop":{"hz":640,"max_ms":52.1,...},...}
+#define FEEDBACK_DIAG 1019
+
+// Event log lines; also each line sent on serial as it happens (project addition, see rover_log.h)
+// {"T":1020,"ok":1,"boot":3,"now":812345,"lines":[[6100,"I","ready in 6100 ms"],...],"n":1,"next":4711,"more":0}
+// {"T":1020,"ms":812345,"l":"W","m":"battery low: 9.84 V"}
+#define FEEDBACK_LOG 1020
+
+// Crash records (project addition, see crash_box.h)
+// {"T":1021,"ok":1,"boot":{"n":3,"reason":"panic"},"dump":{"size":13000,"seen":1},"recs":[{"n":1,"reason":"panic",...}]}
+#define FEEDBACK_CRASH 1021
+
 
 
 // ---===< EoAT type settings. >===---
@@ -456,6 +469,18 @@
 // DFR0760 speech synthesis module on P1 (project addition, see speech.h)
 // {"T":159,"say":"Hello."}  {"T":159,"v":5,"s":4}  {"T":159,"stop":1}  {"T":159}
 #define CMD_SPEECH 159
+
+// Board health: loop timing per task, heap, counters (project addition, see diag.h)
+// {"T":160}  {"T":160,"rst":1}  {"T":160,"tasks":0}
+#define CMD_DIAG 160
+
+// Event log, kept over a reset (project addition, see rover_log.h and diag.h)
+// {"T":161}  {"T":161,"n":20}  {"T":161,"since":4711}  {"T":161,"boot":1,"lvl":2}  {"T":161,"keep":4,"echo":3}  {"T":161,"clr":1}
+#define CMD_LOG 161
+
+// Crash records and test crashes (project addition, see crash_box.h and diag.h)
+// {"T":162}  {"T":162,"n":3}  {"T":162,"clr":1,"dump":1}  {"T":162,"nonce":1}  {"T":162,"test":"panic","sure":1}
+#define CMD_CRASH 162
 
 
 // append a new step at the end of the mission, using the step input.

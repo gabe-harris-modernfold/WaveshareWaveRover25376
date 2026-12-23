@@ -303,11 +303,6 @@ void histCmd(JsonDocument& cmd) {
   if (n < 0) { n = 0; }
   if (n > 65535) { n = 65535; }
   histReq.n = (uint16_t)n;
-  if (projHttp) {                    // streamed by the /js handler once this returns
-    histReq.pending = true;
-    return;
-  }
-  if (histReq.s >= 0 && histReq.n == 0) { histReq.n = HS_SERIAL_N[histReq.s]; }
-  histWrite(Serial);
-  Serial.println();
+  if (!projHttp && histReq.s >= 0 && histReq.n == 0) { histReq.n = HS_SERIAL_N[histReq.s]; }
+  projStream(histWrite);             // serial: now; HTTP: by the /js handler once this returns (proj_reply.h)
 }

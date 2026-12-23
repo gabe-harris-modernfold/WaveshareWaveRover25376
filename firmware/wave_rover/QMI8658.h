@@ -52,6 +52,13 @@ public:
   void enableSensors(unsigned char enableFlags);
   unsigned char get_id(void);
   float read_temp(void);  // project: chip temperature, deg C
+  // project: whole-sample reads in one I2C transaction, with the chip's sample locking (QMI8658.cpp).
+  bool read_regs(uint8_t reg, uint8_t* buf, uint8_t n);
+  bool sync_enable(void);
+  int read_burst(float acc[3], float gyro[3]);   // 1 = new sample, 0 = none since the last read, -1 = bus error
+  bool sync_on = false;       // sample locking (SyncSample mode) is in use
+  bool temp_valid = false;    // temp_c holds a reading
+  float temp_c = 0;           // chip temperature from the last read_burst()
   unsigned char begin(void);
   void dump_reg(void);
   void qmi8658_on_demand_cali(void);
