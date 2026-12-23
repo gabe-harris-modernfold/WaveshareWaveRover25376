@@ -150,7 +150,7 @@ class Widgets:
         self.text("BOOST", 34, BLK if self.boost else YEL, bx + bw // 2, by + bh // 2, "center")
         self.key(DATA_RECT, BLK)                             # DATA page button (Y does the same)
         x, y, w, h = DATA_RECT
-        label = {"main": "DATA", "data": "SCOPE"}.get(self.mode, "DASH")   # where a press goes next
+        label = {"main": "DATA", "data": "SCOPE", "scope": "REC"}.get(self.mode, "DASH")   # where a press goes next
         self.text(label, 34, YEL, x + w // 2, y + h // 2, "center")
         link = self.link
         if link.ok:
