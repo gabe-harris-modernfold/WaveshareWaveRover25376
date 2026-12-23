@@ -96,9 +96,9 @@ class DeckHarness:
 
     def may_move(self) -> bool:
         """Independent restatement of the rule, without the trigger: the app may command motion only with the link up,
-        no stop latch, the window focused and a driving page (dash, DATA or SCOPE) showing."""
+        no stop latch, the window focused and a driving page (dash, DATA, SCOPE or RECORDINGS) showing."""
         a = self.app
-        return bool(a.pad and self.link.ok and not a.estop and a.focused and a.mode in ("main", "data", "scope"))
+        return bool(a.pad and self.link.ok and not a.estop and a.focused and a.mode in ("main", "data", "scope", "rec"))
 
     def drive_allowed(self) -> bool:
         """... and with it: a trigger held. (Just after letting go, the glide to a stop is allowed too: gamepad_map.GLIDE_S.)"""
