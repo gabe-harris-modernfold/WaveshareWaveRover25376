@@ -3,8 +3,10 @@
 // Create AsyncWebServer object on port 80
 WebServer server(80);
 
+// project: send_P, not send: send() first copies the 50 kB page into a String on the heap, which left about 4.5 kB
+// free (2026-12-23). send_P writes it straight from flash.
 void handleRoot(){
-  server.send(200, "text/html", index_html); //Send web page
+  server.send_P(200, "text/html", index_html); //Send web page
 }
 
 // project: chunked body for the replies that are printed, not built in memory: the T:158 sensor history, the
