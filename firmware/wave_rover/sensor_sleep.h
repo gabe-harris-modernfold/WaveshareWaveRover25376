@@ -4,7 +4,7 @@
 // Command: {"T":156}   report only
 //          {"T":156,"amg":0|1,"as":0|1,"rad":0|1,"oled":0|1,"imu":0|1,"ina":0|1,"eyes":0|1}   0 = off, 1 = on; keys
 //          left out keep their state; a key that asks for the state it is already in does nothing. Kept in RAM:
-//          everything is on again after a reset.
+//          everything is on again after a reset (the OLED only for its first minute, below).
 //          {"T":156,"all":0}   sleep mode: every key above off at once ("all":1 wakes them all). A key given with
 //          "all" wins for that one, e.g. {"T":156,"all":0,"ina":1} keeps the battery voltage coming.
 //          "tof":0 is refused (in "fail"): the SEN0628 has no low-power mode we know of. Unplug it to power it off.
@@ -21,6 +21,8 @@
 //         while stopped is not published (unmeasured). On: start (0x55); the first read follows the start.
 //   oled  SSD1306 display off (0xAE) and charge pump off (0x8D 0x10), the datasheet's sleep sequence. The firmware
 //         keeps drawing into the display RAM, so the screen is current when it is switched on (0x8D 0x14, 0xAF).
+//         It also goes off by itself 1 min after boot (oled_ctrl.h, OLED_BLANK_MS) and then reads 0 here; "oled":1
+//         lights it for good, also when sent within that minute.
 //   imu   QMI8658C accelerometer + gyro disabled (CTRL7 = 0) and AK09918C power-down. Not read while off, so r/p/y,
 //         a*, g*, m* stay at their last values (in T:1001, T:1002 and for the eyes' auto emote). On: both back to
 //         their boot settings; reads resume 100 ms later (IMU_ctrl.h).
@@ -119,16 +121,7 @@ bool radPower(bool on) {
 }
 
 bool oledPower(bool on) {
-  if (on) {
-    display.ssd1306_command(SSD1306_CHARGEPUMP);
-    display.ssd1306_command(0x14);
-    display.ssd1306_command(SSD1306_DISPLAYON);
-  } else {
-    display.ssd1306_command(SSD1306_DISPLAYOFF);
-    display.ssd1306_command(SSD1306_CHARGEPUMP);
-    display.ssd1306_command(0x10);
-  }
-  oledOff = !on;
+  oledPanel(on);                          // oled_ctrl.h
   return i2cProbe(SCREEN_ADDRESS);        // the library does not report a failed command: check it answers
 }
 
@@ -240,6 +233,7 @@ void sensorPowerCmd(JsonDocument& cmd) {
     // The eyes act even when already so: off darkens a raw eyes picture too, on plays the wake-up (and restarts the
     // idle clock) even if the engine is on, unless that sequence is already playing.
     bool eyesForce = s.set == eyesPower && (on ? !eyesWaking() : !eyesWinding());
+    if (s.set == oledPower) { oledBlankArmed = oledBlanked = false; }  // from here on this switch decides, not the timer
     if (on == !*s.off && !eyesForce) { continue; }  // already so
     if (!s.set(on)) { failed[nf++] = s.key; }
   }

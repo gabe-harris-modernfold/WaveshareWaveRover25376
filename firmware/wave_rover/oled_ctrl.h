@@ -1,7 +1,14 @@
 // <<<<<<<<<<=== === ===SSD1306: 0x3C=== === ===>>>>>>>>>>
 // 0.91inch OLED
 bool screenDefaultMode = true;
-bool oledOff = false;   // project: panel switched off with {"T":156,"oled":0} (sensor_sleep.h)
+bool oledOff = false;   // project: panel off, by {"T":156,"oled":0} (sensor_sleep.h) or by the blank timer below
+
+// project: the panel goes dark OLED_BLANK_MS after boot (owner, 2026-12-23). {"T":3} and {"T":-3} light it again for
+// the same time, unless it was switched off with {"T":156}; {"T":156,"oled":1} lights it for good (until a reset).
+#define OLED_BLANK_MS 60000
+bool oledBlankArmed = true;           // the timer is running
+bool oledBlanked = false;             // the timer, not {"T":156}, switched the panel off
+uint32_t oledBlankAt = OLED_BLANK_MS; // millis() at which it goes dark; millis() starts at boot
 
 unsigned long currentTimeMillis = millis();
 unsigned long lastTimeMillis = millis();
@@ -37,6 +44,37 @@ void init_oled(){
   display.display();
 }
 
+// project: panel and its charge pump on or off (the datasheet's sleep sequence). The display RAM is kept.
+void oledPanel(bool on) {
+  if (on) {
+    display.ssd1306_command(SSD1306_CHARGEPUMP);
+    display.ssd1306_command(0x14);
+    display.ssd1306_command(SSD1306_DISPLAYON);
+  } else {
+    display.ssd1306_command(SSD1306_DISPLAYOFF);
+    display.ssd1306_command(SSD1306_CHARGEPUMP);
+    display.ssd1306_command(0x10);
+  }
+  oledOff = !on;
+}
+
+// project: called every 500 ms by oledInfoUpdate().
+void oledBlankTick() {
+  if (!oledBlankArmed || (int32_t)(millis() - oledBlankAt) < 0) { return; }
+  oledBlankArmed = false;
+  if (oledOff) { return; }            // already off with {"T":156}
+  oledPanel(false);
+  oledBlanked = true;
+}
+
+// project: somebody wrote to the screen: light it if the timer had blanked it, and start the timer over.
+void oledBlankRestart() {
+  if (oledBlanked) { oledPanel(true); oledBlanked = false; }
+  else if (!oledBlankArmed) { return; }   // off, or on for good, by {"T":156}
+  oledBlankArmed = true;
+  oledBlankAt = millis() + OLED_BLANK_MS;
+}
+
 
 // Updata all data and flash the screen.
 void oled_update() {
@@ -53,6 +91,7 @@ void oled_update() {
 
 // dev info update on oled.
 void oledInfoUpdate() {
+  oledBlankTick();
   currentTimeMillis = millis();
   if (currentTimeMillis - lastTimeMillis > 10000) {
     inaDataUpdate();
@@ -92,6 +131,7 @@ void oledCtrl(byte inputLineNum, String inputMegs) {
   display.println(customLine_3);
 
   display.display();
+  oledBlankRestart();
 }
 
 // set oled as default.
@@ -100,5 +140,6 @@ void setOledDefault(){
   inaDataUpdate();
   screenLine_3 = "V:"+String(loadVoltage_V);
   oled_update();
+  oledBlankRestart();
   lastTimeMillis = currentTimeMillis;
 }

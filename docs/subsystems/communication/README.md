@@ -16,7 +16,7 @@ Full reference: [json-command-set.md](json-command-set.md).
 ## WiFi
 
 - A new unit boots in mode 1 (AP only): there is no `wifiConfig.json` yet, so the default `WIFI_MODE_ON_BOOT = 1` applies (`wifi_ctrl.h:19`; boot log "wifi mode on boot: AP", verified 2026-12-17). After the first successful STA join the firmware switches to mode 3 (AP+STA) (`defaultModeToAPSTA`, `wifi_ctrl.h:26`). AP SSID `UGV`, password `12345678`, IP `192.168.4.1`.
-- Join a network: `{"T":404,"ap_ssid":"UGV","ap_password":"12345678","sta_ssid":"<ssid>","sta_password":"<pw>"}`. The STA IP shows on the OLED "ST" line.
+- Join a network: `{"T":404,"ap_ssid":"UGV","ap_password":"12345678","sta_ssid":"<ssid>","sta_password":"<pw>"}`. The STA IP shows on the OLED "ST" line (project firmware: the screen is dark from 1 min after boot; `{"T":-3}` lights it for a minute).
 - WiFi broken: `{"T":604}` (clear NVS), then `{"T":600}` (reboot).
 - **Security:** the default AP password is public. Change it with `T:402` before using a shared site network.
 

@@ -21,7 +21,7 @@ python firmware/tools/wifi_join.py --port COM3        # /dev/ttyUSB0 on Linux
 
 It asks for the network name (2.4 GHz only) and password; the password is not shown or saved on the PC. The rover keeps
 its own access point too (mode 3, AP+STA), saves both to flash and rejoins on every boot. The address is also on the OLED
-as `ST:<ip>`. Give the rover a fixed address (DHCP reservation) in your router so Settings stays right. If the join
+as `ST:<ip>` for the first minute after boot (then the screen goes dark). Give the rover a fixed address (DHCP reservation) in your router so Settings stays right. If the join
 fails, the rover falls back to its own access point after 15 s and USB still works; run the script again. It uses one
 `T:407` rather than `T:403` + `T:401` because of firmware defect F23 ([firmware](../subsystems/firmware/README.md)).
 

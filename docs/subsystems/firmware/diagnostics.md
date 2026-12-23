@@ -27,7 +27,7 @@ are in the [command set](../communication/json-command-set.md).
 | `espnow` | every pass | One message received over ESP-NOW |
 | `wheels` | 10 ms | Encoder speed and PID (the PID only runs on the UGV01 main type) |
 | `guard` | every pass | Finishes a stop the motor guard made |
-| `oled` | 500 ms | Voltage line on the OLED, every 10 s, only when it changed |
+| `oled` | 500 ms | Voltage line on the OLED, every 10 s, only when it changed; switches the screen off 1 min after boot |
 | `imu` | 10 ms | One IMU sample and the attitude filter |
 | `hist` | every pass | IMU into the 30 s history every 100 ms |
 | `sensors` | every pass | Background P1 sensor reads (the poller, `T:152`) |
