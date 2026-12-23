@@ -1,78 +1,87 @@
-# Waveshare WAVE ROVER
+# WAVE ROVER
 
-Software, documentation, schematics and CAD for the [Waveshare WAVE ROVER](https://www.waveshare.com/wiki/WAVE_ROVER):
-a full-metal 4WD skid-steer robot chassis driven by an ESP32 "General Driver for Robots" board.
+**A small robot that notices people, senses the room around it, and shows you how it feels.**
 
-The repository has two goals:
+<p align="center">
+  <img src="cad/docs/render_current_iso.png" alt="3D render of the rover from the front, with its orange sensor hood" width="640">
+</p>
 
-1. **Run the robot** in two operating modes that share one protocol library:
-   - **Local mode**: Python on a laptop or host talks to the ESP32 directly over USB/UART or WiFi (HTTP). No ROS.
-   - **ROS mode**: a ROS 2 workspace (driver, URDF, bringup) exposing `/cmd_vel`, `/imu/data`, `/battery_state`.
-2. **Be a complete AI context** for the machine: every subsystem is documented from vendor wikis, schematics,
-   firmware source, CAD and community field reports, so an AI assistant (start at [CLAUDE.md](CLAUDE.md)) can reason about it accurately.
+We start with an off-the-shelf metal rover, the [Waveshare WAVE ROVER](https://www.waveshare.com/wiki/WAVE_ROVER), and
+add our own sensors, 3D-printed hood, software and personality.
 
-![WAVE ROVER](docs/images/wave-rover/WAVE-ROVER-details-1.jpg)
+## What it's for
 
-## Layout
+- **Find and check on people.** Heat, radar and distance sensors help it notice when someone is there.
+- **Be a roaming sensor.** It takes its readings to where they are needed, instead of being fixed to a wall.
+- **Lend a hand.** The goal is to tow light loads on a small wheeled trailer.
 
-```
-.
-├── CLAUDE.md                 # AI entry point: reading order and gotchas
-├── docs/
-│   ├── ai-context/           # overview, master spec (sourced), open questions
-│   ├── subsystems/           # chassis, drivetrain, power, controller, sensors, communication, host, firmware, payloads
-│   ├── modes/                # local mode vs ROS mode
-│   ├── guides/               # first power-on checklist, Arduino IDE setup, ...
-│   ├── related-products/     # RaspRover (same chassis + Pi + encoders)
-│   ├── references/           # all links, community field review
-│   ├── images/               # vendor product photos (indexed)
-│   ├── bom.md                # bill of materials, connectors, upgrades
-│   └── known-issues.md
-├── hardware/schematics/      # vendor schematic PDFs + Markdown transcriptions
-├── geometry/                 # DXF/PDF drawings, STL/STEP/F3Z models (LFS), dimensions.md
-├── reference/vendor-code/    # pristine vendor firmware v0.9 + demos
-├── core/wave_rover/          # shared Python library: JSON commands, transports, kinematics
-├── local/                    # local-mode apps (CLI, keyboard teleop)
-├── ros/src/                  # ROS 2: wave_rover_driver, wave_rover_description, wave_rover_bringup
-├── firmware/                 # custom ESP32 firmware work
-└── tools/                    # helper scripts
-```
+You drive it from a Steam Deck, with live views of what the rover senses. More autonomy is the next step.
 
-## Quick start
+## A look inside
 
-> Clone with LFS: `git lfs install`, then `git clone ...`
+| Everything in its place | Screen and speaker |
+|:---:|:---:|
+| <img src="cad/docs/render_current_exploded_iso.png" alt="Exploded 3D render showing the hood, electronics, body, motors and wheels" width="400"> | <img src="cad/docs/render_current_iso_rear.png" alt="3D render of the rover from the rear, showing the status screen and speaker grille" width="400"> |
 
-**Local mode** (see [docs/modes/local-mode.md](docs/modes/local-mode.md)):
+The hood keeps the electronics covered and holds the sensors, glowing eyes, status screen and speaker.
 
-```powershell
-pip install -e core
-python local/cli.py --serial COM5 '{"T":130}'
-python local/teleop_keyboard.py --serial COM5          # or --http 192.168.4.1
+*Images are 3D renders of the current design.*
+
+## How it thinks
+
+A small onboard computer, the ESP32, runs one simple loop, **hundreds of times every second**:
+
+```mermaid
+flowchart LR
+    A["👂 Listen<br/>for commands"] --> B["👀 Sense<br/>motion and surroundings"]
+    B --> C["😊 React<br/>update its eyes"]
+    C --> D["🛡️ Stay safe<br/>check link and battery"]
+    D --> A
 ```
 
-**Architecture:** Pi Zero 2 W thin node on the robot, deep processing on an off-robot server ([docs/project/architecture.md](docs/project/architecture.md)).
+- **Responsive:** each job is kept short, so a new command never waits long.
+- **Safe by default:** if commands stop arriving, the wheels stop within about three seconds. A separate backup check
+  can cut the motors even if the main loop freezes.
+- **Always improving:** updates arrive over Wi-Fi. If a new version doesn't start properly, the rover goes back to the
+  last one that worked.
 
-**ROS mode**, ROS 2 Jazzy on the server (see [docs/modes/ros-mode.md](docs/modes/ros-mode.md)):
+## A robot with personality
 
-```bash
-cd ros && pip install -e ../core && colcon build --symlink-install && source install/setup.bash
-ros2 launch wave_rover_bringup bringup.launch.py port:=/dev/ttyUSB0
-```
+The rover's eyes are 18 colored lights, and its **emote engine** brings them to life with **22 expressions**. It
+chooses the mood itself, based on what is happening:
 
-## Key specs
+| | | |
+|:---:|:---:|:---:|
+| ![Happy eyes](docs/images/emotes/happy.gif) | ![Love eyes](docs/images/emotes/love.gif) | ![Curious eyes](docs/images/emotes/curious.gif) |
+| **Happy**<br/>out for a drive | **Love**<br/>someone just appeared | **Curious**<br/>something's nearby |
+| ![Dizzy eyes](docs/images/emotes/dizzy.gif) | ![Alarmed eyes](docs/images/emotes/alarmed.gif) | ![Sleeping eyes](docs/images/emotes/asleep.gif) |
+| **Dizzy**<br/>too much spinning | **Alarmed**<br/>hey, put me down! | **Asleep**<br/>left alone for a while |
+
+Moods melt into one another, and the eyes blink, glance around and breathe at their own pace, so they feel alive rather
+than like a looping animation. You can tell at a glance how the rover is doing, with no app or manual.
+
+*Animations come from our simulator, which runs the same emote code as the rover.*
+
+## At a glance
 
 | | |
 |---|---|
-| Size / mass | 194 × 168 × 100 mm, 860 g, 2 mm 5052 Al |
-| Drive | 4 × N20 12 V (no encoders), skid steer, wheel Ø 80 mm, track 125 mm, wheelbase 97 mm |
-| Speed / payload | ~0.85 m/s real (1.25 claimed) / 0.8 kg |
-| Power | 3S 18650 UPS, 12.6 V 2 A charger |
-| Controller | ESP32-WROOM-32UE, TB6612FNG, QMI8658C + AK09918C, INA219, OLED |
-| Interfaces | JSON over USB/UART 115200, HTTP, ESP-NOW; 40-pin host header; LiDAR passthrough |
+| **Base** | Metal body, four-wheel drive, about 19 × 17 cm |
+| **Senses** | Distance, body heat, radar presence, light and color, motion |
+| **Expression** | Animated eyes, speech, status screen |
+| **Control** | Steam Deck or computer, over Wi-Fi |
+| **Power** | Rechargeable battery pack |
 
-Full table: [docs/ai-context/robot-spec.md](docs/ai-context/robot-spec.md).
+## For developers
+
+Start with [CLAUDE.md](CLAUDE.md) for the code map, then
+[running the robot](docs/modes/local-mode.md), [firmware](firmware/README.md),
+[main loop](docs/subsystems/firmware/diagnostics.md#the-main-loop),
+[emote engine](docs/subsystems/payloads/jd-rgb-eyes.md#emote-engine-animated-emotes-2026-12-20),
+[Steam Deck app](docs/guides/rover-deck.md), [ROS mode](docs/modes/ros-mode.md), [CAD](cad/README.md) and
+[full specs](docs/ai-context/robot-spec.md). Clone with Git LFS installed (`git lfs install`).
 
 ## License note
 
-Code in `core/`, `local/`, `ros/` is project code. `reference/vendor-code/` is Waveshare's (firmware GPL-3.0). Images,
-schematics and CAD are © Waveshare, kept for private reference.
+Code in `core/`, `local/`, `ros/` is project code. `reference/vendor-code/` is Waveshare's (firmware GPL-3.0). Vendor
+images, schematics and CAD are © Waveshare, kept for private reference.
