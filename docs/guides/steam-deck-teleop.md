@@ -13,7 +13,7 @@ with a simulated pad (2026-12-16). **Not yet tried on a real Deck or rover** ⚠
 | Left stick up/down | Forward / back |
 | Right stick left/right | Turn |
 | **RT** | Speed: 35 % at rest, 100 % fully pressed (full speed is `--linear`, default 0.3 m/s) |
-| **X** | Toggle the IO4/IO5 lights (`T:132`) |
+| **X** | Toggle the IO4/IO5 lights (`T:132`). Does nothing on the project firmware from 2026-12-22: the [motor card](../subsystems/drivetrain/motor-card.md) uses those pins |
 | **Y** | Show "Deck connected" on the OLED |
 | **Start** | Stop and quit |
 

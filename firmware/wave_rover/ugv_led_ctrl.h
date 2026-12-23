@@ -1,4 +1,14 @@
 void led_pin_init(){
+#if REAR_BRIDGE_PINS
+  // project: motor-card inputs AIN1, AIN2, BIN1, BIN2. Level first, then output, so they never pulse high.
+  const uint8_t rearPins[] = {BENCB, IO5_PIN, BENCA, IO4_PIN};
+  for (uint8_t pin : rearPins) {
+    digitalWrite(pin, LOW);
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+  return;
+#endif
   pinMode(IO4_PIN, OUTPUT);
   pinMode(IO5_PIN, OUTPUT);
 
@@ -10,6 +20,9 @@ void led_pin_init(){
 }
 
 void led_pwm_ctrl(int io4Input, int io5Input) {
+#if REAR_BRIDGE_PINS
+  return;   // project: IO4/IO5 are motor inputs, never lights (ugv_config.h)
+#endif
   ledcWrite(IO4_CH, constrain(io4Input, 0, 255));
   ledcWrite(IO5_CH, constrain(io5Input, 0, 255));
 }

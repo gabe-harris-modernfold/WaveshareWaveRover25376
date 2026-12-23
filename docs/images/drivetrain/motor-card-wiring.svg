@@ -97,6 +97,8 @@
 <text x="356" y="964" class="xs" fill="#999">✕ leave empty</text>
 <text x="356" y="1000" class="w" >P3-6/7 carry the LiDAR data and the Pi's</text>
 <text x="356" y="1013" class="w" >UART RX: never connect them</text>
+<text x="356" y="1034" class="w" >On this rover the P3 and H2 signals are on a loose</text>
+<text x="356" y="1047" class="w" >1 × 6 plug, order not recorded: meter and label it ⚠️</text>
 <rect x="30" y="1050" width="300" height="150" rx="8" class="hub" />
 <text x="48" y="1074" class="t b" >I²C splitter (driver plate)</text>
 <text x="48" y="1092" class="s" >one free row; VCC is 3.3 V</text>

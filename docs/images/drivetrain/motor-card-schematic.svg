@@ -75,7 +75,7 @@
 <path d="M330 375 L350 375" class="thin"/>
 <path d="M345 370 L355 380 M355 370 L345 380" stroke="#999" stroke-width="1.6"/>
 <text x="362" y="379" class="xs" fill="#999">n/c</text>
-<text x="46" y="419" class="xs b" >P3</text>
+<text x="46" y="419" class="xs b" >P3 (signals on this rover's loose 1 × 6 plug: meter it ⚠️)</text>
 <text x="320" y="439" class="xs m" text-anchor="end" fill="#555">P3-1</text>
 <text x="150" y="439" class="xs m" >IO5</text>
 <path d="M330 435 L350 435" class="thin"/>
@@ -111,7 +111,7 @@
 <path d="M330 585 L350 585" class="thin"/>
 <path d="M345 580 L355 590 M355 580 L345 590" stroke="#999" stroke-width="1.6"/>
 <text x="362" y="589" class="w" >never connect: Pi UART RX</text>
-<text x="46" y="629" class="xs b" >H2</text>
+<text x="46" y="629" class="xs b" >H2 (IO4 is on the same 1 × 6 plug)</text>
 <text x="320" y="649" class="xs m" text-anchor="end" fill="#555">H2-1</text>
 <text x="150" y="649" class="xs m" >IO4</text>
 <path d="M330 645 L350 645" class="thin"/>

@@ -54,7 +54,8 @@ The same circuit as a schematic (nets of the same name connect):
 ![Motor card schematic](../../images/drivetrain/motor-card-schematic.svg)
 
 The same wiring drawn over a photo of the printed tray with the boards laid in (owner, 2026-12-21; front, the TB6612
-end, at the top), with a numbered wire list that follows the table below:
+end, at the top), with a numbered wire list that follows the table below. The lettered steps (A–G) are the address
+pads, the plug and ground checks to do before soldering, and the bus scan to do last:
 
 ![Motor card wiring over the tray photo](../../images/drivetrain/motor-card-wiring-photo.svg)
 
@@ -67,8 +68,7 @@ INA219s and the TB6612's VCC, PWMA, STBY, PWMB; GND comes in on the splitter's G
 | Card lead | From (driver board) | To on the card |
 |---|---|---|
 | Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; J2 GND (bottom pin) |
-| Control, 3 wires | P3-1 GPIO5, P3-4 GPIO16, P3-5 GPIO27. P3-2 (3V3) and P3-3 (GND) stay empty: the chain brings both. **Leave P3-6 and P3-7 unconnected**: P3-7 is `U0RX`, the Pi's link to the ESP32 | AIN2, AIN1, BIN1 |
-| Control, 1 wire | H2-1 GPIO4 (PWM-servo header) | BIN2 |
+| Control, 4 wires | The loose **1 × 6 Dupont plug**: GPIO5 (board pad P3-1), GPIO16 (P3-4), GPIO27 (P3-5), GPIO4 (H2-1). **Its pin order is not recorded ⚠️** ([open question 40](../../ai-context/open-questions.md)): meter and label it first. **Leave `CP_RX` (P3-6) and `U0RX` (P3-7) unconnected**: `U0RX` is the Pi's link to the ESP32. 3V3 and GND come from the chain, not from here | AIN2, AIN1, BIN1, BIN2 |
 | I²C chain, 4 wires | One free port on the I²C splitter (ESP32 bus): VCC, GND, SCL, SDA | Splitter → **RL → RR → FR → FL**, by pin name (the order flips across the box). FR → FL carries only Scl and Sda; Vcc and Gnd get there through the TB6612 (next two rows) |
 | 3V3, on the card | | FR Vcc → TB6612 VCC → PWMA → STBY → PWMB → FL Vcc |
 | GND, on the card | | FR Gnd → TB6612 J2 GND (third pin); J1 GND → FL Gnd |
@@ -81,13 +81,18 @@ Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → 
 - **Why one chain:** I²C, 3V3 and GND are buses, so they can hop from board to board. That leaves 12 leads through the
   rear notch instead of 18, and no hole takes more than two wires. FL is last because its SDA hole also takes the A1
   address wire. P1 (the splitter) and P3-2 are the same `VDD3V3` rail, so the TB6612's logic can run from the chain.
+- **Label the 1 × 6 plug first:** power off, beep each plug pin to the board pads H2-1 (GPIO4), P3-1 (GPIO5), P3-4
+  (GPIO16) and P3-5 (GPIO27).
 - **Check before soldering:** the TB6612 module's J1 GND and J2 GND pins must beep together ⚠️; FL's ground and the
   pull-downs depend on it. Solder the H5-3 GND lead well, in the same gauge as VM: if it opened, the rear motor current
   would return through the thin chain ground.
 - **Addresses (ESP32 bus):** FL **0x48** (A1 wired to SDA, A0 open), FR 0x41, RL 0x44, RR 0x45 (A0/A1 pads). 0x40 is
   taken: the DFR0760 speech module is on the bus there (bus scan 2026-12-21) and its address is not settable ⚠️, so
   FL moved off it. 0x42 is the driver board's INA219. Pads alone give only 0x40/0x41/0x44/0x45, so FL needs one short
-  wire from its A1 pin to SDA (check the CJMCU pad layout first ⚠️).
+  wire from its A1 pin to SDA. A0 and A1 are printed next to their pads: bridge A0 on FR, A1 on RL, both on RR. On FL
+  leave both open and wire the **chip side** of the A1 pair to SDA. That side should read about 10 kΩ to Gnd, and the
+  other should beep to Vcc ⚠️; soldering SDA to the Vcc side would hold the whole bus high.
+- **Address check:** before the 1 × 6 plug and the fuse go in, `{"T":145}` must list 0x41, 0x44, 0x45 and 0x48.
 - **Pull-ups:** measure first. With everything on the bus and the power off, measure SDA and SCL to 3V3. About
   1.5 kΩ or more: keep every INA219's two 10 kΩ pull-ups. Under that: take them off one board at a time until it is
   ([how](current-sensing.md#part), open question 17).
@@ -95,6 +100,11 @@ Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → 
   drive and short brake, as on the onboard bridge, so front and rear keep the same speed curve. Both pins low is coast.
 - **Boot safety:** the pull-downs hold all four IN lines low (coast) until the firmware takes over. GPIO5 may toggle
   during boot ⚠️; scope it through a reset and a flash before driving.
+- **Lights command:** stock `T:132` (X on the Steam Deck, the web page's light buttons) sets GPIO4 and GPIO5, which here
+  would run both rear motors at full power, and neither the heartbeat nor a stop command would clear it. The project
+  firmware ignores `T:132` and holds all four pins low (`REAR_BRIDGE_PINS` in `ugv_config.h`, 2026-12-22; compiled,
+  **not flashed yet ⚠️**). **Flash it before connecting the 1 × 6 plug to the card**, and never connect the card to a
+  rover running the stock firmware. A rollback or a restored backup brings the old behaviour back.
 - **Failsafe:** the firmware heartbeat stop and any e-stop must drive GPIO16, 5, 27 and 4 low.
 
 ## Box
