@@ -1043,6 +1043,53 @@ def test_tof_frames_off_the_leaned_hood_show_no_wall_or_drop_that_is_not_there()
     assert seen[0] == seen[-1]                                       # (as first written the 20 mm band moved them)
 
 
+def test_a_floor_that_reads_nothing_is_a_drop():
+    """Readings from the rover, 2026-12-23 (local/tof_cal.py recording 20261223-084038): parked 0.2 m back from a real
+    edge, the bottom row past the edge read "no target" (4000), not a long distance. As first sorted that was nothing
+    at all, and the path showed open in 110 of 142 frames."""
+    lean = dict(height=0.100, pitch=13.0)
+    none = [pc.TOF_NONE_MM] * 8
+    edges = ([313, 4000, 2748, 4000, 4000, 4000, 14, 15], [313, 4000, 4000, 4000, 4000, 4000, 16, 4000],
+             [307, 4000, 4000, 4000, 4000, 4000, 26, 17])            # the bottom row; the left zone still saw floor
+    for row in edges:
+        z = pc.tof_zones(none * 7 + row, **lean)
+        at, what = pc.tof_ahead(z)
+        assert what == "drop" and at == z[59].near and 0.30 < at < 0.36, (row, at, what)
+        assert z[56].kind == "floor" and z[59].kind == "drop" and z[62].kind == "self"
+        assert all(v is None for v in z[:56])                        # the rows above: too far out to be sure of a floor
+    z = pc.tof_zones(none * 7 + edges[1], sure=0.0, **lean)          # "tof_floor_sure_m": 0 switches the rule off
+    assert z[59] is None and pc.tof_ahead(z) == (None, "")
+    assert pc.tof_zones(none * 8, height=0.0, pitch=13.0)[59] is None   # no height: nothing looks at the floor
+
+    floor = [352, 369, 390, 394, 393, 369, 24, 335]                  # an open floor ...
+    gap = floor[:3] + [4000] + floor[4:]                             # ... with one reading missed (1 in 600 there)
+    assert pc.tof_ahead(pc.tof_zones(none * 7 + gap, **lean))[1] == "drop"                  # sorted alone, it counts
+    assert pc.tof_ahead(pc.tof_zones(none * 7 + gap, before=none * 7 + floor, **lean)) == (None, "")   # read before
+    assert pc.tof_ahead(pc.tof_zones(none * 7 + gap, before=none * 7 + gap, **lean))[1] == "drop"      # twice running
+
+    st = pc.Steady()                                                 # Steady takes the middle of three: one miss is
+    for k in range(10):                                              # not a drop
+        st.push(k, none * 7 + (gap if k == 5 else floor), k * 0.2, turning=False, **lean)
+        assert st.view(k * 0.2 + 0.1).what == "", k
+    whats = []
+    for k in range(10, 14):                                          # the floor goes: a drop from the second frame on
+        st.push(k, none * 7 + edges[1], k * 0.2, turning=False, **lean)
+        whats.append(st.view(k * 0.2 + 0.1).what)
+    assert whats == ["", "drop", "drop", "drop"], whats
+
+    app, link, pad, tr = make()                                      # the app's own sorting of single frames (the
+    app.cfg.update(tof_height_m=0.100, tof_pitch_deg=13.0, tof_flip="")   # tracking creep, the scan spin)
+    frame = lambda row: {"d": none * 7 + row}
+    assert pc.tof_ahead(app.zones_of(frame(floor), 10.0)) == (None, "")
+    assert pc.tof_ahead(app.zones_of(frame(gap), 10.2)) == (None, "")        # one miss: the frame before read it
+    assert pc.tof_ahead(app.zones_of(frame(gap), 10.2)) == (None, "")        # (the same frame asked for again)
+    assert pc.tof_ahead(app.zones_of(frame(gap), 10.4))[1] == "drop"         # twice running: the floor is gone
+    assert pc.tof_ahead(app.zones_of(frame(floor), 10.6)) == (None, "")
+    assert pc.tof_ahead(app.zones_of(frame(gap), 12.0))[1] == "drop"         # nothing recent before it: taken as it is
+    app.cfg["tof_floor_sure_m"] = 0
+    assert pc.tof_ahead(app.zones_of(frame(edges[1]), 12.2)) == (None, "")   # switched off in deck.json
+
+
 def test_tof_views_are_steadied_and_eased_so_they_do_not_flash():
     h = pc.TOF_HEIGHT_M
     floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]

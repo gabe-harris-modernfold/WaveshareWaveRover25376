@@ -191,6 +191,7 @@ class App(Widgets, DashPage, DataPage, ScopePage, RecPage, SettingsPage):
         self.scanning = False         # ... a scan spin is turning the rover now (A held)
         self.scan_from = 0.0          # ... the link's added-up turn when it began
         self.scan_stamp = None        # ... the last ToF frame it took in
+        self.tof_two: tuple = (None, None, None)   # zones_of: when the newest ToF frame came, it, and the one before
         self.scan_moved = 0.0         # ... how far the rover has been driven since, metres (from what was asked of it)
         self.scan_at: Optional[float] = None
         self.tspin = ts.TrackSpin()   # SCOPE page: the tracking spin (a tap on the CONTACT card): it finds a person and
@@ -509,14 +510,24 @@ class App(Widgets, DashPage, DataPage, ScopePage, RecPage, SettingsPage):
         hit = link.senses.last.get("tof")
         if hit and hit[0] != self.scan_stamp and time.monotonic() - hit[0] < 0.5:
             self.scan_stamp = hit[0]
-            self.scan.add(self.zones_of(hit[1]), -(turned - (link.gz or 0.0) * pc.SCAN_LAG_S))
+            self.scan.add(self.zones_of(hit[1], hit[0]), -(turned - (link.gz or 0.0) * pc.SCAN_LAG_S))
         if abs(turned) >= pc.SCAN_TURN:
             self.scanning = False                             # all the way round: done (A has to be pressed again)
 
-    def zones_of(self, tof) -> Optional[list]:
-        """A ToF reading turned the way the sensor sits and sorted into floor, walls, drops and the rover itself."""
+    def zones_of(self, tof, at: Optional[float] = None) -> Optional[list]:
+        """A ToF reading turned the way the sensor sits and sorted into floor, walls, drops and the rover itself.
+        `at` is when it came: given that, a floor zone that reads nothing is a drop only if it read nothing in the
+        frame before too (no older than TOF_TWICE_S), since one missed reading is noise. The first frame has none
+        before it and is taken as it is."""
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
-        return pc.tof_zones(d, self.tof_height(), self.tof_own(), self.tof_pitch())
+        before = None
+        if d is not None and at is not None:
+            was_at, was, _ = self.tof_two
+            if at != was_at:
+                near = was_at is not None and 0.0 <= at - was_at <= pc.TOF_TWICE_S
+                self.tof_two = (at, d, was if near else None)
+            before = self.tof_two[2]
+        return pc.tof_zones(d, self.tof_height(), self.tof_own(), self.tof_pitch(), self.tof_sure(), before)
 
     def toggle_track(self) -> None:
         """A tap on the CONTACT card: the tracking spin on or off (track_spin.py). On, the rover moves by itself: every
@@ -540,7 +551,7 @@ class App(Widgets, DashPage, DataPage, ScopePage, RecPage, SettingsPage):
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         fix = self.track(d, t, rad, now)
         hit = sn.last.get("tof")
-        zones = self.zones_of(hit[1]) if (hit and now - hit[0] < ts.TOF_FRESH_S) else None
+        zones = self.zones_of(hit[1], hit[0]) if (hit and now - hit[0] < ts.TOF_FRESH_S) else None
         mid = [r for r in (pc.tof_ranges(zones) or [])[2:6] if r is not None]   # the 4 middle columns: ±15 degrees
         gyro = link.gz is not None and now - link.gz_at < 1.0
         return ts.Look(now, link.turned, gyro, fix, zones is not None, pc.tof_ahead(zones), min(mid) if mid else None)

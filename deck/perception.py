@@ -12,7 +12,7 @@ No pygame here: the page draws from these functions and the tests call them dire
 Checked on the rover, 2026-12-23 (local/tof_cal.py, docs/subsystems/sensors/README.md): the ToF's turn (TOF_FLIP "hv"
 draws a box on the rover's left at the left and the floor at the bottom), its lean and height with the leaned hood
 (deck.json "tof_pitch_deg" 13.0 and "tof_height_m" 0.100 on the Deck), and what it takes for floor, a drop or the rover
-itself, against recordings of an open floor and of a wall at three distances. Not checked on the rover ⚠️: left-right
+itself, against recordings of an open floor, of a wall at three distances and of a real edge. Not checked on the rover ⚠️: left-right
 of the thermal array (AMG_FLIP; deck.json "tof_flip" and "amg_flip" override both defaults) and the warm-body
 thresholds, which are first guesses.
 """
@@ -55,6 +55,20 @@ TOF_OVER_M = 0.25             # a thing whose underside is higher than this is o
                               # passes under (hood knee 123 mm, cad params): drawn hollow, never counted as in the way
 TOF_FLOOR_K = (0.8, 1.25)     # a zone that looks at the floor reads between its nearest and furthest floor; nearer
                               # than 0.8 of the nearest is a thing standing on it, past 1.25 of the furthest a drop ⚠️
+TOF_FLOOR_SURE_M = 0.45       # a zone whose floor begins nearer than this always reads it, so one that reads nothing
+                              # has no floor: a drop (deck.json "tof_floor_sure_m"; 0 switches the rule off). Rover
+                              # 2026-12-23, leaned hood: the bottom row (floor from 0.33 m) read in 446 of 446 frames
+                              # on an open floor and before three walls (middle of three), and in 0 to 13 % of frames
+                              # past a real edge 0.2 m ahead. The row above (floor from 0.60 m) reads the floor in
+                              # 1 % of frames, so the rule stops short of it. ⚠️ One floor only: a dark or shiny
+                              # floor may read nothing too, and would then show as a drop. ⚠️ This hood and lean
+                              # only: frames off the earlier hood (2026-12-20, test_person_track.py) have such zones
+                              # reading nothing in an open room when sorted as a level sensor's, so human_trials.py,
+                              # which sorts that way, leaves the rule off
+TOF_TWICE_S = 0.5             # ... and where single frames are sorted (the tracking creep, the scan spin) the zone has
+                              # to read nothing in two frames running, no further apart than this: on a floor one
+                              # reading in 600 is missing (6 of 3648, bottom row), never two running; Steady takes
+                              # the middle of three instead
 TOF_MEDIAN = 3                # the views take the middle one of this many readings a zone (5 a second, so a
                               # change shows 0.2 to 0.4 s after it happens): one stray reading changes nothing
 TOF_HOLD_S = 0.6              # ... and what a zone showed stays this long after the zone stops reading it, unless
@@ -172,8 +186,10 @@ def zone_at(i: int, kind: str, x: float, height: float = TOF_HEIGHT_M, pitch: fl
                 height + x * math.tan(hi), near, far)
 
 
-def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: float = None) -> Optional[list]:
-    """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing.
+def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: float = None,
+              sure: float = None, before=None) -> Optional[list]:
+    """The 8x8 ToF frame (after orient(): row 0 looks up, column 0 left) as 64 Zones, None where a zone saw nothing
+    (and was not bound to see the floor).
 
     Each zone is 7.5 degrees square. The reading is the distance along the sensor's axis (the VL53L7CX
     reports it that way, not along the line of sight; checked on the rover 2026-12-23, see row_ahead), which row_ahead turns into how far ahead it is when the sensor leans up (`pitch`, default TOF_PITCH_DEG).
@@ -184,6 +200,10 @@ def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: f
       a zone looking down at the floor floor if the reading is where the floor should be, a wall if it is nearer
                                        (something stands on the floor), a drop if it is further (no floor there),
                                        unless a wall stands above it at that distance: then it reads the wall's foot
+      ... and reads nothing            a drop too, if its floor begins within `sure` metres (default
+                                       TOF_FLOOR_SURE_M): that near, the floor always gives a return. Its x is the
+                                       sensor's reach: nothing was read, so the hole is at least that deep. With
+                                       `before` (the frame before this one) it has to have read nothing there too
     The row at the horizon cannot tell a low thing from the floor behind it: that is the sensor, not this code."""
     if d is None:
         return None
@@ -215,6 +235,12 @@ def tof_zones(d, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M, pitch: f
                 for j in range(i % 8, i, 8)):
             out[i] = z._replace(kind="floor")         # not "wall": a mix of floor and wall, it reads up to 0.04 m
                                                       # short of the wall the zones above give (rover, 2026-12-23)
+    sure = TOF_FLOOR_SURE_M if sure is None else sure
+    for i in range(64 if sure > 0 else 0):            # nothing read where the floor is near enough to always read:
+        if out[i] is None and not (before and tof_seen(before[i])):   # ... the floor is missing (a table's edge)
+            z = zone_at(i, "drop", TOF_NONE_MM / 1000.0 * row_ahead(i, pitch), height, pitch)
+            if 0.0 < z.near <= sure:
+                out[i] = z
     own_at = [i for i, z in enumerate(out) if z and z.kind == "self"]
     for i in own_at:                                  # zones round a blocked one, reading close: the rover too
         for j in (i - 9, i - 8, i - 7, i - 1, i + 1, i + 7, i + 8, i + 9):
@@ -329,7 +355,7 @@ class Steady:
         self.fed = 0.0                       # ... and when push() last took a frame
 
     def push(self, stamp, d, now: float, height: float = TOF_HEIGHT_M, own: float = TOF_SELF_M,
-             turning: bool = False, pitch: float = None) -> None:
+             turning: bool = False, pitch: float = None, sure: float = None) -> None:
         """Take in the newest oriented frame (each stamp once). None empties it: the sensor has gone quiet."""
         if d is None:
             self.reset()
@@ -345,7 +371,7 @@ class Steady:
         for i in range(64):
             ok = sorted(f[i] for f in self.past if tof_seen(f[i]))
             mid.append(ok[(len(ok) - 1) // 2] if 2 * len(ok) > len(self.past) else TOF_NONE_MM)
-        new = tof_zones(mid, height, own, self.pitch)
+        new = tof_zones(mid, height, own, self.pitch, sure)
         if self.zones is None or turning:
             self.zones, self.since = new, [now] * 64
             return

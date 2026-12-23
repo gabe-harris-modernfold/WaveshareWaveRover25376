@@ -222,6 +222,22 @@ What the three distances say together:
   sensor (`TOF_PITCH_DEG` 0) and sorted with the Deck's 13°. Demo only; real frames are not affected.
 - **The nose** (zone r7c6) shows in the zones beside it in 5 to 38 % of frames, and a floor zone that reaches the
   foot of a wall flips between floor and wall.
+- **A real edge reads as "no target"; the Deck took that for an open path (2026-12-23, fixed the same day).** Rover
+  parked with its nose about 0.2 m back from an edge (owner's set-up; what edge and how high was not noted ⚠️),
+  28 s, 142 frames (`out/tof_cal/20261223-084038.json`). Bottom-row columns 1 to 4 read nothing in 87 to 100 % of
+  frames; the few readings they gave were 2.08 to 2.84 m. Column 0 read 0.317 m throughout, so the edge probably
+  did not span the whole view ⚠️. On the open floor and at the three walls the same row read in every frame once
+  the middle of three is taken (0 % missing over 446 frames). `tof_zones` sorts a zone that read nothing as
+  nothing, not as a drop, so the path's end came out "open" in 103 of 142 frames and "drop" in 38 (through
+  `Steady`: open 110, drop 32). SCOPE and the tracking creep's "no drop in its path" check did not see the edge.
+  **Fix (`deck/perception.py`, `TOF_FLOOR_SURE_M` 0.45 m):** a zone whose floor begins that near and that reads
+  nothing is a drop; where single frames are sorted (tracking creep, scan spin) it has to read nothing in two
+  frames running, since 6 of 3648 bottom-row readings on the floor and wall recordings were missing, never two
+  running. Replayed at 13° and 0.100 m, before → after: the edge a drop in 38 → 142 of 142 single frames and
+  32 → 142 through `Steady`; the open floor and the three walls unchanged (no drop in 406 frames either way; path
+  ends 0.497, 0.797, 1.180 to 1.203 m as before). Replayed on the PC only: not yet on the Deck, not seen on SCOPE
+  at an edge, and no creep has been run toward one ⚠️. Whether a dark or shiny floor also reads nothing there is not
+  known ⚠️ (`"tof_floor_sure_m": 0` in `deck.json` switches the rule off).
 
 ## AMG8833 Grid-EYE 8×8 thermal IR (owned)
 
