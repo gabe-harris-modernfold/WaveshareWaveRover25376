@@ -55,17 +55,17 @@ page and public distribution through Steam.
 | S4 | The app never starts motion by itself, with two exceptions the owner asked for: this one and S4a. One scripted move (the owner's request, 2026-12-20): the **scan spin** on the SCOPE page, one slow turn on the spot while the ToF maps the openings round the rover. It turns only while **A** is held; letting go, B, a trigger, NO LINK, a lost controller, another page or lost focus end it, and it never restarts without a fresh press of A |
 | S4a | One move with nothing held (the owner's request, 2026-12-20): the **tracking spin**, switched on and off by a tap on the SCOPE page's CONTACT card. One burst every 30 s (the first 5 s after the tap), still in between: a turn on the spot to put a tracked person on the nose (else toward where they were last seen, else a 50° search step), 2.5 s still, then a creep toward 1.4 m if two sensors agree, the range is the ToF's and the person is outside 1.0 to 1.8 m. Forward only with a ToF frame under 0.7 s old, no drop in the path and nothing ahead nearer than 1.4 m; backward only over floor it has itself just crept forward over (half of it, same heading). 0.15 m/s, 0.5 m and 16 s a burst at most. **Off for good** on a second tap, B, NO LINK, a lost controller, another page, Settings or lost focus; a trigger or a scan spin **pauses** it and a fresh 30 s starts on release. `deck/track_spin.py`; every number a first guess ⚠️, drilled in simulation only |
 | S5 | A first-run warning: "wheels off the ground for the first test" |
-| S6 | Commands are rate-limited: send only on change, plus the keep-alive already in `core` |
+| S6 | Commands are rate-limited: send only on change, plus a keep-alive (a non-zero wheel command again every 0.2 s). One thread is the only writer to the rover, and motion (a stop first) goes ahead of every poll and one-shot (`deck/link.py`; until 2026-12-22 the keep-alive was `core`'s `Rover` thread, a second writer) |
 
 ### Status screen (v1)
 
 | ID | Requirement |
 |---|---|
-| H1 | Link state (OK, connecting, no link), rover address |
+| H1 | Link state (OK, connecting, no link), rover address. Under LINK OK, signal bars and the weaker Wi-Fi hop in dBm (`DECK` or `ROVER`; added 2026-12-22) |
 | H2 | Battery voltage from `T:1001` `v`, with a bar for a 3S pack (about 9.0 V empty to 12.6 V full, ⚠️ rough) and a low-battery warning |
 | H3 | Roll, pitch and temperature from `T:1001` |
 | H3a | A voltage graph from `T:1001` `v` (1 reading a second) that zooms itself to the readings: 10 s to 3 min wide, at least 0.05 V tall, and a compass heading tape: magnetic heading from the raw `T:1002` `mx`/`my` with the hard-iron centre removed, blended with `gz`, recalibrated whenever a spin covers most of a circle (`local/compass.py`; added 2026-12-18) |
-| H3b | A DATA page (Y, or the header's DATA button): one card per sensor group (volts, roll and pitch, heading, chip temperature, gyro, accelerometer, magnetometer, wheel power sent), each with a 2 s graph of raw samples above a 10 min graph of one-second averages. Driving carries on underneath. The Deck reads `T:126` every 0.08 s and `T:130` every 0.5 s while it is up (`deck/sensor_log.py`; added 2026-12-18) |
+| H3b | A DATA page (Y, or the header's DATA button): one card per sensor group (volts, roll and pitch, heading, chip temperature, gyro, accelerometer, magnetometer, wheel power sent, and since 2026-12-22 Wi-Fi signal at the Deck and at the rover, and the link's round trip), each with a 2 s graph of raw samples (60 s for the signal, which is read every 2 s) above a 10 min graph of one-second averages. Driving carries on underneath. The Deck reads `T:126` every 0.08 s and `T:130` every 0.5 s while it is up (`deck/sensor_log.py`; added 2026-12-18) |
 | H3e | A SCOPE page, the rover's perception (the second press of Y or of the header button; a third returns to the dash): one top-down plan to scale under a heading tape (the rover at the bottom, open space out to the nearest thing in the way in each of the SEN0628 ToF's 8 columns, the rover's own path with a bar and the distance where it ends, drops and overhead things marked), the C4001 radar's range as an arc across its beam, the AMG8833 hot spot as a bearing line, and a contact mark that brackets and locks when radar, thermal and ToF agree. Corner cards: smooth thermal picture (°F) that flows at 60 fps between the ~5 Hz readings (blend over the measured frame interval, the warm blob slid by the hot spot's shift, ending on the newest frame and never drawing data older than `FRESH_S`; the hot-spot crosshair and bearing line glide with it; `deck/heat_flow.py`, demo only ⚠️), the ToF frame as a smooth grey picture of distance (white nearest, black furthest and where a zone read nothing or read the rover itself; a fixed scale out to the sensor's 4 m; a crosshair on the nearest thing in the way; the user's request, 2026-12-20; a tap opens out, between the caution tapes with the plan beside it, the drive view: in perspective from a seat raised behind the rover, each zone's return a block standing on a floor grid, sorted into in the way, overhead, floor, drop and the rover itself, in one colour), the AS7341's colour bands as a stacked histogram, and the CONTACT verdict (0 to 3 sensors agree, range, approaching or leaving). Holding A makes a scan spin (S4): one turn on the spot, after which the plan shows all round the rover with the openings marked, until the rover drives off. The P1 sensors are read in the background (`T:152`) only while the page is up. The radar is put in speed-and-range mode only while the rover stands still (the change stops the motors for 1.5 s) and put back afterwards. Driving carries on underneath. Run only against the demo rover so far ⚠️ (`deck/perception.py`; added 2026-12-20) |
 | H3c | A BOOST button in the header (tap only): top speed ×1.7 while on (first ×1.5, a little weak), off at every start, never saved, spins unchanged (added 2026-12-18) |
 | H3d | Engine sound: a synthesized V8 that follows the trigger and the speed sent; starts when the link comes up, stalls when it is lost or the app is in the background. BOOST is unmistakable: a bang on engage, supercharger whine, higher revs, the limiter, a blow-off when it ends. Overdrive shifts, hard spins squeal (no brake squeal or tonal chirp: they pinged, removed 2026-12-18); without BOOST the engine is at 80 % (toned down 2026-12-18). A tap on the header's bee turns the whole muscle-car sound off and on ("SOUND OFF" under the bee; the D-pad volume is kept; saved). A sound fault makes the app silent, never stops the driving (added 2026-12-18) |
@@ -111,13 +111,19 @@ make the rover move, except by switching the tracking spin on (S4a, 2026-12-20).
 ```
 Steam Deck (Rover Deck)
   UI thread:  gamepad, drawing                      reads controls, draws at 30–60 fps
-  Link thread: sends drive/one-shot commands, polls  never blocks the UI
+  Link thread: the only writer to the rover          never blocks the UI
+               motion first, then one poll or one-shot
+  Signal thread: reads the Deck's own Wi-Fi signal   sends nothing
         |
         v   HTTP GET /js?json=...  (v1)   |   USB serial (bench)   |   Pi bridge (later)
    ESP32 General Driver
 ```
 
-- Reuses `core/wave_rover` (`Rover`, transports, `kinematics`) and `local/teleop_gamepad.py` (mapping, dead zone).
+- Reuses `core/wave_rover` (transports, command builders, `kinematics`) and `local/gamepad_map.py` (mapping, dead
+  zone). It no longer uses `core`'s `Rover` class: its keep-alive thread was a second writer on a board that takes
+  one connection at a time (2026-12-22).
+- The code is split by job: `rover_deck.py` (app logic), `link.py`, `theme.py`, `widgets.py`, one `page_*.py` per
+  page, `wifi_signal.py`, `demo.py`. See [the guide](../guides/rover-deck.md#inside-the-app).
 - All network I/O runs on a worker thread. A dead link must never freeze the screen or the stop button.
 - The transport is behind one interface so the Pi bridge can replace HTTP later without changing the UI.
 
@@ -141,7 +147,7 @@ Steam Deck (Rover Deck)
 
 | Test | How |
 |---|---|
-| Mapping and safety logic | Unit tests (the existing ones plus new) |
+| Mapping and safety logic | Unit tests (the existing ones plus new): `deck/test_deck.py`, and `deck/test_link.py` for the link (order on the wire, blips, outages, reopening, signal) |
 | UI layout | A `--demo` mode with a fake transport and simulated sticks, rendered to PNG without a display |
 | Real pad on the Deck | `--probe` and a checklist on the Deck: does Steam Input expose a gamepad, are axis numbers right |
 | Real rover | Bench test over USB with wheels up, then WiFi in the router's room (Wi-Fi range is unknown, [open question 24](../ai-context/open-questions.md)) |

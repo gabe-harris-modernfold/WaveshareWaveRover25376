@@ -109,7 +109,21 @@ class SessionLog:
             v = fb.get("v")
             self.line(f"TICK fps={fps:.0f} v={v if v is not None else '-'} drive={app.drive[0]:+.2f},{app.drive[1]:+.2f}"
                       f" wheels={link.wheels[0]:+.3f},{link.wheels[1]:+.3f} link={now['link']}"
-                      f" torn_gz={getattr(getattr(link, 'gyro_filter', None), 'torn', 0)}")
+                      f" torn_gz={getattr(getattr(link, 'gyro_filter', None), 'torn', 0)}" + self._link_numbers(app, link))
+
+    @staticmethod
+    def _link_numbers(app, link) -> str:
+        """The link's health for the TICK line: round trips (smoothed, and the worst since the last line), commands
+        sent and failed, transports reopened, and each end's Wi-Fi signal with the Deck's band."""
+        if not hasattr(link, "stats"):
+            return ""
+        st = link.stats()
+        ms = lambda v: "-" if v is None else f"{v:.0f}"   # noqa: E731
+        deck, rover = app.signals() if hasattr(app, "signals") else (None, None)
+        band = getattr(getattr(app, "signal", None), "band", "")
+        return (f" rtt={ms(st['rtt'])}ms peak={ms(st['rtt_peak'])}ms sent={st['sent']} failed={st['failed']}"
+                f" reopened={st['reopened']} sig_deck={ms(deck)}{'dBm ' + band if deck is not None and band else ''}"
+                f" sig_rover={ms(rover)}")
 
     def close(self) -> None:
         self.line("END")
