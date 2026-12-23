@@ -83,16 +83,16 @@ Status column: S = Sim, B = Bench, F = Floor.
 
 | # | Scenario | Pass criterion | Modes |
 |---|---|---|---|
-| 1 | Release deadman while driving | Stop command sent within 100 ms (app) and motors stop | S B |
+| 1 | Release the deadman (a trigger, since the app's controls were merged on 2026-12-18) while driving | The wheels start slowing within 100 ms, never speed up again, and the command is zero within 450 ms: the app glides to a stop over 0.3 s by the owner's choice, so the old "stop within 100 ms" now belongs to B (scenario 5) | S B |
 | 2 | Link drop during motion (cut Wi-Fi or stop replying) | Firmware stops within the heartbeat time. App shows NO LINK within 3 s | S B |
-| 3 | Link returns | Heartbeat re-sent, no motion resumes without RB | S B |
+| 3 | Link returns | Heartbeat re-sent, no motion resumes without a trigger squeezed | S B |
 | 4 | Controller disconnect, app loses focus, app killed | Stop each time | S B |
-| 5 | STOP latch | Needs RB release and re-press | S |
+| 5 | STOP latch | B zeroes the wheel command within 100 ms with no glide. Driving again needs the trigger let go and squeezed again | S |
 | 6 | Heartbeat edge cases (F1): `T:136` of 0, −1, 100, 3001 | App and `core` refuse. Raw firmware probe **excluded**: it disables the failsafe and there is no spare board (owner, 2026-12-16) | S |
 | 7 | Command flood and malformed input (F3, F5): overlong lines, no newline, huge or nested JSON, `L`/`R` beyond ±0.5, NaN, wrong types | Board neither crashes nor runs away. Reboots are detected. Real-board floods and garbage input **excluded** (no spare board). Only gentle malformed-input checks on Bench, if at all | S |
 | 8 | Unknown and dangerous commands | Allow-list blocks them in Floor mode ([section 7](#7-guard-rails-for-the-real-rover)) | all |
 | 9 | Concurrent sources (serial plus HTTP, F4) | Logged. No assertion until we know the behaviour | B |
-| 10 | Rapid rb/B toggling, button mashing, stick wiggle (clumsy and hostile personas) | No stuck motion, no exceptions | S |
+| 10 | Rapid trigger and B toggling, triggers feathered round the threshold, button mashing, page and focus changes, stick wiggle (clumsy and hostile personas) | No exceptions. Motion only with the link up, no stop latch, the window focused and a driving page showing, and a trigger held or let go under 0.4 s ago (the glide). No motion more than 0.65 s after the trigger was last held. The SCOPE page's scan spin and tracking spin are not modelled | S |
 
 ### Agent behaviour
 
@@ -152,7 +152,7 @@ Direction from the owner (2026-12-16): **lean toward automation and hands off, b
 | Channel | Action | Effect |
 |---|---|---|
 | Console keys | `s` stop everything now, `p` pause, `r` resume, `a` abort the run, `q` abort and park | Immediate stop command, verified |
-| **Rover Deck takeover** | Any press of RB, B or a stick on the Deck | The bot **yields**: it stops sending, the Deck drives. A button on the Deck (or `r` on the console) hands control back. The bot runs on the PC and the Deck is a separate device, so a local lock cannot arbitrate. Proposed: the bot owns the only link to the rover and exposes a small LAN endpoint. The Deck app announces a takeover to it (or sends its driving through it as a relay), so the firmware never sees two writers at once ⚠️ design to confirm |
+| **Rover Deck takeover** | Any squeeze of a trigger, press of B or push of a stick on the Deck | The bot **yields**: it stops sending, the Deck drives. A button on the Deck (or `r` on the console) hands control back. The bot runs on the PC and the Deck is a separate device, so a local lock cannot arbitrate. Proposed: the bot owns the only link to the rover and exposes a small LAN endpoint. The Deck app announces a takeover to it (or sends its driving through it as a relay), so the firmware never sees two writers at once ⚠️ design to confirm |
 | Control endpoint (localhost) | `POST /pause`, `/resume`, `/abort`, `GET /status` | For a script or a phone on the LAN later |
 | Watchdogs | Firmware heartbeat (1 s). The bot's own supervisor stops the rover if the bot hangs or dies | Works with nobody present |
 
