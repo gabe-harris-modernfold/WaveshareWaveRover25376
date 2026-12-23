@@ -36,7 +36,7 @@ class ScopePage:
         d = pc.orient(tof.get("d"), str(self.cfg.get("tof_flip", pc.TOF_FLIP))) if tof else None
         gz = self.link.gz if (self.link.gz is not None and now - self.link.gz_at < 1.0) else 0.0
         self.tof_steady.push(sn.last.get("tof", (None,))[0], d, now, self.tof_height(), self.tof_own(),
-                             turning=abs(gz) > pc.TOF_TURN_DPS, pitch=self.tof_pitch())
+                             turning=abs(gz) > pc.TOF_TURN_DPS, pitch=self.tof_pitch(), sure=self.tof_sure())
         calm = self.tof_steady.view(now)                      # the frame steadied and eased: what the views draw
         zones = calm.zones if calm else None
         fix = self.track(d, t, rad, now)
@@ -385,6 +385,12 @@ class ScopePage:
         """ToF returns nearer than this are taken as the rover itself: deck.json "tof_self_m", else the default."""
         v = self.cfg.get("tof_self_m")
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 0.5 else pc.TOF_SELF_M
+
+    def tof_sure(self) -> float:
+        """A ToF zone whose floor begins nearer than this and reads nothing is a drop: deck.json "tof_floor_sure_m",
+        else the default. 0 switches that off (a floor too dark or shiny to read would show as a drop)."""
+        v = self.cfg.get("tof_floor_sure_m")
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= v <= 2.0 else pc.TOF_FLOOR_SURE_M
 
     def draw_depth(self, x: int, y: int, w: int, h: int, calm, now: float) -> None:
         """The ToF card: the 8x8 frame as a smooth picture of distance, like the thermal card beside it but in greys:

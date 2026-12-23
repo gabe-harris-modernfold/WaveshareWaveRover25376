@@ -207,7 +207,9 @@ def front_blocked(d, *more, clear: float = DRIVE_CLEAR_M) -> Optional[str]:
     need = (len(frames) + 1) // 2
     seen: dict = {}
     for d_ in frames:
-        zones = pc.tof_zones(pc.orient(d_, pc.TOF_FLIP))
+        # sure=0: a floor zone that reads nothing is not taken for a drop here. That rule (TOF_FLOOR_SURE_M) was
+        # measured with the leaned hood and the Deck's lean setting; this sorts every frame as a level sensor's.
+        zones = pc.tof_zones(pc.orient(d_, pc.TOF_FLIP), sure=0.0)
         if zones is None:
             return "no usable ToF frame"
         for col in range(2, 6):

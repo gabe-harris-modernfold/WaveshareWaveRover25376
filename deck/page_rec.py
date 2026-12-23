@@ -241,7 +241,7 @@ class RecPage:
             return
         key = ("tof",) + tuple(view["ids"])
         if self.rec_tof[0] != key:                            # sorted into walls and floor once a sensor frame
-            mount = (self.tof_height(), self.tof_own(), self.tof_pitch())
+            mount = (self.tof_height(), self.tof_own(), self.tof_pitch(), self.tof_sure())
             zones = pc.tof_zones(d, *mount) or [None] * 64
             calm = pc.tof_zones(view["calm"], *mount) or [None] * 64
             walls = [i for i, z in enumerate(calm) if z and z.kind == "wall"]

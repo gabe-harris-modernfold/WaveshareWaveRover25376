@@ -412,6 +412,15 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     and a drop 14 times in 20 s. A floor zone that reads past its floor, with a wall above it in the same column
     within 0.15 m (or 15 %) of that distance, now counts as floor. A drop with no wall there, or with the wall much
     further off, is still a drop.
+  - A floor that reads nothing (2026-12-23). Parked 0.2 m back from a real edge, the bottom row past the edge read
+    "no target", not a long distance, and that sorted as nothing: the path showed open in 110 of 142 frames. Now a
+    zone whose floor begins within 0.45 m (`TOF_FLOOR_SURE_M`; the bottom row at this lean, floor from 0.33 m) and
+    that reads nothing is a **drop**. On the floor and before three walls that row read in every frame (middle of
+    three), so nothing new shows there; the row above (floor from 0.60 m) reads the floor in 1 % of frames and is
+    left alone. Replayed, the edge is a drop in 142 of 142 frames. Where single frames are sorted (the tracking
+    creep, the scan spin) the zone has to read nothing twice running, 0.2 s more: one reading in 600 is missed over
+    a floor. **A floor too dark or shiny to give a return would show as a drop ⚠️ (one floor tested):**
+    `"tof_floor_sure_m": 0` in `deck.json` switches the rule off.
   - The 0.25 m for overhead is a guess at what the rover passes under.
   - The row at the horizon cannot tell a low thing more than about 0.7 m away from the floor behind it. That is the
     sensor: 8 rows over 60°.
@@ -492,7 +501,13 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     (`deck/test_track_spin.py`, and `test_tracking_spin_is_tapped_on_...` in `deck/test_deck.py`); the demo rover
     turns but does not travel, so no creep has closed a real range. Distances crept are what was asked of the wheels
     times the time (no encoders), and whether 0.15 m/s moves the rover on carpet is not known. The ToF sees a drop
-    only out to about 1.5 m and nothing below a table edge it is already under. First run: wheels off the floor,
+    only out to about 1.5 m and nothing below a table edge it is already under. Measured 2026-12-23: parked
+    0.2 m from a real edge, the zones past it read "no target", which the Deck sorted as nothing, so the creep's
+    drop check would not have held it
+    ([sensors § calibration](../subsystems/sensors/README.md#calibration-tooling-2026-12-23)). Fixed the same day:
+    a near floor zone that reads nothing twice running is a drop. That is checked on the recording, not by a creep
+    toward a real edge ⚠️, and the edge shows only once it is within about 0.33 m of the ToF: keep the tracking
+    spin off tables and away from stairs. First run: wheels off the floor,
     then an open floor with a hand on **B**.
 - **The thermal card flows (2026-12-20).** A new 8×8 frame arrives about every 200 ms; in between, the card draws
   computed frames at the app's 60 fps (`deck/heat_flow.py`). Each frame is split at its median into a still layer and
@@ -536,7 +551,8 @@ taps reach nothing but the header). Temperatures on this page are in °F.
   sends both arrays' frames in the sensors' own order, so it stays upright with the defaults.
   `"tof_height_m"` (default 0.096) is how high the ToF sits, `"tof_pitch_deg"` (default 0; 15 for the leaned hood)
   how far above level it looks, and `"tof_self_m"` (default 0.10) how near a return has to be to count as the rover
-  itself: see "How the ToF frame is read" above.
+  itself, and `"tof_floor_sure_m"` (default 0.45; 0 switches it off) how near a zone's floor has to begin for
+  "reads nothing" to mean a drop: see "How the ToF frame is read" above.
 - **Not yet looked at with the real rover ⚠️:** the whole page. It has only been run against the demo rover
   (`--demo`, a made-up person pacing in front of a wall), so the picture orientation, the vote thresholds, how many
   readings a second arrive over Wi-Fi, and whether the extra I²C reads make driving any less smooth are all open.
