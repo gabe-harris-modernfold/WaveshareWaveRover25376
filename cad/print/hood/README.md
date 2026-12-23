@@ -18,15 +18,16 @@ against the driver plate, driver board, I²C board and Pi Zero (room kept for it
 | `hood_rear.stl` | 1 | Rear piece: the OLED window and standoffs, no screws: its rim is set in for 12 mm behind the seam and slides under the front piece's |
 | `roof_spacers.stl` | 1 (2 rings) | 6 × 1.5 mm spacer rings, Ø3.4 hole: one in the gasket's hole under each roof-screw boss |
 | `*.step` | | Solids, for editing in other CAD tools |
-| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam and the set-in rim, the two spacer rings dropped 10 mm under the front bosses |
-| `bezels.png` | | The frames round the windows and the speaker grille: front, right side, rear |
+| `preview.png` | | Both pieces, the rear one pulled back 25 mm to show the seam and the set-in rim |
+| `eye_shades.png` | | The sun hoods round the eyes: from the front corner, ahead and the side |
+| `bezels.png` | | The frames round the windows and the speaker grille: front, right side, rear (drawn before the eye sun hoods) |
 | `fix_2026-12-21.png` | | Before / after the first-print fixes: the seam under the lid, the nose's bottom on the bed |
 
 Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing below it: x forward, y to the rover's left.
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.1 cm³, about 62 g |
+| Front | 80.4 × 136.0 × 89.1 mm (x −12.0 to 68.4) | 49.8 cm³, about 63 g |
 | Rear | 69.2 × 136.0 × 72.5 mm (the OLED frame stands 0.6 behind the wall) | 34.7 cm³, about 44 g |
 
 ## Printing
@@ -38,14 +39,32 @@ and let the walls print solid.
   6 mm gasket land and the rim's lip lie on the bed (first layer about 2,420 mm² front, 2,160 rear). That keeps the
   sealing face flat and the outside clean. The lid prints over supports: use **supports from the build plate only** (tree
   supports work well). Inside, they reach the lid, the lid lap and the sensor bosses higher up, through the open bottom.
-  Nothing in the bottom 5 mm needs support. Lid-down does not work for the front piece, because the eye bump stands
-  12.7 mm above the lid.
+  Nothing in the bottom 5 mm needs support. Lid-down does not work for the front piece, because the eye bump and
+  its sun hoods stand 16.6 mm above the lid.
 - PETG warps on a thin first layer: if the corners still lift, add a 5 mm brim (outer only) and print the first layer slower.
 - Pull the supports away from under the lid lap toward the seam, not down: that bends the lap along its root, not off it.
 - The sensor windows are flared to each sensor's field of view. The ToF and AMG8833 windows lean 15° up (see below):
   check the slicer has not bridged over them.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
+
+## Sun hoods round the eyes, pit grid gone (2026-12-23)
+
+The owner asked for the 3 × 3 pit grid behind the eyes to go, and for a hood round each LED matrix, shaped like a
+monitor's sun hood, so the eyes look brighter (`sensors.eye_pocket`, `eye_shade`; `eye_shades()` in
+`hood_sensors.py`; [eye_shades.png](eye_shades.png)). Not printed yet ⚠️.
+
+- **One smooth 0.6 mm skin per eye**, with one open 20 × 20 mm chamber behind it. The LEDs of an eye now blend into
+  each other ⚠️; a solid wall still keeps the two eyes' light apart.
+- **A hood round each eye**: flat top, two cheeks that cut back towards the bottom, open below. 12 mm deep (first drawn at
+  18, the owner wanted them shallower), 1.6 mm walls, the two top corners rounded to a 5 mm radius,
+  21 mm wide inside. Part of the front piece, so only that piece needs reprinting.
+- **It stands square to the face**, which looks 41.7° up. Checked in CAD: light from straight above reaches about a
+  third of the eye (none at 18 mm deep), light 60° up from ahead about 85 %. Seen from straight ahead, the hood hides nothing from a
+  viewer less than 41.7° above the eyes. From 45° to the side a cheek hides a little under half of an eye.
+- **Printing:** the underside of the top rises at 41.7° from the bed, a little flatter than 45°. Set the slicer's
+  support threshold to 40° so it leaves the hoods alone ⚠️ untested.
+- `eye_shade: [0, 5, 10.5, 1.6, 5]` (depth 0) in the config takes them off.
 
 ## Wider rim foot on the bed (2026-12-21)
 

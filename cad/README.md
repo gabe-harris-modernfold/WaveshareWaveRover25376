@@ -96,8 +96,10 @@ Every window and the speaker grille has a raised frame on the outside, 1.6 wide 
 
 - **JD eyes:** under the shell, inside a hollow bump on the nose slope. The bump is part of the hood and its sides taper
   at 45° (`eye_taper`) down into the slope and lid. The board goes in from inside, held by four M3 screws into bosses
-  under the face. The LEDs glow through 0.6 mm of PETG, with no holes (`eye_skin`; set `eye_led_hole` to cut holes).
-  Between the LEDs and the face the bump is solid, with a light tunnel up to each LED, so each lights its own square.
+  under the face. The LEDs glow through 0.6 mm of PETG, with no holes (`eye_skin`).
+  Behind each eye's skin is one open 20 mm chamber (`eye_pocket`), closed off from the other eye. It replaced a light
+  tunnel per LED (owner, 2026-12-23), so neighbouring LEDs now blend. A sun hood stands round each eye (`eye_shade`):
+  flat top, two cheeks, open below ([picture](print/hood/eye_shades.png)).
 - **OLED (stock 0.91"):** at the centre of the rear wall at z 145, landscape, facing back, its pixels in a flared window, on two
   M2.5 standoffs. The front wall has no room left for it. Unplug it before lifting the rear piece off. With the driver
   plate it is at z 151.5 (`sensors.oled_z_posts`): at 145 it stands in the Pi Zero.

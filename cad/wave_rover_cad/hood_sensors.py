@@ -18,7 +18,8 @@ expansion plate as it is mounted (owner: "work around the plate"):
     JD eyes       under the shell, in a bump that is part of the hood, on the nose slope. A flush slope has no room: the
                   board needs about 5.5 under the skin and the holder's USB-A is 2.8 under it (owner chose the bump over
                   moving the holder, 2026-12-19). The board goes in from inside the hood, LEDs first, and four M3 screws
-                  hold it to bosses hanging from the bump's skin. The LEDs glow through 0.6 of PETG: no holes. The bump's
+                  hold it to bosses hanging from the bump's skin. The LEDs glow through 0.6 of PETG: no holes, one smooth
+                  sheet per eye, with a sun hood round it (owner 2026-12-23, eye_shades). The bump's
                   sides taper at 45° down into the slope and lid (owner: no square edges), hollow with a 1.2 wall.
     DFR0760       speech synthesis module on the RIGHT side wall, just above the I²C hub's input plug (owner 2026-12-21),
                   speaker facing out through a hex grille in the wall, Gravity socket and cable pointing back (away from
@@ -391,6 +392,7 @@ def hood_adds(p: Params) -> list[cq.Shape]:
     adds = [k.intersect(env) for k in inside]
     if s.eyes:
         adds.append(eye_plinth(p))
+        adds += eye_shades(p)
     return adds
 
 
@@ -552,7 +554,7 @@ def _eye_keepout(p: Params) -> cq.Shape:
 
 
 SLEEVE = 1.0     # wall of the sleeves round the driver paths through the eye bump
-EYE_GRID = 1.0   # solid round each eye's 3 × 3 light tunnels
+EYE_RING = 2.4   # solid round each eye's light chamber: closes it off, and backs the sun hood's root (0.5 + 1.6 out)
 
 
 def _eye_z(p: Params) -> tuple[float, float]:
@@ -641,10 +643,46 @@ def eye_plinth(p: Params) -> cq.Shape:
     return shell.cut(keep) if keep is not None else shell
 
 
+def _eye_square(p: Params, se: int, grow: float, z0: float, z1: float, r: float = 0.0) -> cq.Shape:
+    """A square block over one eye (se = ±1), `grow` outside its light chamber on every side, corners rounded r."""
+    s = p.sensors
+    w = s.eye_pocket[0] + 2 * grow
+    q = cq.Workplane("XY", origin=(se * s.eye_leds[0], s.eye_led_b, z0)).rect(w, w).extrude(z1 - z0)
+    return eye_frame(p).place((q.edges("|Z").fillet(r) if r > 0 else q).val())
+
+
+def eye_shades(p: Params) -> list[cq.Shape]:
+    """A sun hood round each eye, like a monitor's: a flat top and two cheeks standing square to the bump's face, open
+    below. The cheeks' front edge runs down from the top, then cuts back to a shorter lower end."""
+    s = p.sensors
+    depth, foot, straight, t, r = s.eye_shade
+    if depth <= 0:
+        return []
+    f = eye_frame(p)
+    _, z_out = _eye_z(p)
+    hi = s.eye_pocket[0] / 2 + s.eye_shade_clr   # half the opening
+    ho = hi + t
+    z0 = z_out - s.eye_skin / 2                  # rooted in the bump's skin, short of the chamber behind it
+    b = s.eye_led_b
+    side = [(b - hi, z0), (b - hi, z_out + foot), (b + hi - straight, z_out + depth), (b + ho, z_out + depth), (b + ho, z0)]
+    keep = cq.Workplane("YZ", origin=(-100, 0, 0)).polyline(side).close().extrude(200)
+    out = []
+    for se in (1, -1):
+        a = se * s.eye_leds[0]
+
+        def arch(h: float, rad: float, z: float) -> cq.Workplane:   # half-width h, the two top corners rounded
+            q = cq.Workplane("XY", origin=(a, b, z)).center(0, (h - hi - 5) / 2).rect(2 * h, h + hi + 5)
+            q = q.extrude(z_out + depth + 1 - z)
+            return q.edges("|Z and >Y").fillet(rad) if rad > 0 else q
+
+        out.append(f.place(arch(ho, r, z0).cut(arch(hi, max(r - t, 0.0), z0 - 1)).intersect(keep).val()))
+    return out
+
+
 def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
     """Hollow the bump (a wall of eye_wall all round) and open it into the hood, so the board goes in from inside, LEDs
-    first; keep the bosses and the sleeves, M3 pilots in the bosses, and over each LED a pocket that leaves `eye_skin`
-    (or a hole)."""
+    first; keep the bosses and the sleeves, M3 pilots in the bosses, and over each eye one open light chamber that leaves
+    a smooth sheet of `eye_skin`."""
     s = p.sensors
     f = eye_frame(p)
     i0, i1, j0, j1 = _eye_outline(p, 0.0)
@@ -660,18 +698,12 @@ def eye_plinth_cuts(p: Params) -> list[cq.Shape]:
     if s.radar:
         hollow = hollow.cut(_radar_boss(p))                              # and the radar's screw boss
     z_led = pcb + s.eye_board[3] + s.clr
-    ec, pa, pb = s.eye_leds
-    grid = [f.box(se * ec - pa - 2.25 - EYE_GRID, se * ec + pa + 2.25 + EYE_GRID, s.eye_led_b - pb - 1.9 - EYE_GRID,
-                  s.eye_led_b + pb + 1.9 + EYE_GRID, z_led, z_in + 0.1) for se in (1, -1)]
-    hollow = hollow.cut(union_all(grid))                                 # solid over each eye's LEDs, between them
+    hollow = hollow.cut(union_all([_eye_square(p, se, EYE_RING, z_led, z_in + 0.1) for se in (1, -1)]))   # solid round each
     bd, pilot, _ = s.eye_boss
     cuts = [hollow]
     cuts += [f.cyl(pilot, a, b, pcb - 0.1, eye_screw_len(p, b) + 0.3) for a, b in eye_hole_ab(p)]
-    for a, b in eye_led_ab(p):
-        if s.eye_led_hole > 0:
-            cuts.append(f.cyl(s.eye_led_hole, a, b, z_in - 1, z_out + 1))
-        else:
-            cuts.append(f.box(a - 2.25, a + 2.25, b - 1.9, b + 1.9, z_led - 0.1, z_out - s.eye_skin))   # tunnel + pocket
+    r = s.eye_pocket[1]
+    cuts += [_eye_square(p, se, 0.0, z_led - 0.1, z_out - s.eye_skin, r) for se in (1, -1)]
     return cuts
 
 
