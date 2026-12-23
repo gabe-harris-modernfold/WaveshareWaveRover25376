@@ -175,9 +175,18 @@ means heavy voltage sag at motor start or stall (UPS trips, ESP32 brown-outs), s
 3S string. Quick checks: a genuine 18650 weighs about 45–48 g (fakes are often 20–35 g); a capacity test on a charger
 that measures mAh; a brand and model printed on the wrap.
 
-**Owned cells (owner, 2026-12-16):** labelled "9900mAh 3.7V", brand not recorded. By the rule above they are not
-genuine high-drain cells. **Do not use them in the 3S drivetrain pack.** At most, use them in the low-current
-DFR0969 holder after a weight and capacity check ([open question 35](../../ai-context/open-questions.md)).
+**Owned cells (owner, 2026-12-16):** labelled "9900mAh 3.7V", brand not recorded. By the rule above the
+label is false, so expect far less capacity than it says ([open question 35](../../ai-context/open-questions.md)).
+
+**In use in the 3S pack since 2026-12-22.** The owner charged them fully and used the rover for about an hour with no
+charger connected (owner report). Afterwards `v` read a steady 11.74–11.75 V at rest (`T:160`, about 0.2 A on the host
+branch), and the board had not reset in its 30 min of uptime. This replaces the earlier advice here not to use them in
+this pack.
+
+- Not measured ⚠️: capacity, single-cell voltages, and the voltage while the motors run.
+- Recharge at about `v` = 10 V, stay nearby while charging, and stop using a cell that gets hot or swells.
+- If the rover resets when it accelerates or spins, suspect the cells first. The Samsung 30Q is still the
+  recommended replacement.
 
 ### Where to buy cells
 
