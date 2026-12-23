@@ -885,9 +885,21 @@ class HoodSensors:
     #                                 (≈ 3.3 in from each edge); Ø owner calipers
     eye_leds: tuple[float, float, float] = (19.5, 7.7, 7.7)     # ⚠️ photo: eye centres ±a, LED pitch across and up
     eye_led_b: float = 16.9         # ⚠️ photo: middle LED row above the connector edge
-    eye_led_hole: float = 0.0       # hole Ø in the bump's skin over each LED; 0 = no holes, the LEDs glow through a
-    #                                 pocket that leaves eye_skin (owner 2026-12-19: eyes under the shell, glow through)
-    eye_skin: float = 0.6           # PETG left over each LED (light filament reads best ⚠️ untested)
+    eye_skin: float = 0.6           # PETG left in front of each eye: one smooth sheet, the LEDs glow through it (light
+    #                                 filament reads best ⚠️ untested)
+    eye_pocket: tuple[float, float] = (20.0, 2.0)   # the one open chamber behind each eye's skin: side, corner radius.
+    #                                 The 3 × 3 LEDs span 19.9 × 19.5 with 0.5 round each. It replaced a light tunnel per
+    #                                 LED (owner 2026-12-23: the 3 × 3 pit grid has to go), so neighbours now blend
+    eye_shade: tuple[float, float, float, float, float] = (12.0, 5.0, 10.5, 1.6, 5.0)   # sun hood round each eye, shaped
+    #                                 like a monitor hood (owner's photo 2026-12-23): flat top, a cheek each side, open
+    #                                 below. Depth out from the face, the cheeks' depth at their lower end, how far down
+    #                                 from the opening's top the front edge runs before it cuts back to that, wall,
+    #                                 outer radius of the two top corners (owner 2026-12-23: rounder; the inside follows
+    #                                 at radius − wall, and over 5 it starts to cover the corner LEDs). It stands square to the face, which looks 41.7°
+    #                                 up: 12 shades about 65 % of the eye from straight above (18, the first try, all of
+    #                                 it; owner 2026-12-23: shallower), and any depth hides none of it from a viewer lower
+    #                                 than 41.7° above it. Depth 0 = no hoods
+    eye_shade_clr: float = 0.5      # the hood's inside stands this far outside the pocket
     eye_conn: tuple[float, float, float, float] = (14.0, 7.0, 6.0, 0.7)   # back connector + side-entry plug envelope:
     #                                 width, height from the bottom edge, depth, centre a. ⚠️ owner: allow 18 for the cable
     eye_wall: float = 1.2           # the bump's walls
@@ -895,8 +907,8 @@ class HoodSensors:
     #                                 edges); hollow inside, so the radar behind the left side looks through 1.2 of PETG
     eye_cover_t: float = 1.2        # the bump's front skin (part of the hood, owner 2026-12-19: no separate cover). It sits
     #                                 9 + 0.3 + screw_skin = 9.9 out from the board's back, so the upper M3 × 9 get 7.4 of
-    #                                 thread in their bosses; the 5.2 between the LEDs' tops and the skin is solid PETG
-    #                                 with a light tunnel up to each LED's pocket, so each LED lights its own square
+    #                                 thread in their bosses. Between the LEDs' tops and the skin each eye has its own
+    #                                 chamber (eye_pocket) with solid PETG round it, so no light crosses to the other eye
     eye_boss: tuple[float, float, float] = (7.0, 2.7, 5.0)   # boss Ø (from the skin onto the board), M3 pilot Ø, unused
     # stock 0.91" OLED (Params.oled, 46.28 × 14): centre of the REAR wall (the rear piece), landscape, display facing back,
     # its +x end (driver end ⚠️) to the rover's right. The front wall has no 14 mm strip left (ToF up to z 116, knee 123)
