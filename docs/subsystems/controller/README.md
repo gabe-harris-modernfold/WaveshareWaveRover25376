@@ -94,7 +94,7 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | AMG8833 Grid-EYE thermal array | 0x69 | **Added by the owner (2026-12-19)** on the P1 header (AD0 high); answers in the bus scan. Project firmware reads it (`T:151`, or in the background with `T:152`). About 4.5 mA |
 | AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-zero-2-w-thin-node)) |
 | EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
-| DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C; answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
+| DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C (knocked to UART it silences the whole bus, see [known issues](../../known-issues.md)); answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
 | Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
 
 ### P1 expansion header: what is plugged in (owner, 2026-12-19)
