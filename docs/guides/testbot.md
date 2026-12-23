@@ -38,11 +38,11 @@ Every command from the agent goes through `testbot/guards.py`: an allow-list (`T
 
 | # | Scenario | Tier |
 |---|---|---|
-| 1 | Release the deadman while driving (stop within 100 ms) | safety |
+| 1 | Release the deadman (the trigger) while driving: slowing within 100 ms, stopped within 450 ms (a 0.3 s glide) | safety |
 | 2 | Link drops during motion (firmware heartbeat stops it) | safety |
-| 3 | Link returns after an outage (heartbeat re-armed, no motion without RB) | safety |
+| 3 | Link returns after an outage (heartbeat re-armed, no motion without the trigger) | safety |
 | 4 | Controller lost, focus lost, app killed | safety |
-| 5 | STOP latch needs RB released | safety |
+| 5 | STOP latch: B stops within 100 ms with no glide, and needs the trigger released | safety |
 | 6 | Heartbeat edge cases (defect F1) | safety |
 | 7 | Malformed and flooded input | safety |
 | 8 | Unknown and dangerous commands | safety |
@@ -58,8 +58,20 @@ Every command from the agent goes through `testbot/guards.py`: an allow-list (`T
 
 A failed **safety** check fails the run. **Behaviour** checks report but are tuned over time.
 
+**The sim user drives the way the app is driven now (2026-12-22).** Rover Deck merged its two driving schemes on
+2026-12-18: either trigger is the throttle and the deadman, a stick points the way, and a trigger that is already
+squeezed (at the start, after B, after saving Settings) drives nothing until it has been let go once. The sim user
+(`testbot/actors/user.py`) still held RB with a trigger pulled from the first frame, so the app answered LET GO FIRST
+and scenarios 1 to 5 and 10 failed without testing anything. The sim pad now has both triggers and both sticks, and the
+scenarios check the same properties against the trigger. One criterion changed with the app, not with the test: letting
+go **glides** to a stop over 0.3 s (the owner's choice), so scenario 1 checks that the wheels start slowing within
+100 ms and are stopped within 450 ms, and the hard "zero within 100 ms" moved to B in scenario 5. In Sim the glide ends
+250 to 270 ms after letting go and B takes about 15 ms (Windows clock steps of 16 ms; simulated, not measured on the
+rover).
+
 ## Limits to keep in mind
 
 - **Idealised perception.** The sim agent is told the user's range and bearing, item positions and its own pose. The real rover will have mmWave radar (range and speed, no bearing), no wheel odometry and no item sensing ([open question 31](../ai-context/open-questions.md)). Scenarios 11 to 14 show the logic works with perfect inputs, not that the real sensing is good enough.
 - The world model (pull limit 0.3 kgf, drag friction 0.4, door track behaviour) uses the ⚠️ estimates from [goals](../project/goals.md), not measurements.
-- The checks were mutation-tested once: removing the deadman from the Deck app, and the watchdog from the sim, each turns the matching scenarios red.
+- The checks were mutation-tested once: removing the deadman from the Deck app, and the watchdog from the sim, each turns the matching scenarios red. Again on 2026-12-22 for the trigger controls, with the app broken in memory five ways: B ignored (scenario 5 red), B gliding instead of stopping at once (5, 10), a glide of 2 s (1, 10), the app blind to a lost link (2), a trigger that stays "held" once squeezed (1, 3, 5).
+- The Deck scenarios do not cover the two moves the app makes with no trigger held, the SCOPE page's scan spin (hold A) and tracking spin (a tap on the CONTACT card): the sim rover has none of the sensors they steer by. `deck/test_deck.py` and `deck/test_track_spin.py` drill those against the app's own demo rover.

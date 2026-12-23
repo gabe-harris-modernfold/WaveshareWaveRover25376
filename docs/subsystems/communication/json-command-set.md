@@ -161,7 +161,7 @@ Arm geometry constants (from `ugv_config.h`): L1 126.06 mm, L2A 236.82, L2B 30.0
 | 402 | CMD_SET_AP | `{"T":402,"ssid":"UGV","password":"12345678"}` |
 | 403 | CMD_SET_STA | `{"T":403,"ssid":"net","password":"pw"}` |
 | 404 | CMD_WIFI_APSTA | `{"T":404,"ap_ssid":"UGV","ap_password":"12345678","sta_ssid":"net","sta_password":"pw"}` |
-| 405 | CMD_WIFI_INFO | `{"T":405}` |
+| 405 | CMD_WIFI_INFO | `{"T":405}`. The reply has **no `T` key**: `ip`, `rssi` (dBm, of the network the rover has joined), `mac`, `wifi_mode_on_boot`, `sta_ssid`, `ap_ssid`, and **`sta_password` and `ap_password` in plain text**, so never log or store the whole reply (keys read off the unit over HTTP, 2026-12-22; `wifi_ctrl.h:377`). Rover Deck polls it every 2 s for `rssi` only |
 | 406 | CMD_WIFI_CONFIG_CREATE_BY_STATUS | `{"T":406}` → `wifiConfig.json` |
 | 407 | CMD_WIFI_CONFIG_CREATE_BY_INPUT | `{"T":407,"mode":3,"ap_ssid":"UGV",...}` |
 | 408 | CMD_WIFI_STOP | `{"T":408}` |

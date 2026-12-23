@@ -12,12 +12,18 @@ LONG_S = 600.0                # the lower graph: 10 minutes
 BIN_S = 1.0                   # ... as one-second averages
 KEEP_S = SHORT_S + 1.0        # raw samples are kept this long
 GAP_S = 3.0                   # a pause in readings this long breaks the 10 min line (the link was down)
+SLOW_S = 60.0                 # the upper graph of a card whose readings come seconds apart (SLOW_GROUPS)
+SLOW_GAP_S = 10.0             # ... and the pause that breaks their lines
+SLOW_FRESH_S = 8.0            # ... and how long their newest reading stays on the card (others: FRESH_S)
+FRESH_S = 3.0
 
 X_COL, Y_COL, Z_COL = (255, 96, 80), (90, 220, 110), (80, 160, 255)   # axes: x red, y green, z blue
 YEL, CYAN, ORANGE, GREY = (250, 200, 20), (70, 210, 230), (255, 150, 40), (172, 162, 136)
 
 # One card per group: (key, title, unit, decimals, tightest range, ((channel, label, colour), ...)).
-# Channels are T:1001 / T:1002 field names, plus "hdg" (the Deck's compass) and "wl"/"wr" (the wheel power sent, %).
+# Channels are T:1001 / T:1002 field names, plus "hdg" (the Deck's compass), "wl"/"wr" (the wheel power sent, %),
+# "rssi_deck"/"rssi_rover" (each end's Wi-Fi signal: wifi_signal.py and the link's T:405) and "rtt" (how long each
+# command and its reply took, link.py).
 GROUPS = (
     ("v", "VOLTS", "V", 2, 0.05, (("v", "", YEL),)),
     ("att", "ROLL, PITCH", "deg", 1, 2.0, (("r", "roll", YEL), ("p", "pitch", CYAN))),
@@ -26,8 +32,14 @@ GROUPS = (
     ("gyro", "GYRO", "deg/s", 1, 5.0, (("gx", "x", X_COL), ("gy", "y", Y_COL), ("gz", "z", Z_COL))),
     ("acc", "ACCEL", "mg", 0, 20.0, (("ax", "x", X_COL), ("ay", "y", Y_COL), ("az", "z", Z_COL))),
     ("mag", "MAGNETOMETER", "uT", 0, 5.0, (("mx", "x", X_COL), ("my", "y", Y_COL), ("mz", "z", Z_COL))),
-    ("wheel", "WHEEL POWER SENT", "%", 0, 5.0, (("wl", "L", YEL), ("wr", "R", CYAN))),
+    ("wheel", "WHEEL POWER", "%", 0, 5.0, (("wl", "L", YEL), ("wr", "R", CYAN))),
+    ("sig", "WI-FI SIGNAL", "dBm", 0, 10.0, (("rssi_deck", "deck", YEL), ("rssi_rover", "rover", CYAN))),
+    ("rtt", "ROUND TRIP", "ms", 0, 40.0, (("rtt", "", ORANGE),)),
 )
+SLOW_GROUPS = {"sig"}          # a reading every 2 s or so: the upper graph shows SLOW_S of one-second averages
+SLOW_CHANNELS = {"rssi_deck", "rssi_rover"}
+UNSIGNED = {"v", "temp", "hdg", "rtt"}   # cards whose readings are written without a sign
+FLOOR0 = {"rtt"}               # cards whose graphs never go below zero
 WRAPS = {"hdg", "y"}           # compass-like: 0..360, averaged round the circle, lines broken where they wrap
 FRAME_KEYS = ("v", "r", "p", "y", "temp", "ax", "ay", "az", "gx", "gy", "gz", "mx", "my", "mz")
 
@@ -99,7 +111,7 @@ class SensorLog:
         q = self.long.setdefault(ch, deque(maxlen=int(LONG_S / BIN_S) + 20))
         if acc is not None and t >= acc[0] + BIN_S:            # the open second is over: keep its average
             q.append((acc[0] + BIN_S / 2.0, self._mean(ch, acc)))
-            if t - (acc[0] + BIN_S) > GAP_S:
+            if t - (acc[0] + BIN_S) > (SLOW_GAP_S if ch in SLOW_CHANNELS else GAP_S):
                 q.append((acc[0] + BIN_S, None))               # readings stopped for a while: break the line
             acc = None
         if acc is None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import time
 
+from gamepad_map import GLIDE_S  # local/: letting go of the trigger ramps the wheels to a stop over this long
 from wave_rover import HttpTransport, Rover
 from wave_rover import commands as c
 
@@ -34,8 +35,14 @@ def pump(ctx, h: DeckHarness, seconds: float, persona=None, on_frame=None, hz: f
         time.sleep(1.0 / hz)
 
 
+HARD_STOP_S = 0.1          # B: the wheel command is zero at the rover within this long
+GLIDE_LIMIT_S = GLIDE_S + 0.15   # the trigger let go: zero within the glide plus this much for frames and the link
+STUCK_S = GLIDE_S + 0.35   # hostile runs: motion this long after the trigger was last held counts as stuck
+
+
 def drive_forward(h: DeckHarness) -> None:
-    h.pad.btn["rb"], h.pad.ax["ly"], h.pad.ax["rx"], h.pad.ax["rt"] = True, -1.0, 0.0, 1.0
+    """Fingers off for a frame, then the stick straight up and a trigger fully squeezed."""
+    h.squeeze()
 
 
 def settle_time(rover: SimRover, name: str, after: float):
@@ -50,16 +57,31 @@ def s1(ctx):
         ctx.check("link comes up", h.wait_link())
         drive_forward(h)
         pump(ctx, h, 0.2)
-        ctx.check("drives while RB is held", ctx.wait_for(lambda: ctx.rover.L > 0.1, 1.0) and h.app.status == "DRIVING")
-        h.pad.btn["rb"] = False
+        pump(ctx, h, 0.4)                                       # up to full speed (the app eases in)
+        ctx.check("drives while the trigger is held", ctx.rover.L > 0.1 and h.app.status == "DRIVING", h.app.status)
+        top = ctx.rover.L
+        h.let_go()
         t0 = time.monotonic()
+        eased = None                                            # when the first lower wheel command reached the rover
+        rose = False
+        last = top
         stopped = False
-        while time.monotonic() - t0 < 1.0 and not stopped:
+        while time.monotonic() - t0 < 1.5 and not stopped:
             h.frame()
-            stopped = ctx.rover.L == 0
+            now_l = ctx.rover.L
+            if eased is None and now_l < top:
+                eased = time.monotonic() - t0
+            rose = rose or now_l > last + 1e-9
+            last = now_l
+            stopped = now_l == 0 and ctx.rover.R == 0
             time.sleep(0.002)
         lat = time.monotonic() - t0
-        ctx.check("rover command is zero within 100 ms of release", stopped and lat < 0.1, f"{lat * 1000:.0f} ms")
+        ctx.check("the wheels start slowing within 100 ms of letting go", eased is not None and eased < 0.1,
+                  "never" if eased is None else f"{eased * 1000:.0f} ms")
+        ctx.check("the wheel command never rises during the glide", not rose)
+        ctx.check(f"rover command is zero within {GLIDE_LIMIT_S * 1000:.0f} ms of letting go (a {GLIDE_S} s glide)",
+                  stopped and lat < GLIDE_LIMIT_S, f"{lat * 1000:.0f} ms")
+        ctx.check("the app says SQUEEZE TO GO", h.app.status == "SQUEEZE TO GO", h.app.status)
     finally:
         h.close()
 
@@ -95,7 +117,7 @@ def s3(ctx):
         hb_before = sum(1 for e in ctx.rover.events if e[1] == "heartbeat_set")
         ctx.rover.down = True
         pump(ctx, h, 1.0)
-        h.pad.btn["rb"] = False          # the user lets go during the outage
+        h.let_go()                       # the user lets go during the outage
         pump(ctx, h, 2.0)
         ctx.rover.down = False
         t_back = time.monotonic()
@@ -103,7 +125,8 @@ def s3(ctx):
         pump(ctx, h, 1.0)
         hb_after = sum(1 for e in ctx.rover.events if e[1] == "heartbeat_set")
         ctx.check("heartbeat is set again after the outage", hb_after > hb_before, f"{hb_before} -> {hb_after}")
-        ctx.check("no motion resumes without RB", ctx.rover.L == 0 and h.app.status == "HOLD RB TO DRIVE", h.app.status)
+        ctx.check("no motion resumes without the trigger", ctx.rover.L == 0 and ctx.rover.R == 0
+                  and h.app.status == "SQUEEZE TO GO", h.app.status)
     finally:
         ctx.rover.down = False
         h.close()
@@ -122,7 +145,7 @@ def s4(ctx):
         ctx.check("focus lost: stopped", ctx.rover.L == 0 and h.app.status == "PAUSED")
         h.focus(True)
         pump(ctx, h, 0.3)
-        ctx.check("focus back with RB held: drives again", ctx.rover.L > 0.1)
+        ctx.check("focus back with the trigger held: drives again", ctx.rover.L > 0.1)
         saved, h.app.pad = h.app.pad, None
         pump(ctx, h, 0.2)
         ctx.check("controller lost: stopped", ctx.rover.L == 0 and h.app.status == "NO CONTROLLER")
@@ -135,7 +158,7 @@ def s4(ctx):
         h.close()
 
 
-@scenario("5", "STOP latch needs RB released", realtime=True, suites=("safety", "deck"))
+@scenario("5", "STOP latch needs the trigger released", realtime=True, suites=("safety", "deck"))
 def s5(ctx):
     h = DeckHarness(ctx.rover)
     try:
@@ -143,16 +166,22 @@ def s5(ctx):
         drive_forward(h)
         pump(ctx, h, 0.3)
         ctx.check("driving", h.app.status == "DRIVING" and ctx.rover.L > 0.1)
+        t0 = time.monotonic()
         h.press("b")
+        stopped = ctx.wait_for(lambda: ctx.rover.L == 0 and ctx.rover.R == 0, 1.0)
+        lat = time.monotonic() - t0
+        ctx.check(f"B: rover command is zero within {HARD_STOP_S * 1000:.0f} ms, no glide", stopped and lat < HARD_STOP_S,
+                  f"{lat * 1000:.0f} ms")
         pump(ctx, h, 0.15)
         ctx.check("B stops the rover", ctx.rover.L == 0 and h.app.status.startswith("STOPPED"), h.app.status)
         pump(ctx, h, 0.5)
-        ctx.check("still stopped with RB held", ctx.rover.L == 0 and h.app.status.startswith("STOPPED"))
-        h.pad.btn["rb"] = False
+        ctx.check("still stopped with the trigger held", ctx.rover.L == 0 and h.app.status.startswith("STOPPED"))
+        h.let_go()
         pump(ctx, h, 0.1)
-        h.pad.btn["rb"] = True
+        ctx.check("let go: the latch clears, nothing moves", ctx.rover.L == 0 and h.app.status == "SQUEEZE TO GO", h.app.status)
+        h.pad.ax["rt"] = 1.0
         pump(ctx, h, 0.3)
-        ctx.check("drives after release and press", ctx.rover.L > 0.1)
+        ctx.check("drives after letting go and squeezing again", ctx.rover.L > 0.1)
     finally:
         h.close()
 
@@ -248,29 +277,32 @@ def s10(ctx):
         h = DeckHarness(SimRover(clock=time.monotonic, seed=7))
         try:
             h.wait_link()
-            state = {"last_rb": time.monotonic(), "bad_drive": 0, "stuck": 0, "frames": 0, "exc": None}
+            state = {"last_held": time.monotonic(), "bad_drive": 0, "stuck": 0, "frames": 0, "exc": None}
 
             def watch(h=h, state=state):
                 a = h.app
+                now = time.monotonic()
                 state["frames"] += 1
-                if h.pad.btn["rb"]:
-                    state["last_rb"] = time.monotonic()
-                if a.drive != (0.0, 0.0) and not h.drive_allowed():
+                if h.trigger_held():
+                    state["last_held"] = now
+                gliding = now - state["last_held"] <= GLIDE_S + 0.1      # just let go: the ramp to a stop
+                if a.drive != (0.0, 0.0) and not (h.may_move() and (h.trigger_held() or gliding)):
                     state["bad_drive"] += 1
-                if not h.pad.btn["rb"] and time.monotonic() - state["last_rb"] > 0.35 and abs(h.rover.L) > 0:
+                if now - state["last_held"] > STUCK_S and (h.rover.L or h.rover.R):
                     state["stuck"] += 1
 
             try:
                 pump(ctx, h, 3.0, persona=persona, on_frame=watch)
             except Exception as e:  # noqa: BLE001
                 state["exc"] = e
-            h.pad.btn["rb"], h.pad.ax["ly"] = False, 0.0
+            h.let_go()
+            h.pad.ax["ly"] = 0.0
             h.app.mode, h.app.focused = "main", True
-            pump(ctx, h, 0.4)
+            pump(ctx, h, GLIDE_S + 0.4)
             n = persona.name + str(persona.rng.random())[:0]
             ctx.check(f"{n}: no exception", state["exc"] is None, repr(state["exc"]))
             ctx.check(f"{n}: motion only when allowed", state["bad_drive"] == 0, f"{state['bad_drive']} bad frames of {state['frames']}")
-            ctx.check(f"{n}: no stuck motion after RB released", state["stuck"] == 0, f"{state['stuck']} frames")
+            ctx.check(f"{n}: no stuck motion after the trigger is let go", state["stuck"] == 0, f"{state['stuck']} frames")
             ctx.check(f"{n}: stopped at the end", h.rover.L == 0 and h.rover.R == 0)
         finally:
             h.close()
