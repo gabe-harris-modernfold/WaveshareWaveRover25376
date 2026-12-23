@@ -387,20 +387,31 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     `cad/wave_rover_cad/params.py`). Two frames read off the rover on 2026-12-20 agree with it: the bottom row read
     0.196 and 0.200 m, which puts the floor 0.097 and 0.099 m below. `"tof_height_m"` in `deck.json` overrides it.
   - The reading is taken as the distance along the sensor's axis, the way the VL53L7CX reports it, not along the zone's
-    line of sight. Not checked on this module; the two differ by 10 % at most. Level, that is the distance straight
+    line of sight. Checked on the rover 2026-12-23 ([sensors § calibration](../subsystems/sensors/README.md#calibration-tooling-2026-12-23)). Level, that is the distance straight
     ahead; leaned up, `row_ahead` converts it row by row.
   - The pitch (2026-12-20). Level, the four lower rows (0 to 30° down) all meet the floor, from 0.2 m out to the
     horizon, so half the frame is floor. The next hood leans the board back 15° (`sensors.tof_tilt` in
     `cad/wave_rover_cad/params.py`), which leaves two rows on the floor, from 0.36 m out, and puts the top row 41° up.
-    `"tof_pitch_deg"` in `deck.json` (default 0, `TOF_PITCH_DEG`) tells the app how far up it looks: **set it to 15
-    once that hood is on**. Left at 0 with the leaned hood, the floor in row 6 reads as a drop. Not checked on the
-    rover ⚠️.
+    `"tof_pitch_deg"` in `deck.json` (default 0, `TOF_PITCH_DEG`) tells the app how far up it looks. **The leaned
+    hood is on (2026-12-23) and measures 11.0 to 13.5°, not 15: the Deck's `deck.json` holds `"tof_pitch_deg": 13.0`
+    and `"tof_height_m": 0.100`.** Left at 0 with that hood, the open floor's bottom row reads as a drop 0.17 m ahead.
   - The rover itself: in both frames the same few zones, low on the right of the picture, read 0.02 to 0.09 m in two
     different scenes, so part of the rover (the hood's edge, or a cable) sits in the ToF's view. The zones next to
     them read 0.10 to 0.17 m both times: a zone half blocked reads a mix of the block and what is behind it. So a
     return nearer than 0.10 m is the rover, and so is one nearer than 0.20 m right beside such a zone (`TOF_SELF_M`,
     `TOF_SPILL_M`). The cost: a real thing closer than 0.2 m in those few zones is not drawn. `"tof_self_m"` in
     `deck.json` moves the first limit. What is in the way of the sensor has not been looked at on the rover.
+    **Measured with the leaned hood (2026-12-23):** the nose is one zone, bottom row, second from the right. It
+    reads 3 to 49 mm, half the time under the 20 mm the app used to take as its least reading (so the zone counted
+    as empty), and the zones left and right of it read 0.10 to 0.25 m in 5 to 38 % of frames. On an open floor that
+    drew a wall 0.18 to 0.25 m ahead in 24 of 103 frames. Now a reading under 20 mm is the rover too, and the zone
+    left or right of one, if it looks at the floor, is the rover up to where its floor begins (0.26 m at this
+    lean). The cost grows with it: a real thing nearer than that, seen by those two zones only, is not drawn.
+  - The foot of a wall (2026-12-23). A floor zone near a wall reads a mix of the floor and the wall's foot, past
+    where its floor should end, which sorted as a drop: 0.8 m from a wall the path's end flipped between the wall
+    and a drop 14 times in 20 s. A floor zone that reads past its floor, with a wall above it in the same column
+    within 0.15 m (or 15 %) of that distance, now counts as floor. A drop with no wall there, or with the wall much
+    further off, is still a drop.
   - The 0.25 m for overhead is a guess at what the rover passes under.
   - The row at the horizon cannot tell a low thing more than about 0.7 m away from the floor behind it. That is the
     sensor: 8 rows over 60°.
@@ -415,6 +426,8 @@ taps reach nothing but the header). Temperatures on this page are in °F.
     slides to its new distance, quicker coming nearer (0.12 s) than going away (0.35 s). A block rises out of the floor
     when it comes and sinks back when it goes; floor, drops and the plan's bars fade, over 0.25 s. The red stop bar
     slides too. The printed distance does not roll: it changes only when the reading has moved 2 cm, and then at once.
+    A floor zone's own distance follows only once it is 10 % out (`TOF_FLOOR_PART`, 2026-12-23): the floor is seen
+    at a shallow angle and jitters 11 to 19 mm (1 σ) at 0.39 m, where a wall jitters under 1 % of its range.
     The radar's arc and the contact mark slide the same way.
   - The price is time ⚠️ (reasoned from the code, not timed on the rover): a wall shows 0.2 to 0.4 s after the sensor
     first sees it, 0.2 s later than before, and one that has gone stays 0.6 s longer. At 0.5 m/s the rover covers

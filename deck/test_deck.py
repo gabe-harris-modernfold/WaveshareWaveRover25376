@@ -998,6 +998,51 @@ def test_tof_leaned_up_sees_less_floor_and_still_sorts_it():
         pc.TOF_PITCH_DEG = old
 
 
+def test_tof_frames_off_the_leaned_hood_show_no_wall_or_drop_that_is_not_there():
+    """Readings from the rover, 2026-12-23 (local/tof_cal.py recordings; the sensor leans back 13 degrees, 0.100 m up).
+    As first sorted, the open floor showed a wall 0.18 to 0.25 m ahead in a quarter of the frames (the nose, read
+    through the zones beside it) and a wall 0.8 m off flipped the path's end between that wall and a drop."""
+    lean = dict(height=0.100, pitch=13.0)
+    none = [pc.TOF_NONE_MM] * 8
+    floor = [352, 369, 390, 394, 393, 369, 24, 335]                  # the bottom row over an open floor: the nose is
+    z = pc.tof_zones(none * 7 + floor, **lean)                       # zone 62
+    assert [v.kind for v in z[56:]] == ["floor"] * 6 + ["self", "floor"] and pc.tof_ahead(z) == (None, "")
+    for nose, left, right in ((12, 150, 230), (6, 369, 140), (49, 100, 4)):   # the nose under TOF_MIN_MM, and read
+        z = pc.tof_zones(none * 7 + floor[:5] + [left, nose, right], **lean)  # by the zones beside it
+        assert z[62].kind == "self" and pc.tof_ahead(z) == (None, ""), (nose, left, right)
+        assert all(v is None or v.kind in ("floor", "self") for v in z[56:])
+    z = pc.tof_zones(none * 6 + [4000, 4000, 4000, 4000, 4000, 4000, 230, 4000] + floor, **lean)
+    assert z[54].kind == "wall" and pc.tof_ahead(z)[1] == "wall"     # a thing above the nose zone is still a thing
+    z = pc.tof_zones(none * 7 + [352, 369, 390, 230, 393, 369, 24, 335], **lean)
+    assert z[59].kind == "wall"                                      # and so is one two zones from it
+
+    wall = [1050, 1021, 980, 957, 940, 936, 936, 929, 996, 948, 926, 910, 901, 888, 877, 879,   # a wall 0.800 m off by
+            935, 908, 895, 886, 878, 865, 850, 845, 896, 879, 871, 866, 858, 842, 827, 814,     # tape, the rover 5
+            869, 854, 851, 846, 839, 823, 806, 791, 839, 828, 824, 819, 810, 796, 783, 770,     # degrees off square
+            799, 788, 783, 779, 771, 758, 745, 733]
+    for foot in ([360, 381, 408, 427, 413, 418, 19, 334], [360, 381, 408, 696, 669, 702, 19, 334],
+                 [360, 381, 408, 759, 752, 746, 3, 731]):            # the middle floor zones: the floor, a mix, the
+        z = pc.tof_zones(wall + foot, **lean)                        # wall's foot
+        at, what = pc.tof_ahead(z)
+        assert what == "wall" and 0.76 < at < 0.84, (foot, at, what)
+        assert not any(v and v.kind == "drop" for v in z), foot
+    hole = pc.tof_zones(none * 7 + [900] * 6 + [24, 900], **lean)    # no wall there: reading past the floor is a drop
+    assert hole[59].kind == "drop" and pc.tof_ahead(hole)[1] == "drop"
+    far = pc.tof_zones([2500] * 48 + none + [900] * 6 + [24, 900], **lean)   # nor does a wall much further off make
+    assert far[59].kind == "drop" and pc.tof_ahead(far)[1] == "drop"         # it the wall's foot
+
+    st = pc.Steady()                                                 # the floor row jitters 11 to 19 mm (1 sigma): its
+    jitter = (0, 14, -12, 19, -17, 8, -19, 16, -6, 11)               # zones stay put, and nothing is in the way
+    seen = []
+    for k in range(40):
+        row = [v + jitter[(k + c) % len(jitter)] for c, v in enumerate(floor[:6])] + [24 + k % 9, 335]
+        st.push(k, none * 7 + row, k * 0.2, turning=False, **lean)
+        calm = st.view(k * 0.2 + 0.1)
+        seen.append([calm.zones[i].x for i in range(56, 62)])
+        assert calm.what == "" and calm.said is None
+    assert seen[0] == seen[-1]                                       # (as first written the 20 mm band moved them)
+
+
 def test_tof_views_are_steadied_and_eased_so_they_do_not_flash():
     h = pc.TOF_HEIGHT_M
     floor = [int(1000 * h / math.tan(math.radians((r - 3.5) * 7.5))) for r in range(4, 8)]
