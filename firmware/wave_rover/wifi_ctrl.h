@@ -393,6 +393,9 @@ void wifiStatusFeedback() {
 
 // wifi init.
 void initWifi() {
+	// project: no modem sleep. The core defaults to WIFI_PS_MIN_MODEM; suspected in 1-2 s reply stalls (2026-12-22).
+	// Set before WiFi starts: the core stores it and applies it each time the STA interface starts.
+	WiFi.setSleep(false);
 	loadWifiConfig();
 	wifiModeOnBoot();
 }

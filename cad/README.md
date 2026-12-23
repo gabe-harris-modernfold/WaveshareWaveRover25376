@@ -77,15 +77,18 @@ Every window and the speaker grille has a raised frame on the outside, 1.6 wide 
   With the driver plate (the current build) nothing clashes; on the old expansion plate the tilted board's top and its
   upper screw heads run into the plate flange, so set `sensors.tof_tilt=0` for that build. Tell Rover Deck with
   `"tof_pitch_deg": 15` in `deck.json` once this hood is on.
-- **AMG8833:** on the rover's left, in card rails, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
-  holes into posts from the wall; the rails' back lips are counterbored for the heads. **Leaned back 15°**
+- **AMG8833:** on the rover's left, behind a flared round window over the lens. Two M2.5 screws go through its Ø3
+  holes into posts from the wall and hold it on their own: the card rails it slid into are gone (owner 2026-12-21,
+  `sensors.amg_rails`; true brings them back with their head counterbores). **Leaned back 15°**
   (`sensors.amg_tilt`, 2026-12-20, same reason as the ToF). It turns about its bottom edge, which stays 0.28 off the
   hood's front leg as before (turned about the lens, the bottom edge came forward into the leg); the lens goes 3.3
-  back, the posts and rails grow to reach the wall, and the window is longer to match.
+  back, the posts grow to reach the wall, and the window is longer to match.
 - **AS7341:** on the rover's right, on one M2.5 standoff with a shelf under its edge, 5.0 behind the wall, behind a
   flared stadium window over the chip and its LEDs. Its hole is only 6.4 under the chip, so the window's lower side
   leans out at about 20° instead of 35°, to clear the standoff.
 - **C4001 radar:** on the left, in a channel on the side wall, tilted up 20°, with no hole (it sees through the PETG).
+  The channel holds only the board's outer edge; its closed bottom end carries the outer corner. The ledge under the
+  bottom edge that made it an L is gone (owner 2026-12-21, `sensors.radar_ledge`).
   Its bottom edge is at z 115.7, 9 lower than first placed (owner, 2026-12-20). That is for the driver-plate build: it
   clears the I²C board's input plug by 2.6, but would clip the old expansion plate and the DFR0969 carrier, which are
   no longer fitted. One M3 just above its top edge clamps that edge between its head and a boss off the side wall: the
@@ -131,7 +134,7 @@ face and the rim's drip lip 1.2: the front piece met the bed on 45 mm², the gas
 warped. Now nothing is below the face (`stack.flat_bottom`): no spigots (a printed 6 × 1.5 spacer ring in each gasket
 hole sets the compression instead), drip lip flush with the face. The side rims still lifted on their 1.7 mm strip, so a flat foot (`stack.rim_foot`,
 4.9 × 1.2) runs under the rim's outer edge, hidden under the skirt; the front piece's rim over the slide joint has
-none. First layer: front 2,430 mm², rear 2,160. Mounts that
+none. First layer: front 2,420 mm², rear 2,160. Mounts that
 stopped just above the bed, the AMG8833 rails (0.5), the AS7341 shelf (1.8) and the ToF's lower posts (4.9), are filled
 down to it (`sensors.bed_fill` 5). The seam lap also snapped off as the supports came out: the lid lap stood 0.2 behind its root (`buffer(-clr)` took the
 clearance off the seam side too), so it hung on the wall laps at its ends alone. It now joins its root, is 2.0 thick (was 1.2),

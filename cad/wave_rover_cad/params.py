@@ -821,9 +821,11 @@ class HoodSensors:
     #                                 square view). The window starts at the module's 6.4 × 3.0 top and flares out at it
     tof_usb: str = "pocket"         # USB-C on the tab: "pocket" (0.6 relief in the wall, only cut if tof_gap is under the
     #                                 plug's 3.2 + clr) or "open" (plug from outside)
-    # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, in card rails, header edge
-    # at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
+    # AMG8833 (owned GY-AMG8833 board, Params.amg8833: 18 × 17.5): rover's left of the ToF, on two screw posts, header
+    # edge at the bottom. The lens position comes from Params.amg8833 (wave_rover_cad/amg8833.lens_centre)
     amg: bool = True
+    amg_rails: bool = False         # card rails the board slid down into (owner 2026-12-21: removed; the two M2.5 screws
+    #                                 into the posts hold it alone). True brings back the rails and their head counterbores
     amg_pos: tuple[float, float] = (41.0, 92.6)     # board centre y, header edge z (92.0 level; 0.6 up so the bare AD0 pin
     #                                 tip, which dips 2.6 as the board leans back 15°, clears the hood sill). Boxed in: inboard edge 0.28 off the
     #                                 hood's front leg, and the outer post's pilot keeps 0.4 of skin where the front
@@ -838,7 +840,7 @@ class HoodSensors:
     #                                 2.9 × 2.6 window) at the can's top and flares out at it
     amg_boss: tuple[float, float] = (6.0, 2.1)   # posts from the wall to the board's two Ø3 holes: Ø, M2.5 self-tapping
     #                                 pilot Ø. Each post is cut flat clr off the Grid-EYE can (1.15 of wall left on that
-    #                                 side, 1.95 elsewhere). The rails locate, the screws hold
+    #                                 side, 1.95 elsewhere). The screws hold (and with amg_rails the rails locate)
     # AS7341: rover's right (mirror of the AMG), facing forward, board from Params.as7341 (header edge at the bottom)
     as7341: bool = True
     as_pos: tuple[float, float] = (-42.5, 93.0)     # board centre y, header edge z
@@ -859,6 +861,9 @@ class HoodSensors:
     #                                 than the first 124.7, which sat 0.5 above the carrier).
     #                                 3.5 further back than first placed so the 7.3 boss stays inside the slope
     radar_tilt: float = 20.0        # beam above horizontal (the board leans back by as much)
+    radar_ledge: bool = False       # ledge under the board's bottom edge, the L's foot (owner 2026-12-21: removed). The
+    #                                 side channel's closed bottom end still carries the outer corner, the M3 head clamps
+    #                                 the top edge. True brings the ledge back
     radar_back: float = 8.0         # ⚠️ ASSUMED depth behind the PCB (Gravity PH2.0 + plug): measure it
     radar_screw: tuple[float, float] = (4.3, 1.7)   # retaining M3: inboard of the outer edge (its head then clears
     #                                 the side rail by 0.3), its centre above the top

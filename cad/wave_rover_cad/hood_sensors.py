@@ -7,13 +7,14 @@ expansion plate as it is mounted (owner: "work around the plate"):
     SEN0628 ToF   centre of the front face, UPSIDE DOWN (probe edge at the bottom): its PH2.0 plug and cable go straight
                   back through the plate flange's own camera opening. Four M3 bosses from the wall, flared probe window.
                   Its zones arrive upside down: flip them in software.
-    AMG8833       rover's left of the ToF, in card rails from the wall, flared round window over the Grid-EYE lens; two M2.5
-                  screws through its holes into posts (the rails' back lips counterbored for the heads).
+    AMG8833       rover's left of the ToF, flared round window over the Grid-EYE lens; two M2.5 screws through its holes
+                  into posts from the wall hold it (its card rails were removed, owner 2026-12-21: sensors.amg_rails).
     AS7341        rover's right, mirror of the AMG: one M2.5 screw into a standoff, a shelf under its edge, 5.0 behind the
                   wall, flared stadium window over the chip and its two LEDs, its lower side cut to clear the standoff.
-    C4001 radar   on the left, over the driver plate, behind the slope, tilted up; an L channel on the side wall holds its
-                  bottom and outer edges, and one M3 just above its top edge clamps that edge between its head and a boss (the
-                  SEN0610's own holes are not known). No hole: it sees through the PETG.
+    C4001 radar   on the left, over the driver plate, behind the slope, tilted up; a channel on the side wall holds its
+                  outer edge (its closed bottom end carries the board's outer corner; the bottom ledge that made it an L
+                  was removed, owner 2026-12-21: sensors.radar_ledge), and one M3 just above its top edge clamps that
+                  edge between its head and a boss (the SEN0610's own holes are not known). No hole: it sees through the PETG.
     JD eyes       under the shell, in a bump that is part of the hood, on the nose slope. A flush slope has no room: the
                   board needs about 5.5 under the skin and the holder's USB-A is 2.8 under it (owner chose the bump over
                   moving the holder, 2026-12-19). The board goes in from inside the hood, LEDs first, and four M3 screws
@@ -353,7 +354,8 @@ def hood_adds(p: Params) -> list[cq.Shape]:
             inside += _to_bed(p, f, a - bd / 2, a + bd / 2, b, 0, boss_len(p, f, b, bd / 2), low=bd / 2)
     if s.amg:
         w, h = p.amg8833.size
-        inside.append(_rails(p, amg_frame(p), w, h))
+        if s.amg_rails:
+            inside.append(_rails(p, amg_frame(p), w, h))
         bd = p.amg8833
         can_a = bd.can[0] / 2 + s.clr   # each post is cut flat this far off the Grid-EYE can's centre line
         fa = amg_frame(p)
@@ -377,7 +379,7 @@ def hood_adds(p: Params) -> list[cq.Shape]:
         # one M3 just above the top edge, near the outer corner: its shank stops the board sliding up out of the slots,
         # its head and this boss clamp the top edge. The boss hangs off a bar from the side wall, in front of the board
         # plane, so the board still slides in from the top before the screw goes in from behind
-        inside.append(union_all([side, bottom, _radar_boss(p)]))
+        inside.append(union_all([side, *([bottom] if s.radar_ledge else []), _radar_boss(p)]))
     if s.oled:
         f = oled_frame(p)
         from . import oled
@@ -493,8 +495,9 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         cuts.append(win["amg"])
         # each pilot runs 0.3 past the screw's tip (the post is longer than that at the top of a tilted board)
         cuts += [fa.cyl(s.amg_boss[1], a, b, -0.1, screw_len(p, "amg8833") - 1.3) for a, b in amg_hole_ab(p)]
-        pcb = p.amg8833.pcb_t   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
-        cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
+        if s.amg_rails:   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
+            pcb = p.amg8833.pcb_t
+            cuts += [amg_frame(p).cyl(PAN["M2.5"][0] + 2 * s.clr, a, b, -pcb - 6, -pcb) for a, b in amg_hole_ab(p)]
     if s.radar:
         sa, sb = radar_screw_ab(p)
         cuts.append(radar_frame(p).cyl(s.radar_boss[1], sa, sb, -0.1, s.radar_boss[2] - s.screw_skin))

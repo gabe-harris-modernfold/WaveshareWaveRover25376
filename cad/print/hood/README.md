@@ -26,7 +26,7 @@ Both are in rover coordinates as they sit on it, gasket face at z = 0, nothing b
 
 | Piece | Size (x × y × z) | Volume (solid PETG) |
 |---|---|---|
-| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 50.2 cm³, about 64 g |
+| Front | 80.4 × 136.0 × 85.3 mm (x −12.0 to 68.4) | 49.1 cm³, about 62 g |
 | Rear | 69.2 × 136.0 × 72.5 mm (the OLED frame stands 0.6 behind the wall) | 34.7 cm³, about 44 g |
 
 ## Printing
@@ -35,7 +35,7 @@ PETG, 0.4 mm nozzle, 0.2 mm layers. The whole shell is one 1.2 mm skin (3 lines 
 and let the walls print solid.
 
 - **Orientation: as exported, gasket face on the bed**, both pieces. The whole bottom is one flat face now: the
-  6 mm gasket land and the rim's lip lie on the bed (first layer about 2,430 mm² front, 2,160 rear). That keeps the
+  6 mm gasket land and the rim's lip lie on the bed (first layer about 2,420 mm² front, 2,160 rear). That keeps the
   sealing face flat and the outside clean. The lid prints over supports: use **supports from the build plate only** (tree
   supports work well). Inside, they reach the lid, the lid lap and the sensor bosses higher up, through the open bottom.
   Nothing in the bottom 5 mm needs support. Lid-down does not work for the front piece, because the eye bump stands
@@ -106,6 +106,14 @@ light pockets through the gap (owner's slicer screenshot).
   (`_eye_top_cut` in `hood_sensors.py`). The bump's top edge now has a 1 mm flat, and the piece is 0.1 mm taller.
 - The 0.6 mm skins over the eye LEDs are meant to be thin, so the light shows through. In the slicer they may show as a
   single wall.
+
+## Slide-in holders trimmed (2026-12-21)
+
+- **AMG8833 (front wall, rover's left, low): card rails removed.** Its two M2.5 × 8 screws into the posts hold it on
+  their own (`sensors.amg_rails`, true brings the rails back). [Render](../../docs/render_amg_mount_no_rails.png)
+- **C4001 radar (left wall, behind the slope): the L channel's bottom ledge removed.** The side-wall channel stays, and
+  its closed bottom end carries the board's outer corner; the M3 above the top edge still clamps it
+  (`sensors.radar_ledge`). [Render](../../docs/render_radar_channel_no_ledge.png)
 
 ## LiDAR opening closed (2026-12-21)
 

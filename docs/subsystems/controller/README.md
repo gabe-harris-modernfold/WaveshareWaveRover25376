@@ -64,8 +64,8 @@ From firmware `ugv_config.h`, the vendor tutorials, and the community.
 |---|---|---|---|
 | 0 | BOOT / download | in | Auto-download circuit |
 | 1 / 3 | UART0 TX / RX | | CP2102N (USB-C) **and** the 40-pin host header (Pi pins 10 / 8). Both TX sources drive GPIO3; the bridge goes through 1 kΩ, so the host wins if both talk. Serial @ 115200 |
-| 4 | IO4: PWM servo signal / `T:132` IO4 PWM / optional LiDAR RX jumper | out | LEDC ch 7, 200 Hz in UGV firmware |
-| 5 | IO5: `T:132` IO5 PWM | out | LEDC ch 8, on 7-pin expansion header P3 |
+| 4 | IO4: PWM servo signal / `T:132` IO4 PWM / optional LiDAR RX jumper | out | LEDC ch 7, 200 Hz in UGV firmware. Project firmware from 2026-12-22: held low for the [motor card](../drivetrain/motor-card.md) (BIN2), `T:132` ignored |
+| 5 | IO5: `T:132` IO5 PWM | out | LEDC ch 8, on 7-pin expansion header P3. Project firmware from 2026-12-22: held low for the motor card (AIN2) |
 | 12 / 13 / 14 / 15 | SD MISO / MOSI / SCK / CS | | HSPI, 80 MHz. GPIO12 pull-up deliberately not fitted (boot strap) |
 | 16 / 27 | Encoder B: B_C2 / B_C1 | in | Pull-up, PH2.0 6P group B |
 | 17 | AIN2 (motor A dir) | out | TB6612 |
@@ -94,7 +94,7 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | AMG8833 Grid-EYE thermal array | 0x69 | **Added by the owner (2026-12-19)** on the P1 header (AD0 high); answers in the bus scan. Project firmware reads it (`T:151`, or in the background with `T:152`). About 4.5 mA |
 | AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-zero-2-w-thin-node)) |
 | EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
-| DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C; answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
+| DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C (knocked to UART it silences the whole bus, see [known issues](../../known-issues.md)); answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
 | Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
 
 ### P1 expansion header: what is plugged in (owner, 2026-12-19)
@@ -250,7 +250,7 @@ but unused. Ranked by value for the [thin-robot / server architecture](../../pro
 | 1 | **Wheel encoders** | Inputs wired (A: GPIO 34/35, B: GPIO 16/27 via PH2.0 6P). Firmware has ESP32Encoder + PID + `T:2`, but `initEncoders()` is commented out and `mainType 1` forces open loop | Closed-loop speed (`T:13` in real m/s), wheel odometry for server SLAM, usable `T:1001` `L`/`R` | 2–4 × DCGM-N20 encoder motors (~$7 each, straight 1:1 cable, see [motors.md](../drivetrain/motors.md)) + firmware change |
 | 2 | **Reflex safety layer** (custom firmware) | ESP32 dual-core 240 MHz, mostly idle | Link-independent: ToF obstacle stop, IMU tilt/stuck stop, low-battery motor cut, validated heartbeat (fixes `T:136` ≤ 0 defect). SEN0628 (0x30) could move to the ESP32 I²C bus (no clash with 0x0C/0x3C/0x42/0x6B/0x77) so the stop never leaves the board | Firmware work only |
 | 3 | **ST3215 bus-servo port** | Unused. 1 Mbaud, up to 253 IDs, switched 5 A supply | Pan-tilt sensor/camera head (`T:133`–`T:141`, IMU-stabilised `T:137`) or RoArm-M2-S arm (`T:101`–`T:144`), supported in stock firmware | Servos + bracket |
-| 4 | **IO4 / IO5 PWM** (`T:132`) | Usable now from the host | Headlights / IR illuminator, status LEDs, buzzer, one small PWM servo on GPIO 4 (switch loads through a MOSFET) | Trivial |
+| 4 | **IO4 / IO5 PWM** (`T:132`) | Usable from the host on stock firmware; off in the project firmware from 2026-12-22 (`REAR_BRIDGE_PINS`), the motor card uses the pins | Headlights / IR illuminator, status LEDs, buzzer, one small PWM servo on GPIO 4 (switch loads through a MOSFET) | Trivial |
 | 5 | **TF card slot** (HSPI) | Unused by WAVE ROVER firmware | Black-box log (commands, IMU, battery, faults) that survives link loss and the Zero's read-only root | Firmware work |
 | 6 | **Missions / `boot.mission`** (`T:220`–`T:242`, `T:602`) | Available | Persistent boot defaults (heartbeat, feedback stream), scripted self-tests | None |
 | 7 | **ESP-NOW** (`T:300`–`T:305`) | Available | Independent handheld e-stop / remote that works with Wi-Fi or server down | Spare ESP32 board (~$5) |

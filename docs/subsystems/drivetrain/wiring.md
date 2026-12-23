@@ -114,8 +114,8 @@ and four INA219 breakouts in the motor leads ([current-sensing.md](current-sensi
 │ P3-1  GPIO5  (10 Ω, strap) ──┼─────────►│ AIN2          AO1/AO2 ──► RL motor             │
 │ P3-5  GPIO27 (no series R) ──┼─────────►│ BIN1          BO1/BO2 ──► RR motor             │
 │ H2-1  GPIO4  (10 Ω)        ──┼─────────►│ BIN2                                           │
-│ P3-2  3V3 ───────────────────┼─────────►│ VCC, PWMA, PWMB, STBY (two-pin drive)          │
-│ P3-3  GND ───────────────────┼─────────►│ GND (common ground with the driver board)      │
+│ P1    3V3 (I²C splitter)   ──┼─────────►│ VCC, PWMA, PWMB, STBY, by way of the INA219s   │
+│ H5-3  GND ───────────────────┼─────────►│ GND (motor return; the splitter GND joins too) │
 └──────────────────────────────┘          └────────────────────────────────────────────────┘
    10 kΩ pull-down to GND on each of the four IN lines (boot safety; GPIO5 is a strapping pin)
 

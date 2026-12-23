@@ -103,7 +103,9 @@ The usual wiring needs 6 signals plus STBY. Two ways to get them from the ESP32.
 | 5 | P3-1 | 10 Ω (R19) | `T:132` IO5 PWM | Lose IO5 for lights or buzzer. **Boot strapping pin**, see below |
 | 4 | H2-1 (servo header) | 10 Ω (R46) | PWM servo, `T:132` IO4, optional LiDAR RX jumper | Lose the PWM servo port and the LiDAR jumper option |
 
-P3 also carries 3V3 (pin 2) and GND (pin 3), so one 7-pin lead plus H2 covers it. The encoder clamp zeners D4–D7 are
+On this rover these four pins are on a loose 1 × 6 plug whose order is not recorded ⚠️ ([motor card](motor-card.md#wiring)).
+The project firmware from 2026-12-22 holds all four low and ignores `T:132` (`REAR_BRIDGE_PINS`); it does not drive the
+rear motors yet. P3 also carries 3V3 (pin 2) and GND (pin 3), so one 7-pin lead plus H2 covers it. The encoder clamp zeners D4–D7 are
 not fitted, so nothing loads 16/27 except the firmware's optional pull-ups.
 
 **Two-pin drive.** The TB6612 truth table ([datasheet](../../../hardware/datasheets/TB6612FNG_Toshiba.pdf) p. 4) gives,
