@@ -310,6 +310,7 @@ end of `setup()`).
 |---|---|
 | `firmware/wave_rover/sched.h` | Loop task table runner and timings |
 | `firmware/wave_rover/i2c_fast.h` | The IMU read at 400 kHz on a 100 kHz bus |
+| `firmware/wave_rover/serial_link.h`, `baud_trial.h` | The serial line's speed, `T:163` ([serial link](../communication/serial-link.md)); `baud_trial.h` is plain C++ with PC checks |
 | `firmware/wave_rover/rover_log.h`, `log_ring.h` | Event log; the ring is plain C++ and tested on the PC (`python firmware/host_tests/run.py`) |
 | `firmware/wave_rover/crash_box.h` | Black box, reset reason, core-dump summary, crash records |
 | `firmware/wave_rover/guard.h` | Motor guard |

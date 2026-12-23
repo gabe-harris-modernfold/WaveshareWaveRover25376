@@ -404,6 +404,38 @@ def feedback_continuous(on: bool) -> Cmd:
     return {"T": 131, "cmd": 1 if on else 0}
 
 
+def imu_stream(ms: int) -> Cmd:
+    """Project firmware from 2026-12-23: push a T:1002 IMU frame on serial for every new sample, no closer than ms
+    (10..60000; 0 = off). Each frame carries "ms", the board's millis() when the sample was taken. The T:1001 stream
+    is left as it is. The line's speed sets how many fit: 34 a second at 115200 baud, 75 at 230400 and 89 (every
+    sample) at 921600, measured on the unit as frames queued (serial_baud() changes the speed)."""
+    ms = int(ms)
+    if ms < 0 or ms > 60000:
+        raise ValueError("imu stream interval must be 0 (off) or 10..60000 ms")
+    return {"T": 131, "imu": ms}
+
+
+SERIAL_BAUDS = (115200, 230400, 460800, 500000, 576000, 921600, 1000000, 1500000, 2000000)
+SERIAL_BOOT_BAUD = 115200
+
+
+def serial_baud(baud: int | None = None, trial_ms: int | None = None) -> Cmd:
+    """Project firmware from 2026-12-23: report the serial line's speed (no arguments), or ask for another one.
+    The board answers T:1022 at the present speed and then switches. A speed above 115200 has to carry one JSON
+    line within trial_ms (default 3000) or the board returns to the speed it had; every boot starts at 115200.
+    SerialTransport.set_baud() does the whole exchange."""
+    cmd: Cmd = {"T": 163}
+    if baud is not None:
+        if int(baud) not in SERIAL_BAUDS:
+            raise ValueError(f"baud must be one of {SERIAL_BAUDS}, got {baud}")
+        cmd["baud"] = int(baud)
+        if trial_ms is not None:
+            if not 300 <= int(trial_ms) <= 30000:
+                raise ValueError("trial_ms must be 300..30000")
+            cmd["trial"] = int(trial_ms)
+    return cmd
+
+
 def echo(on: bool) -> Cmd:
     return {"T": 143, "cmd": 1 if on else 0}
 

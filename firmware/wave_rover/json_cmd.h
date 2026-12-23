@@ -66,6 +66,10 @@
 // {"T":1021,"ok":1,"boot":{"n":3,"reason":"panic"},"dump":{"size":13000,"seen":1},"recs":[{"n":1,"reason":"panic",...}]}
 #define FEEDBACK_CRASH 1021
 
+// The serial line's speed (project addition, see serial_link.h)
+// {"T":1022,"baud":921600,"was":115200,"trial":3000,"boot":115200,"rates":[115200,230400,...]}
+#define FEEDBACK_SERIAL_LINK 1022
+
 
 
 // ---===< EoAT type settings. >===---
@@ -154,6 +158,7 @@
 
 // off: {"T":131,"cmd":0} [default]
 // 	on: {"T":131,"cmd":1}
+// project: {"T":131,"imu":10} also pushes a T:1002 IMU frame every 10 ms (0: off), see ugv_advance.h
 #define CMD_BASE_FEEDBACK_FLOW   131
 
 // set the extra delay time(ms) for feedback info
@@ -481,6 +486,10 @@
 // Crash records and test crashes (project addition, see crash_box.h and diag.h)
 // {"T":162}  {"T":162,"n":3}  {"T":162,"clr":1,"dump":1}  {"T":162,"nonce":1}  {"T":162,"test":"panic","sure":1}
 #define CMD_CRASH 162
+
+// The serial line's speed, for a host on the UART (project addition, see serial_link.h)
+// {"T":163}  {"T":163,"baud":921600}  {"T":163,"baud":921600,"trial":1000}  {"T":163,"baud":115200}
+#define CMD_SERIAL_LINK 163
 
 
 // append a new step at the end of the mission, using the step input.

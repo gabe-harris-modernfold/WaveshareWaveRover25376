@@ -6,7 +6,7 @@ Vendor procedure and the factory image: [docs/subsystems/firmware/README.md](../
 | Path | What |
 |---|---|
 | `wave_rover/` | Working copy of the vendor v0.9 sketch (`wave_rover.ino`). **Edit this one.** `reference/vendor-code/` stays pristine |
-| `tools/` | `setup`, `build`, `flash`, `ota`, `monitor`, `backup`, `restore` scripts (PowerShell); `ota.py` updates over Wi-Fi ; `crash.py` reads the event log, health and crash records; `perf_probe.py` times commands over Wi-Fi |
+| `tools/` | `setup`, `build`, `flash`, `ota`, `monitor`, `backup`, `restore` scripts (PowerShell); `ota.py` updates over Wi-Fi ; `crash.py` reads the event log, health and crash records; `perf_probe.py` times commands over Wi-Fi; `serial_probe.py` times the serial line at 115200 and a faster speed |
 | `host_tests/` | PC tests of firmware code that is plain C++ (`python firmware/host_tests/run.py`; needs g++, clang++ or MSVC) |
 | `libraries.txt` | Library Manager libraries and versions |
 | `.arduino/` | Local ESP32 core 2.0.11 and libraries (git-ignored, created by `setup.ps1`) |

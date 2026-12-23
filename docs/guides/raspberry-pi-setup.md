@@ -66,6 +66,24 @@ sudo usermod -aG dialout $USER && sudo reboot
 
 Don't connect USB-C #1 (ESP32 USB) to anything while the Zero uses the header UART: both drive the ESP32's RX.
 
+**Faster line (project firmware from 2026-12-23).** The board boots at 115200 baud, where one IMU frame takes 17 ms.
+The bridge asks for 921600 after opening the port, and has the board push every IMU sample instead of polling:
+
+```bash
+~/rover/bin/python firmware/tools/serial_probe.py --port /dev/ttyAMA0 --baud 921600   # times both speeds, reads only
+```
+
+```python
+link = SerialTransport("/dev/ttyAMA0")
+link.fast_link(921600)                    # echo off, 921600 at both ends; returns the speed in force
+link.send(commands.imu_stream(10))        # a T:1002 frame per IMU sample, with its sample time
+```
+
+This needs the PL011 (`dtoverlay=disable-bt` above): the mini-UART's speed follows the core clock. If the port or the
+wire cannot do the speed, the board returns to 115200 by itself after 3 s. After the ESP32 restarts it is at 115200
+again, so the bridge calls `fast_link()` again. Not yet run on a Pi ⚠️; details in
+[serial link](../subsystems/communication/serial-link.md).
+
 ## 6. Wi-Fi
 
 - 2.4 GHz only: put the robot's network on a 2.4 GHz SSID (or a dual-band AP with a 2.4 GHz band).
@@ -113,6 +131,7 @@ timestamped on the Zero.
 - [ ] Zero 2 WH (or header soldered); fits on the header-side standoffs
 - [ ] Rover switch ON → Zero boots from the header 5 V (nothing on PWR IN)
 - [ ] `enable_uart=1`, `dtoverlay=disable-bt`, console off; `{"T":130}` returns `T:1001` on `/dev/serial0`
+- [ ] `serial_probe.py --port /dev/ttyAMA0 --baud 921600` reaches 921600 and counts about 89 pushed IMU frames a second
 - [ ] `i2c-1` left disabled
 - [ ] LiDAR on OTG → `/dev/lidar`
 - [ ] Wi-Fi power save off; signal checked across the work area; static IP / mDNS

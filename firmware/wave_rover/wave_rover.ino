@@ -51,6 +51,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // Event log in RTC memory, kept over a reset, {"T":161} (project addition).
 #include "rover_log.h"
 
+// The serial line's speed, {"T":163}: a faster line for a host on the UART (project addition).
+#include "serial_link.h"
+
 // I2C bus scan, {"T":145} (project addition).
 #include "i2c_scan.h"
 
@@ -181,6 +184,9 @@ void eyesLoop() {
 }
 
 void feedbackLoop() {
+  if (imuStreamMs) {
+    imuStream();          // project: pushed IMU frames first, they are the ones that age (ugv_advance.h)
+  }
   if (baseFeedbackFlow) {
     baseInfoStream();
   }
@@ -203,7 +209,7 @@ LoopTask loopTasks[] = {
   {"time",    ntpTick,        250},   // starts SNTP once the STA link is up (ntp_time.h)
   {"ota",     otaLoop,        100},   // accepts a build on trial, or rolls it back (ota_update.h)
   {"speech",  speechLoop,     0},     // feeds queued text to the speech module (speech.h)
-  {"feedbk",  feedbackLoop,   0},     // the {"T":131} stream of T:1001 frames
+  {"feedbk",  feedbackLoop,   0},     // the {"T":131} streams: T:1001 frames, pushed IMU frames
   {"hbeat",   heartBeatCtrl,  0},
   {"power",   powerLoop,      1000},  // battery and temperature (diag.h)
   {"diag",    diagTick,       1000},  // black box, low heap / low battery warnings (diag.h)

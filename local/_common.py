@@ -25,7 +25,16 @@ def add_transport_args(p: argparse.ArgumentParser) -> None:
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--serial", metavar="PORT", help="e.g. COM5 or /dev/ttyAMA0")
     g.add_argument("--http", metavar="HOST", help="e.g. 192.168.4.1")
+    p.add_argument("--fast-baud", type=int, metavar="BAUD",
+                   help="with --serial: ask the board for a faster line, e.g. 921600 (project firmware 2026-12-23)")
 
 
 def make_transport(args):
-    return SerialTransport(args.serial) if args.serial else HttpTransport(args.http)
+    if not args.serial:
+        return HttpTransport(args.http)
+    link = SerialTransport(args.serial)
+    if getattr(args, "fast_baud", None):
+        got = link.fast_link(args.fast_baud)
+        if got != args.fast_baud:
+            print(f"serial line stayed at {got} baud (asked for {args.fast_baud})", file=sys.stderr)
+    return link

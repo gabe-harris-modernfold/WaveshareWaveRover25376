@@ -87,6 +87,12 @@ void jsonCmdDispatch(){
 	case CMD_BASE_FEEDBACK:
 												baseInfoFeedback();break;
 	case CMD_BASE_FEEDBACK_FLOW:
+												// project: "imu" sets the pushed IMU frames (ugv_advance.h); a command with
+												// "imu" and no "cmd" leaves the T:1001 stream as it is.
+												if (jsonCmdReceive.containsKey("imu")) {
+													imuStreamSet(jsonCmdReceive["imu"] | 0L);
+													if (!jsonCmdReceive.containsKey("cmd")) { break; }
+												}
 												setBaseInfoFeedbackMode(
 												jsonCmdReceive["cmd"]);break;
 	case CMD_FEEDBACK_FLOW_INTERVAL:
@@ -124,6 +130,8 @@ void jsonCmdDispatch(){
 												logCmd(jsonCmdReceive);break;
 	case CMD_CRASH:
 												crashCmd(jsonCmdReceive);break;
+	case CMD_SERIAL_LINK:
+												serBaudCmd(jsonCmdReceive);break;
 	case CMD_TOF_FRAME:
 												tofFrameFeedback();break;
 	case CMD_EYES_EMOTE:
@@ -593,9 +601,11 @@ void serialCtrl() {
     serLine = (char*)malloc(SER_LINE_MAX);
     if (!serLine) { return; }
   }
+  serBaudTick();              // project: a trial speed nobody answered at ends here (serial_link.h)
   uint16_t budget = SER_BUDGET;
   while (budget-- && Serial.available() > 0) {
     char receivedChar = Serial.read();
+    serBaudByte((uint8_t)receivedChar);
     if (receivedChar != '\n') {
       if (serSkip) { continue; }
       if (serLen >= SER_LINE_MAX - 1) {
@@ -618,6 +628,7 @@ void serialCtrl() {
 
     DeserializationError err = deserializeJson(jsonCmdReceive, (const char*)serLine, (size_t)n);
     if (err == DeserializationError::Ok) {
+      baudTrialGood(serBaud, millis());   // project: the line's speed works (baud_trial.h)
       if (InfoPrint == 1 && uartCmdEcho) {
         Serial.write((const uint8_t*)serLine, n);
         Serial.write('\n');

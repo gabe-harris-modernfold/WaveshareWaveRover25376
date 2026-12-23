@@ -49,21 +49,36 @@ class WaveRoverNode(Node):
             deadband=p("deadband", 0.02).value,
         )
         imu_hz = p("imu_poll_hz", 20.0).value
+        # Project firmware from 2026-12-23 (docs/subsystems/communication/serial-link.md). Both off by default.
+        self.fast_baud = int(p("fast_baud", 0).value)            # e.g. 921600; 0 = stay at baud
+        self.imu_stream_ms = int(p("imu_stream_ms", 0).value)    # e.g. 10: the board pushes every IMU sample; 0 = poll
 
-        self.rover = Rover(SerialTransport(port, baud), keepalive_hz=p("keepalive_hz", 5.0).value, kinematics=kin)
+        self.link = SerialTransport(port, baud)
+        self.rover = Rover(self.link, keepalive_hz=p("keepalive_hz", 5.0).value, kinematics=kin)
+        self._last_rx = time.monotonic()
         self.rover.add_listener(self._on_feedback)
-        self.rover.send(c.echo(False))
-        self.rover.send(c.feedback_continuous(True))
+        self._setup_link()
 
         self.pub_imu = self.create_publisher(Imu, "imu/data", 10)
         self.pub_bat = self.create_publisher(BatteryState, "battery_state", 10)
         self.pub_raw = self.create_publisher(String, "wave_rover/raw", 50)
         self.create_subscription(Twist, "cmd_vel", self._on_cmd_vel, 10)
-        self.create_timer(1.0 / imu_hz, lambda: self.rover.send(c.imu_request()))
+        if not self.imu_stream_ms:
+            self.create_timer(1.0 / imu_hz, lambda: self.rover.send(c.imu_request()))
         self.create_timer(0.1, self._watchdog)
         self._last_cmd = 0.0
         self._moving = False
-        self.get_logger().info(f"WAVE ROVER on {port} @ {baud}")
+        self.get_logger().info(f"WAVE ROVER on {port} @ {self.link.baud}")
+
+    def _setup_link(self):
+        """Echo off, streams on, and the fast speed when asked for. Run again when the board falls silent: it boots
+        at 115200 baud with the streams off."""
+        if self.fast_baud:
+            self.link.fast_link(self.fast_baud)
+        self.rover.send(c.echo(False))
+        self.rover.send(c.feedback_continuous(True))
+        if self.imu_stream_ms:
+            self.rover.send(c.imu_stream(self.imu_stream_ms))
 
     def _on_cmd_vel(self, msg: Twist):
         self._last_cmd = time.monotonic()
@@ -74,10 +89,16 @@ class WaveRoverNode(Node):
         if self._moving and time.monotonic() - self._last_cmd > self.cmd_timeout:
             self._moving = False
             self.rover.stop()
+        if (self.fast_baud or self.imu_stream_ms) and time.monotonic() - self._last_rx > 2.0:
+            self._last_rx = time.monotonic()
+            self.get_logger().warn("no frames from the board for 2 s: setting the serial link up again")
+            self._setup_link()
 
     def _on_feedback(self, msg: dict):
         self.pub_raw.publish(String(data=json.dumps(msg)))
         t = msg.get("T")
+        if t is not None:
+            self._last_rx = time.monotonic()
         if t == 1001 and "v" in msg:
             b = BatteryState()
             b.header.stamp = self.get_clock().now().to_msg()

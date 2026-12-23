@@ -37,6 +37,8 @@ uint32_t imuRetryAt = 0;
 uint32_t imuLastUs = 0;
 bool imuLastValid = false;
 bool imuMagnTurn = false;
+uint32_t imuSeq = 0;             // good samples so far; the pushed IMU frames send each one once (ugv_advance.h)
+uint32_t imuSampleMs = 0;        // millis() of the newest sample
 
 void updateIMUData() {
 	if (imuOff || (int32_t)(millis() - imuWakeAt) < 0) { imuLastValid = false; return; }
@@ -78,6 +80,8 @@ void updateIMUData() {
 	if (got == 0) { return; }
 	imuLastUs = nowUs;
 	imuLastValid = true;
+	imuSeq++;
+	imuSampleMs = millis();
 
 	ax = stAccelRawData.X;
 	ay = stAccelRawData.Y;
@@ -130,7 +134,9 @@ void imuCalibration() {
 }
 
 
-void getIMUData() {
+// project: split in two. imuInfoBuild() fills the T:1002 frame; getIMUData() is the {"T":126} command. The pushed
+// frames of {"T":131,"imu":...} use the same builder (ugv_advance.h).
+void imuInfoBuild() {
 	jsonInfoHttp.clear();
 	jsonInfoHttp["T"] = FEEDBACK_IMU_DATA;
 
@@ -154,7 +160,10 @@ void getIMUData() {
 	// temperature, so match that, and add the QMI8658 chip temperature as imu_temp.
 	jsonInfoHttp["temp"] = espTempC;
 	jsonInfoHttp["imu_temp"] = imuTempGet();
+}
 
+void getIMUData() {
+	imuInfoBuild();
 	projReply(jsonInfoHttp);   // project: serialised once, for serial and the HTTP body (proj_reply.h)
 }
 

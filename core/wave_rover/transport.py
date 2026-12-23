@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import queue
 import selectors
 import socket
 import threading
@@ -11,57 +12,208 @@ import time
 import urllib.parse
 from typing import Callable, Optional
 
+from . import commands
 from .commands import Cmd, encode
 
 FeedbackHandler = Callable[[dict], None]
 
 
 class SerialTransport:
-    """Newline-delimited JSON over UART or USB at 115200 baud."""
+    """Newline-delimited JSON over UART or USB. The board starts at 115200 baud on every boot.
 
-    def __init__(self, port: str, baud: int = 115200, timeout: float = 0.1, reset: bool = True):
+    The reader takes whatever has arrived in one read and splits it into lines (a read per byte, as readline()
+    does, costs a Pi Zero most of a core once the board streams at 921600 baud).
+
+    For a fast link (project firmware from 2026-12-23, see docs/subsystems/communication/serial-link.md):
+
+        link = SerialTransport("/dev/ttyAMA0")
+        link.start_reader(on_frame)
+        link.fast_link(921600)            # echo off, then 921600 baud if board and port can do it
+        link.send(imu_stream(10))         # the board pushes T:1002 frames, no polling
+
+    request() sends a command and returns its reply; set_baud() changes the speed at both ends and comes back to a
+    working line if that fails; find_baud() finds the speed of a board that was left at another one (this program
+    restarted, or the board did). last_rtt is the newest request()'s round trip, seconds.
+
+    ser: an already-open pyserial-like port, used instead of opening `port` (the tests pass a fake board)."""
+
+    MAX_LINE = 65536                      # bytes without a line end before they are thrown away (a wrong speed)
+    FIND_ORDER = (921600, 460800, 230400, 1000000)   # after the port's own speed and 115200
+
+    def __init__(self, port: Optional[str], baud: int = 115200, timeout: float = 0.1, reset: bool = True, ser=None):
         """reset=False opens the port with DTR and RTS low, so a USB-serial ESP32 board is not reset by the opening
         (it carries on as it was, without a boot)."""
-        import serial  # pyserial
-
-        if reset:
-            self._ser = serial.Serial(port, baud, timeout=timeout)
+        if ser is not None:
+            self._ser = ser
         else:
-            self._ser = serial.Serial()
-            self._ser.port, self._ser.baudrate, self._ser.timeout = port, baud, timeout
-            self._ser.dtr = self._ser.rts = False
-            self._ser.open()
-        self._lock = threading.Lock()
+            import serial  # pyserial
+
+            if reset:
+                self._ser = serial.Serial(port, baud, timeout=timeout)
+            else:
+                self._ser = serial.Serial()
+                self._ser.port, self._ser.baudrate, self._ser.timeout = port, baud, timeout
+                self._ser.dtr = self._ser.rts = False
+                self._ser.open()
+        self.baud = int(self._ser.baudrate)
+        self._lock = threading.Lock()                 # writes
+        self._io = threading.Lock()                   # reads, and the port's speed
+        self._io_wanted = threading.Event()           # a change of speed is waiting: the reader lets it in
+        self._buf = bytearray()
+        self._handler: Optional[FeedbackHandler] = None
+        self._waiters: list = []                      # (reply T, queue) of the request() calls in flight
+        self._wlock = threading.Lock()
         self._reader: Optional[threading.Thread] = None
         self._running = False
+        self.last_rtt: Optional[float] = None
+        self.rx_lines = 0
 
     def send(self, cmd: Cmd) -> None:
         line = (encode(cmd) + "\n").encode()
         with self._lock:
             self._ser.write(line)
 
+    def _pump(self) -> None:
+        """Read what has arrived (waiting at most the port's timeout for the first byte) and hand out whole lines."""
+        with self._io:
+            chunk = self._ser.read(max(1, self._ser.in_waiting))
+            if not chunk:
+                return
+            self._buf += chunk
+            if b"\n" not in chunk:
+                if len(self._buf) > self.MAX_LINE:
+                    self._buf.clear()
+                return
+            *lines, rest = self._buf.split(b"\n")
+            self._buf = bytearray(rest)
+        for raw in lines:
+            text = raw.decode(errors="replace").strip()
+            if not text:
+                continue
+            try:
+                msg = json.loads(text)
+                if not isinstance(msg, dict):
+                    msg = {"raw": text}
+            except json.JSONDecodeError:
+                msg = {"raw": text}
+            self.rx_lines += 1
+            with self._wlock:
+                hit = [q for want, q in self._waiters if want == msg.get("T")]
+            for q in hit:
+                q.put(msg)
+            if self._handler:
+                self._handler(msg)
+
     def start_reader(self, handler: FeedbackHandler) -> None:
         """Call handler(dict) for every JSON line received; non-JSON lines arrive as {"raw": line}."""
+        self._handler = handler
         self._running = True
 
         def loop() -> None:
             while self._running:
-                raw = self._ser.readline()
-                if not raw:
+                if self._io_wanted.is_set():          # or this loop takes the lock again before the other gets it
+                    time.sleep(0.001)
                     continue
-                text = raw.decode(errors="replace").strip()
-                if not text:
-                    continue
-                try:
-                    msg = json.loads(text)
-                    if not isinstance(msg, dict):
-                        msg = {"raw": text}
-                except json.JSONDecodeError:
-                    msg = {"raw": text}
-                handler(msg)
+                self._pump()
 
         self._reader = threading.Thread(target=loop, daemon=True)
         self._reader.start()
+
+    def request(self, cmd: Cmd, reply_t: int, timeout: float = 0.5) -> Optional[dict]:
+        """Send cmd and return the first frame with "T" == reply_t, or None after timeout seconds. Works with the
+        reader running (it hands the frame over; the handler still gets it too) and without it."""
+        q: queue.Queue = queue.Queue()
+        entry = (reply_t, q)
+        with self._wlock:
+            self._waiters.append(entry)
+        try:
+            reader = self._reader
+            own = reader is None or not reader.is_alive() or threading.current_thread() is reader
+            t0 = time.perf_counter()
+            self.send(cmd)
+            deadline = time.monotonic() + timeout
+            while True:
+                left = deadline - time.monotonic()
+                try:
+                    msg = q.get_nowait() if own else q.get(timeout=max(0.0, left))
+                    self.last_rtt = time.perf_counter() - t0
+                    return msg
+                except queue.Empty:
+                    if not own or left <= 0:
+                        return None
+                    self._pump()
+        finally:
+            with self._wlock:
+                self._waiters.remove(entry)
+
+    def _port_baud(self, baud: int) -> None:
+        self._io_wanted.set()
+        try:
+            with self._io:
+                self._ser.baudrate = baud
+                self._ser.reset_input_buffer()
+                self._buf.clear()
+        finally:
+            self._io_wanted.clear()
+        self.baud = baud
+
+    def set_baud(self, baud: int, trial_ms: int = 3000) -> bool:
+        """Move board and port to another speed. True: both are there and a command got through. False: the line is
+        back at a speed that works (the board returns by itself when its trial ends, which this waits for), or the
+        firmware has no {"T":163}."""
+        if baud == self.baud:
+            return True
+        ask = commands.serial_baud(baud, trial_ms if baud != commands.SERIAL_BOOT_BAUD else None)
+        reply = self.request(ask, 1022)
+        if not reply or reply.get("baud") != baud:
+            return False
+        end = time.monotonic() + trial_ms / 1000.0
+        try:
+            self._port_baud(baud)
+            for _ in range(3):
+                check = self.request(commands.serial_baud(), 1022, timeout=0.3)
+                if check and check.get("baud") == baud:
+                    return True
+        except (ValueError, OSError):
+            pass                                                 # this port cannot be set to that speed
+        self._port_baud(int(reply.get("was", commands.SERIAL_BOOT_BAUD)))
+        time.sleep(max(0.0, end - time.monotonic()) + 0.2)      # the board's trial runs out
+        self.find_baud()
+        return False
+
+    def find_baud(self, rates: Optional[tuple] = None, timeout: float = 0.2) -> Optional[int]:
+        """Find the speed the board is at and set the port to it: the port's own speed first, then 115200, then
+        rates. None: no answer at any (the port is put back as it was). Two rounds, because bytes sent at a wrong
+        speed are what makes a board at a fast speed return to 115200, possibly after 115200 was tried."""
+        start = self.baud
+        order = []
+        for b in (start, commands.SERIAL_BOOT_BAUD) + tuple(rates or self.FIND_ORDER):
+            if b not in order:
+                order.append(b)
+        for _ in range(2):
+            for b in order:
+                if b != self.baud:
+                    self._port_baud(b)
+                for _ in range(2):
+                    if self.request(commands.serial_baud(), 1022, timeout=timeout):
+                        return b
+        self._port_baud(start)
+        return None
+
+    def fast_link(self, baud: int = 921600, echo: bool = False, trial_ms: int = 3000) -> int:
+        """Set the line up for a host that talks a lot: command echo off (the board repeats every command line by
+        default) and `baud` at both ends. Returns the speed in force, which is the old one when the firmware, the
+        port or the wire cannot do `baud`. Call it again after the board restarts (it boots at 115200)."""
+        if self.request(commands.serial_baud(), 1022) is None:
+            if self.request(commands.feedback_request(), 1001) is not None:
+                return self.baud                                 # a firmware without {"T":163}
+            if self.find_baud() is None:
+                return self.baud
+        if not echo:
+            self.send(commands.echo(False))
+        if baud != self.baud:
+            self.set_baud(baud, trial_ms)
+        return self.baud
 
     def close(self) -> None:
         self._running = False

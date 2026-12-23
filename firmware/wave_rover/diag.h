@@ -140,6 +140,12 @@ void diagCmd(JsonDocument& cmd) {
   ser["ovf"] = serOvf;
   ser["drop"] = serDropped;
   ser["fb"] = fbSent;
+  ser["baud"] = serBaud.baud;
+  if (serBaud.trial) { ser["trial"] = baudTrialLeft(serBaud, millis()); }
+  if (imuStreamMs || imuFbSent) {
+    ser["imu"] = imuFbSent;
+    ser["imu_skip"] = imuFbSkipped;
+  }
   JsonObject cm = doc["cmd"].to<JsonObject>();
   for (uint8_t s = SRC_SERIAL; s < SRC_N; s++) { cm[SRC_NAME[s]] = cmdCount[s]; }
   cm["bad_http"] = httpBad;

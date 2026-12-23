@@ -157,6 +157,7 @@ void sensorStreamConfig(JsonDocument& cmd) {
   for (uint8_t s = 0; s < SP_N; s++) { doc[SP_KEY[s]] = sp[s].interval; }
   doc["fb"] = baseFeedbackFlow ? 1 : 0;
   doc["fbms"] = feedbackFlowExtraDelay;
+  if (imuStreamMs) { doc["imums"] = imuStreamMs; }
   JsonArray pres = doc["present"].to<JsonArray>();
   for (uint8_t s = 0; s < SP_N; s++) { if (i2cPresent(SP_ADDR[s])) { pres.add(SP_KEY[s]); } }
   bool anyOff = false;

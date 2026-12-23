@@ -430,23 +430,36 @@ void baseInfoFeedback() {
 	projReply(jsonInfoHttp);
 }
 
-// The stream never blocks loop(): a frame is only queued when the serial transmit buffer is (nearly) empty, so the
-// frames still follow each other as fast as the 115200 baud line carries them, and replies and log lines find room
-// in between. The vendor code wrote every frame with a blocking print, which is what set the pace of loop().
+// The streams never block loop(): a frame is only queued when the serial transmit buffer is (nearly) empty, so the
+// frames still follow each other as fast as the line carries them, and replies and log lines find room in between.
+// The vendor code wrote every frame with a blocking print, which is what set the pace of loop().
+//
+// project, 2026-12-23, for a host on a faster line ({"T":163}, serial_link.h):
+//   "nearly empty" is what the line sends in about 5 ms (64 bytes at 115200 baud, as before; 460 at 921600).
+//   The T:1001 stream sends no faster than the IMU is read (IMU_PERIOD_MS): its attitude cannot be newer than
+//     that. At 115200 a frame takes longer than that anyway; at 921600 the stream would otherwise run at several
+//     hundred frames a second of repeated readings and take the time out of loop().
+//   {"T":131,"imu":10} pushes T:1002 IMU frames, one per new sample and no closer than the given ms (10..60000,
+//     0 = off), each with "ms" (the board's millis() when the sample was taken). A host that wants every sample no
+//     longer asks {"T":126} a hundred times a second. A frame the line has no room for is left out (counted), so
+//     what arrives is always fresh. Measured on the unit 2026-12-23 (frames queued a second, nobody reading the
+//     line): 34 at 115200 baud, 75 at 230400, 89 at 921600, which is every sample the loop takes while it streams.
 size_t serIdleRoom = 0;      // Serial.availableForWrite() with nothing queued, taken in setup()
-uint32_t fbSent = 0;         // stream frames sent
+uint32_t fbSent = 0;         // T:1001 stream frames sent
+uint32_t imuFbSent = 0;      // pushed IMU frames sent
+uint32_t imuFbSkipped = 0;   // samples not sent because the line was still busy
+uint16_t imuStreamMs = 0;    // 0 = off
+uint32_t imuStreamSeq = 0;   // imuSeq of the sample sent last
 #define FB_QUEUE_MAX 64
+#define IMU_STREAM_MAX_MS 60000L
 
-void baseInfoStream() {
-	static unsigned long last_feedback_time;
-	if (millis() - last_feedback_time < feedbackFlowExtraDelay) {
-		return;
-	}
-	if ((size_t)Serial.availableForWrite() + FB_QUEUE_MAX < serIdleRoom) {
-		return;
-	}
-	last_feedback_time = millis();
-	baseInfoBuild();
+bool streamRoom() {
+	size_t q = serBaud.baud / 2000;
+	if (q < FB_QUEUE_MAX) { q = FB_QUEUE_MAX; }
+	return (size_t)Serial.availableForWrite() + q >= serIdleRoom;
+}
+
+void streamSend() {
 	size_t n = measureJson(jsonInfoHttp);
 	if (n < REPLY_BUF_BYTES) {
 		serializeJson(jsonInfoHttp, replyBuf, REPLY_BUF_BYTES);
@@ -455,7 +468,45 @@ void baseInfoStream() {
 		serializeJson(jsonInfoHttp, Serial);
 	}
 	Serial.write((const uint8_t*)"\r\n", 2);
+}
+
+void baseInfoStream() {
+	static unsigned long last_feedback_time;
+	unsigned long gap = feedbackFlowExtraDelay < IMU_PERIOD_MS ? IMU_PERIOD_MS : feedbackFlowExtraDelay;
+	if (millis() - last_feedback_time < gap) {
+		return;
+	}
+	if (!streamRoom()) {
+		return;
+	}
+	last_feedback_time = millis();
+	baseInfoBuild();
+	streamSend();
 	fbSent++;
+}
+
+void imuStreamSet(long ms) {
+	if (ms <= 0) { imuStreamMs = 0; return; }
+	if (ms < IMU_PERIOD_MS) { ms = IMU_PERIOD_MS; }
+	if (ms > IMU_STREAM_MAX_MS) { ms = IMU_STREAM_MAX_MS; }
+	imuStreamMs = (uint16_t)ms;
+	imuStreamSeq = imuSeq;
+}
+
+void imuStream() {
+	static uint32_t lastMs, skipSeq;
+	if (imuSeq == imuStreamSeq) { return; }                       // nothing new
+	if ((uint32_t)(imuSampleMs - lastMs) + IMU_PERIOD_MS / 2 < imuStreamMs) { return; }
+	if (!streamRoom()) {
+		if (imuSeq != skipSeq) { imuFbSkipped++; skipSeq = imuSeq; }   // each sample that was due counts once
+		return;
+	}
+	imuStreamSeq = imuSeq;
+	lastMs = imuSampleMs;
+	imuInfoBuild();
+	jsonInfoHttp["ms"] = imuSampleMs;
+	streamSend();
+	imuFbSent++;
 }
 
 
