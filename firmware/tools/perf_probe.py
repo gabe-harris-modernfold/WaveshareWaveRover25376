@@ -8,6 +8,11 @@ as the Deck does. Never drives a motor. Prints min / median / p90 / max per comm
 
 --poller switches the background sensor poller on for the run (ToF 200 ms, thermal 200 ms, radar 100 ms, the Deck's
 SCOPE page settings), so T:130 carries the sensor readings, and puts the intervals back as they were at the end.
+
+--i2c 0|1 and --nap 0|1 set two switches of the build of 2026-12-23 before the run, for before/after numbers
+without reflashing: the IMU read at 100 or 400 kHz, and the web server's 1 ms sleep per loop() pass kept (1) or
+dropped (0). They stay as set until the board restarts (boot defaults: --i2c 1 --nap 0). The board line then shows
+what each costs: loop rate, the imu task's time, and the 5 V branch current.
 """
 import argparse
 import http.client
@@ -55,11 +60,17 @@ def ask_retry(host: str, cmd: dict, tries: int = 4):
 SCOPE_POLLER = {"tof": 200, "amg": 200, "rad": 100}
 
 
-def run(host: str, n: int, gap: float, poller: bool = False) -> dict:
+def run(host: str, n: int, gap: float, poller: bool = False, switches: dict = None) -> dict:
     out = {"host": host, "n": n, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "probes": {}}
     ota = ask_retry(host, {"T": 157})
     if ota is None:
         sys.exit(f"no answer from {host}")
+    if switches:
+        got = ask_retry(host, {"T": 160, "tasks": 0, **switches}) or {}
+        if "nap" not in got.get("loop", {}) or "khz" not in got.get("imu", {}):
+            sys.exit("this build has no --i2c / --nap switches (they came with the build of 2026-12-23)")
+        out["switches"] = switches
+    ask_retry(host, {"T": 160, "tasks": 0, "rst": 1})   # the loop and task timings cover this run only
     out["build"] = (ota or {}).get("build")
     out["up_s"] = (ota or {}).get("up")
     before = ask_retry(host, {"T": 152}) or {}
@@ -104,6 +115,11 @@ def _measure(host: str, n: int, gap: float, out: dict, poll) -> dict:
         loop = diag.get("loop", {})
         print(f"board: loop {loop.get('hz')} Hz, longest pass {loop.get('max_ms')} ms, "
               f"heap {diag.get('heap')} (low {diag.get('heap_min')})")
+        if "nap" in loop:
+            imu, pwr = diag.get("imu", {}), diag.get("pwr", {})
+            print(f"       nap {loop.get('nap')}, IMU at {imu.get('khz')} kHz"
+                  f"{' (fell back on its own)' if imu.get('fell') else ''}, {imu.get('err')} IMU read errors, "
+                  f"{pwr.get('ma')} mA at {pwr.get('v')} V")
         for t in diag.get("tasks", []):
             print(f"  {t[0]:8s} runs {t[1]:8d}  avg {t[2]:6d} us  max {t[3]:7d} us")
     return out
@@ -115,9 +131,12 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=100, help="round trips per command")
     ap.add_argument("--gap", type=float, default=0.02, help="pause between commands, s")
     ap.add_argument("--poller", action="store_true", help="sensor poller on for the run (see above)")
+    ap.add_argument("--i2c", type=int, choices=(0, 1), help="IMU read at 100 kHz (0) or 400 kHz (1) from here on")
+    ap.add_argument("--nap", type=int, choices=(0, 1), help="1 ms sleep per loop() pass: kept (1) or dropped (0)")
     ap.add_argument("--out", help="save the numbers as JSON")
     a = ap.parse_args()
-    res = run(a.host, a.n, a.gap, a.poller)
+    switches = {k: v for k, v in (("i2c", a.i2c), ("nap", a.nap)) if v is not None}
+    res = run(a.host, a.n, a.gap, a.poller, switches)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(res, f, indent=1)

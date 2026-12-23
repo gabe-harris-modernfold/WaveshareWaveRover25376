@@ -12,6 +12,17 @@ void cmdDelayMillis(int inputTime) {
 }
 
 
+// project: a motion command ({"T":1}, {"T":11}, {"T":13}) can carry one read, so a host that drives and reads
+// needs one round trip where it needed two: "fb":130 (or 1) answers with the T:1001 frame, as {"T":130} does;
+// "fb":126 with the IMU frame, as {"T":126} does. Without "fb" a motion command answers nothing, as before.
+// The reply is the reading, not a receipt: a {"T":1} whose L or R is not a number is ignored and still answers.
+void motionFeedback() {
+	int fb = jsonCmdReceive["fb"] | 0;
+	if (fb == 1 || fb == CMD_BASE_FEEDBACK) { baseInfoFeedback(); }
+	else if (fb == CMD_GET_IMU_DATA) { getIMUData(); }
+}
+
+
 // The command in jsonCmdReceive, by its T. Called through jsonCmdReceiveHandler() below.
 void jsonCmdDispatch(){
 	bool viaSerial = otaFromSerial;   // project: only a line typed on USB serial may set the update key (ota_update.h)
@@ -29,18 +40,23 @@ void jsonCmdDispatch(){
 														jsonCmdReceive["L"],
 														jsonCmdReceive["R"]);
 													}
-												} break;
+												}
+												motionFeedback();
+												break;
 	case CMD_PWM_INPUT:		usePIDCompute = false;
 												heartbeatStopFlag = false;
 												lastCmdRecvTime = millis();
 												leftCtrl(jsonCmdReceive["L"]);
 												rightCtrl(jsonCmdReceive["R"]);
+												motionFeedback();
 												break;
 	case CMD_ROS_CTRL:		rosCtrl(
 												jsonCmdReceive["X"],
 												jsonCmdReceive["Z"]);
 												heartbeatStopFlag = false;
-												lastCmdRecvTime = millis();break;
+												lastCmdRecvTime = millis();
+												motionFeedback();
+												break;
 	case CMD_SET_MOTOR_PID:
 												setPID(
 												jsonCmdReceive["P"],

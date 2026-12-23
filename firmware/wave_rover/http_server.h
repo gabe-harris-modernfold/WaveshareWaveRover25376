@@ -140,12 +140,22 @@ void webCtrlServer(){
   otaRegister(server);   // project: POST /update, firmware over Wi-Fi (ota_update.h)
 
   // Start server
+  server.enableDelay(loopNap);   // project: no 1 ms sleep per loop() pass, see loopNapSet() below
   server.begin();
   Serial.println("Server Starts.");
 }
 
 void initHttpWebServer(){
   webCtrlServer();
+}
+
+// project: WebServer::handleClient() sleeps 1 ms whenever no client is waiting (its _nullDelay, on by default).
+// That sleep was most of a loop() pass: 0.73 of 1.19 ms on average (2026-12-22). It is off from boot
+// (webCtrlServer() below); {"T":160,"nap":1} puts it back for this boot (diag.h). Measured 2026-12-23: about 7350
+// passes a second idle against 930, and no difference in current that could be seen (187 mA either way).
+void loopNapSet(bool on) {
+  loopNap = on;
+  server.enableDelay(on);
 }
 
 // project: one pass of the web server, from the loop table (wave_rover.ino).

@@ -76,6 +76,55 @@ Round trips of one command per HTTP connection from the PC (100 each, ms; `firmw
 
 "Before" is build `b55f98e-pins-nosleep`, measured the same evening on the same network.
 
+### Loop speed switches (2026-12-23)
+
+Measured on the unit on 2026-12-23 (parked, on battery at 11.7–11.8 V, home Wi-Fi at −49 dBm, sensor poller off;
+`firmware/backups/perf-1223-*.json`). Both switches are set with `T:160`, last until the board restarts, and are
+reported in `T:1019` (`imu.khz`, `loop.nap`).
+
+**IMU read at 400 kHz** (`i2c_fast.h`, on at boot). The bus stays at 100 kHz; only the IMU task raises the clock
+for its own read and puts 100 kHz back, as the OLED library already does around every redraw. The QMI8658C and the
+AK09918C are rated for it (`hardware/datasheets/QMI8658C_QST.pdf` p. 23: fSCL 400 kHz;
+`AK09918C_AKM.pdf` p. 7: Standard and Fast mode). If the IMU fails 5 reads in a row at 400 kHz the firmware goes
+back to 100 kHz by itself, logs it and sets `imu.fell`; `{"T":160,"i2c":0}` switches it off by hand. The INA219 and
+every P1 sensor are still read at 100 kHz: the P1 modules are not known to work faster, and the battery read is
+3 ms once a second.
+
+**The 1 ms nap** (`{"T":160,"nap":0}`, kept at boot). `WebServer::handleClient()` in core 2.0.11 sleeps 1 ms in
+every pass with no client waiting, which is most of an idle pass. `nap:0` drops it; core 1 then never idles.
+
+| | IMU at 100 kHz, nap on | IMU at 400 kHz, nap on (boot default) | IMU at 400 kHz, nap off |
+|---|---|---|---|
+| `imu` task, average / longest | 2.92 / 3.80 ms | 1.04 / 1.55 ms | 1.04 / 1.58 ms |
+| `loop()` passes a second, during the probe's 30 requests a second | 1308 | 1591 | 6167 |
+| `loop()` passes a second, idle | n/a | about 930 | about 7350 |
+| `http` task, average | 506 µs | 464 µs | 58 µs |
+| IMU read errors | 0 | 0 | 0 |
+| `T:130` round trip, min / median / p90 (100 each) | 14.4 / 28.3 / 91.8 ms | 14.7 / 27.5 / 39.7 ms | 14.8 / 27.3 / 44.3 ms |
+
+- **400 kHz is sound.** 14,545 samples with 0 bus errors, 0 skipped samples and 0 magnetometer errors; 400 `T:126`
+  reads with the rover parked: no gyro value over 1.3 dps on any axis, so sample locking still holds.
+- **The nap costs no current that can be seen.** Six alternating 18 s blocks, 42 readings of `pwr.ma` each way:
+  187.1 mA with the nap, 188.2 mA without, against a spread of 16–34 mA within a block (the eyes and the radio).
+  Any difference is under about 10 mA. The ESP32 die temperature reading went from 174 °F to 178 °F over those two
+  minutes in both settings alike (the sensor is uncalibrated). Not run for longer than two minutes ⚠️.
+- **Neither changes a Wi-Fi round trip.** The fastest is 14 ms in all three columns and the median follows the
+  network that day (27–33 ms; 19–22 ms the evening before). A round trip is one TCP connection per command; the
+  loop is 1 ms of it at most. The p90 column is the network too, not the switches.
+
+```
+python firmware/tools/perf_probe.py --host <rover> --i2c 0 --nap 1   # as the build of 2026-12-22
+python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 1   # the boot default
+python firmware/tools/perf_probe.py --host <rover> --i2c 1 --nap 0   # loop flat out
+```
+
+**One round trip for drive and read.** A motion command with `"fb":130` or `"fb":126` answers with the `T:1001` or
+`T:1002` frame ([command set](../communication/json-command-set.md)). Checked on the unit with zero-power commands
+only (`{"T":1,"L":0,"R":0,"fb":126}`; T:1, T:11 and T:13; the wheels were not driven): the frame comes back, and
+the round trip is the same as the read alone (100 each: 29.0 ms median with `fb:126`, 30.0 ms for `T:126`, 32.0 ms
+for a plain `T:1`). So a host that drives and reads halves its traffic. The Deck uses it
+([guide](../../guides/rover-deck.md#the-link-one-writer-motion-first)).
+
 ### IMU: sample locking
 
 The QMI8658C updates its data registers at 896.8 Hz. The vendor code read each axis as its own transfer, so now and
@@ -249,10 +298,11 @@ end of `setup()`).
 | File | What |
 |---|---|
 | `firmware/wave_rover/sched.h` | Loop task table runner and timings |
+| `firmware/wave_rover/i2c_fast.h` | The IMU read at 400 kHz on a 100 kHz bus |
 | `firmware/wave_rover/rover_log.h`, `log_ring.h` | Event log; the ring is plain C++ and tested on the PC (`python firmware/host_tests/run.py`) |
 | `firmware/wave_rover/crash_box.h` | Black box, reset reason, core-dump summary, crash records |
 | `firmware/wave_rover/guard.h` | Motor guard |
 | `firmware/wave_rover/diag.h` | `T:160`, `T:161`, `T:162`, the 1 s battery and black-box ticks, the dump signature check |
 | `firmware/wave_rover/proj_reply.h` | One reply buffer for serial and HTTP; printed (streamed) replies |
 | `firmware/tools/crash.py` | PC side of all of it |
-| `firmware/tools/perf_probe.py` | Round-trip timing and the `T:160` task table; `--poller` runs it with the Deck's SCOPE poller settings and restores them |
+| `firmware/tools/perf_probe.py` | Round-trip timing and the `T:160` task table; `--poller` runs it with the Deck's SCOPE poller settings and restores them; `--i2c`, `--nap` set the loop speed switches first |

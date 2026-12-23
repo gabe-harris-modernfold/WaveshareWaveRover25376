@@ -54,6 +54,9 @@ StaticJsonDocument<512> jsonInfoHttp;
 // I2C bus scan, {"T":145} (project addition).
 #include "i2c_scan.h"
 
+// The on-board IMU chips at 400 kHz, the rest of the bus at 100 kHz (project addition).
+#include "i2c_fast.h"
+
 // functions for IMU ctrl.
 #include "IMU_ctrl.h"
 

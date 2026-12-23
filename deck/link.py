@@ -12,6 +12,11 @@ order:
   3. at most one other command, then back to motion: a one-shot from the UI (lights, face, radar mode), the SCOPE
      page's sensor setting, or whichever poll is most overdue (gyro, volts and sensors, Wi-Fi signal).
 
+On a firmware that answers a wheel command's "fb" key with a reading (project build of 2026-12-23), a poll that is
+due while the rover is driven does not go out on its own: the wheel command goes again with the poll riding on it,
+so the same round trip feeds the failsafe and brings the reading back. A stop always goes out plain. The gyro loops
+still read gz with a command of their own, as tuned; only their volts-and-sensors poll rides.
+
 So when the link is slow the graphs thin out and the driving does not. A stop waits for at most the one command
 already on the wire. The worker also times every round trip (`rtt_ms`, and the "rtt" channel of the DATA page) and
 asks the rover for its Wi-Fi signal (`rssi`, channel "rssi_rover").
@@ -55,6 +60,7 @@ ONESHOT_KEEP_S = 2.0         # a one-shot that failed is tried again while it is
 HTTP_TIMEOUT_S = 1.0         # Wi-Fi: a command and its reply, and as long again to open its connection
 HTTP_HEDGE_S = 0.35          # ... a connection not open by then gets a second attempt alongside the first
 RTT_EASE = 0.2               # rtt_ms moves this fraction toward each new round trip
+FB_REPLY = {126: 1002, 130: 1001}   # the frame a wheel command's "fb" read brings back
 
 
 def wifi_transport(host: str) -> HttpTransport:
@@ -111,6 +117,9 @@ class Link:
         self._rtt_peak = 0.0
         self.rssi: Optional[float] = None      # the rover's Wi-Fi signal, dBm (None: not known, or not over Wi-Fi)
         self._rssi_rides = False               # the firmware puts rssi in T:1001 itself: no T:405 needed
+        self._fb: Optional[bool] = None        # a wheel command's "fb" read is answered (None: not tried yet)
+        self._rx_n = {1001: 0, 1002: 0}        # frames received, by kind
+        self.rode = 0                          # polls that rode on a wheel command instead of going out alone
         self.sent = self.failed = self.reopened = 0   # commands sent, commands failed, transports opened afresh
         self._alive = True
         self._thread = threading.Thread(target=self._run, daemon=True, name="rover-link")
@@ -156,7 +165,7 @@ class Link:
         """The running numbers for the session log. The round-trip peak starts again at each call."""
         peak, self._rtt_peak = self._rtt_peak, 0.0
         return {"sent": self.sent, "failed": self.failed, "reopened": self.reopened, "rtt": self.rtt_ms,
-                "rtt_peak": peak, "rssi": self.rssi}
+                "rtt_peak": peak, "rssi": self.rssi, "rode": self.rode}
 
     def close(self, final: tuple = ()) -> None:
         """Stop the worker and the rover. final: commands sent last, each on a best effort (the radar's mode, put back
@@ -185,6 +194,7 @@ class Link:
             self._take_rssi(now, msg.get("rssi"))
             return
         if kind in (1001, 1002):
+            self._rx_n[kind] += 1
             self.log.add_frame(now, msg)
         if kind == 1001:
             self.feedback = msg
@@ -241,8 +251,42 @@ class Link:
             self._took(took, now)
         self._mark_ok(now)
 
-    def _send_wheels(self, l: float, r: float) -> None:
-        self._tx(c.speed(l, r))
+    def _due_polls(self, now: float, looping: bool) -> list:
+        """The polls that are due, as (periods overdue, rank, which): the most overdue goes, and at a tie the
+        higher rank."""
+        due = []
+        late = lambda since, period: min(3.0, (now - since) / period)   # noqa: E731
+        ip = self.imu_poll_s
+        if not looping and now - self.gz_at >= ip and now - self._imu_at >= ip:
+            due.append((late(self._imu_at, ip), 1, "imu"))          # for the dash's measured turn rate
+        if now - self._last_poll >= self.poll_s:
+            due.append((late(self._last_poll, self.poll_s), 2, "feedback"))
+        if self._wifi and not looping and not self._rssi_rides and now - self._signal_at >= SIGNAL_POLL_S:
+            due.append((late(self._signal_at, SIGNAL_POLL_S), 0, "signal"))
+        return due
+
+    def _rider(self, now: float, looping: bool) -> int:
+        """The read a wheel command going out now should bring back: 126 (gyro), 130 (volts and sensors), 0 (none).
+        Over Wi-Fi only, where every command is a round trip of its own, and not on a firmware found not to answer."""
+        if self._reply_based or self._fb is False:
+            return 0
+        due = [d for d in self._due_polls(now, looping) if d[2] != "signal"]
+        return {"imu": 126, "feedback": 130}[max(due)[2]] if due else 0
+
+    def _send_wheels(self, l: float, r: float, looping: bool = False) -> None:
+        now = time.monotonic()
+        ride = self._rider(now, looping) if (l, r) != (0.0, 0.0) else 0   # a stop goes out plain
+        if ride:
+            before = self._rx_n[FB_REPLY[ride]]
+        self._tx(c.speed(l, r, fb=ride or None))
+        if ride:
+            self._fb = self._rx_n[FB_REPLY[ride]] != before    # no frame back: a firmware without it, ask no more
+            if self._fb:
+                self.rode += 1
+                if ride == 126:
+                    self._imu_at = now
+                else:
+                    self._last_poll = now
         self.wheels = (l, r)
         self._wheels_at = time.monotonic()
         self._log_wheels(self._wheels_at)
@@ -294,6 +338,7 @@ class Link:
         self.curve.reset()
         if now - self.ok_at >= RESUME_S:
             self._hb_done = False     # set the heartbeat again when the link returns (the board may have rebooted)
+            self._fb = None           # ... and find out again whether it answers "fb" (it may have a new build)
             if self._sense_sent:
                 self._sense_sent = None    # ... and turn the sensor reads on again
         if self._t is not None and now - max(self._fail_since, self._opened_at) >= REOPEN_S:
@@ -310,6 +355,7 @@ class Link:
             self._hb_done, self._sent, self._last_poll, self._stale = False, None, 0.0, False
             self._sense_sent = False if self._sense_sent is False else None
             self._rssi_rides = False
+            self._fb = None
             self.senses.clear()
         if self._t is None:
             self._open(factory)
@@ -340,14 +386,14 @@ class Link:
             now = time.monotonic()
             k = self.curve.step(curve, self.gz, now - self.gz_at, now)
             l, r = twist_to_wheels(*drive)
-            self._send_wheels(l - k, r + k)
+            self._send_wheels(l - k, r + k, looping=True)
             self._sent = None
         elif looping:                      # gyro-held spin: read gz, set the power
             self._spin_at = now
             self._tx(c.imu_request())
             now = time.monotonic()
             u = self.spin.step(spin, self.gz, now - self.gz_at, now)
-            self._send_wheels(-u, u)
+            self._send_wheels(-u, u, looping=True)
             self._sent = None              # whatever comes next is sent fresh
         elif drive != self._sent:
             self._send_wheels(*twist_to_wheels(*drive))
@@ -380,18 +426,16 @@ class Link:
             self._tx(c.sensor_stream(**(pc.STREAM_MS if want else pc.STREAM_OFF)))
             self._sense_sent = want
             return
-        due = []                               # (periods overdue, rank, which poll): the most overdue goes, and
-        late = lambda since, period: min(3.0, (now - since) / period)   # noqa: E731  ... at a tie the higher rank
-        ip = self.imu_poll_s
-        if not looping and now - self.gz_at >= ip and now - self._imu_at >= ip:
-            due.append((late(self._imu_at, ip), 1, "imu"))          # for the dash's measured turn rate
-        if now - self._last_poll >= self.poll_s:
-            due.append((late(self._last_poll, self.poll_s), 2, "feedback"))
-        if self._wifi and not looping and not self._rssi_rides and now - self._signal_at >= SIGNAL_POLL_S:
-            due.append((late(self._signal_at, SIGNAL_POLL_S), 0, "signal"))
+        due = self._due_polls(now, looping)
         if not due:
             return
         poll = max(due)[2]
+        if (poll != "signal" and not looping and self.wheels != (0.0, 0.0) and not self._reply_based
+                and self._fb is not False):
+            self._send_wheels(*self.wheels)    # driven: the poll rides on the wheel command, which is a keep-alive too
+            if self._fb:
+                return
+            now = time.monotonic()             # a firmware without "fb": the poll goes out on its own after all
         if poll == "imu":
             self._imu_at = now
             self._tx(c.imu_request())

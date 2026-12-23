@@ -26,11 +26,12 @@ rd.CONFIG_PATH = rd.Path(tempfile.gettempdir()) / "deck-test-config.json"   # no
 
 class Wire:
     """A transport that records what is sent, by which thread and when. lag: seconds each command takes. fail: a
-    function of the command that says whether it is lost (raises, as a timed-out HTTP call does)."""
+    function of the command that says whether it is lost (raises, as a timed-out HTTP call does). fb: it answers a
+    wheel command's "fb" read, as the project firmware does from 2026-12-23 (False: an older one, which ignores it)."""
     wifi = False
 
-    def __init__(self, lag=0.0, fail=None):
-        self.lag, self.fail = lag, fail or (lambda cmd: False)
+    def __init__(self, lag=0.0, fail=None, fb=False):
+        self.lag, self.fail, self.fb = lag, fail or (lambda cmd: False), fb
         self.log, self.threads, self.times, self._h = [], set(), [], None
         self.busy = self.overlaps = 0
 
@@ -45,9 +46,12 @@ class Wire:
                 raise TimeoutError("timed out")
             self.log.append(cmd)
             self.times.append(time.monotonic())
-            if cmd.get("T") == 130 and self._h:
+            ask = cmd.get("T")
+            if ask == 1 and self.fb and cmd.get("fb"):
+                ask = cmd["fb"]
+            if ask == 130 and self._h:
                 self._h({"T": 1001, "r": 0.0, "p": 0.0, "v": 11.5})
-            if cmd.get("T") == 126 and self._h:
+            if ask == 126 and self._h:
                 self._h({"T": 1002, "gz": 0.0, "mx": 1, "my": 1})
         finally:
             self.busy -= 1
@@ -94,6 +98,48 @@ def test_one_thread_writes_and_it_keeps_the_rover_fed():
     finally:
         link.close()
     assert len(w.threads) <= 2                                   # (close() sends its stop from the caller's thread)
+
+
+def test_polls_ride_on_the_wheel_command_and_an_older_firmware_gets_them_alone():
+    """Driven, on a firmware that answers "fb": no poll goes out on its own, the readings come back with the wheel
+    commands (each one a keep-alive too), and the stop is plain. Standing still the polls go out alone again. A
+    firmware that does not answer "fb" is asked once and then polled as before."""
+    w = Wire(lag=0.004, fb=True)
+    link = lk.Link(lambda: w)
+    try:
+        assert wait(lambda: link.ok)
+        link.set_drive(0.2, 0.0)
+        assert wait(lambda: any(m.get("fb") for m in w.log))
+        n, t0 = len(w.log), time.monotonic()
+        time.sleep(1.2)
+        seg = w.log[n:]
+        assert not any(m.get("T") in (126, 130) for m in seg), seg
+        assert {m.get("fb") for m in seg if m.get("T") == 1} >= {126, 130}, seg
+        assert len({(m["L"], m["R"]) for m in seg if m.get("T") == 1}) == 1 and seg[0]["L"] > 0, seg
+        moves = [t for m, t in zip(w.log, w.times) if m.get("T") == 1 and m["L"]]
+        assert max(b - a for a, b in zip(moves, moves[1:])) < 0.5      # the failsafe stays fed
+        assert link.gz_at > t0 and link.feedback.get("v") == 11.5 and link.rode >= 5
+        link.set_drive(0.0, 0.0)
+        assert wait(lambda: [m for m in w.log if m.get("T") == 1][-1] == {"T": 1, "L": 0.0, "R": 0.0})
+        n = len(w.log)
+        assert wait(lambda: {126, 130} <= {m.get("T") for m in w.log[n:]})
+        assert not any(m.get("T") == 1 for m in w.log[n:])
+    finally:
+        link.close()
+
+    old = Wire(lag=0.004)
+    link = lk.Link(lambda: old)
+    try:
+        assert wait(lambda: link.ok)
+        link.set_drive(0.2, 0.0)
+        assert wait(lambda: any(m.get("fb") for m in old.log))
+        n = len(old.log)
+        time.sleep(1.0)
+        assert not any(m.get("fb") for m in old.log[n:]), old.log[n:]
+        assert wait(lambda: {126, 130} <= {m.get("T") for m in old.log[n:]})   # (the volts poll is 1 s apart)
+        assert link.rode == 0
+    finally:
+        link.close()
 
 
 def test_a_stop_goes_out_ahead_of_everything_queued():
