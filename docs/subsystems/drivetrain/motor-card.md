@@ -102,9 +102,10 @@ Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → 
   during boot ⚠️; scope it through a reset and a flash before driving.
 - **Lights command:** stock `T:132` (X on the Steam Deck, the web page's light buttons) sets GPIO4 and GPIO5, which here
   would run both rear motors at full power, and neither the heartbeat nor a stop command would clear it. The project
-  firmware ignores `T:132` and holds all four pins low (`REAR_BRIDGE_PINS` in `ugv_config.h`, 2026-12-22; compiled,
-  **not flashed yet ⚠️**). **Flash it before connecting the 1 × 6 plug to the card**, and never connect the card to a
-  rover running the stock firmware. A rollback or a restored backup brings the old behaviour back.
+  firmware ignores `T:132` and holds all four pins low (`REAR_BRIDGE_PINS` in `ugv_config.h`, 2026-12-22; on the
+  rover since that day, build `b55f98e-pins-nosleep`). **The four pins have not been measured, nor `T:132` tried, on the
+  rover ⚠️**: meter them low before connecting the 1 × 6 plug to the card. Never connect the card to a rover running
+  the stock firmware. A rollback or a restored backup brings the old behaviour back.
 - **Failsafe:** the firmware heartbeat stop and any e-stop must drive GPIO16, 5, 27 and 4 low.
 
 ## Box
