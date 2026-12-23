@@ -6,6 +6,12 @@
 //                            battery voltage / current / power, motor guard, Wi-Fi, log levels, crash record count
 // {"T":160,"rst":1}          the same, then the loop and task timings start again from zero
 // {"T":160,"tasks":0}        without the per-task list
+// {"T":160,"i2c":0|1}        IMU reads at 100 kHz (0) or 400 kHz (1, the boot default; i2c_fast.h), for this boot.
+//                            Reported as imu.khz; imu.fell = 1 when it went back to 100 kHz on its own
+// {"T":160,"nap":0|1}        the web server's 1 ms sleep in every loop() pass with no client waiting: 0 drops it
+//                            (the boot default since 2026-12-23: loop() runs flat out, about 7350 passes a second
+//                            against 930, with no difference in current that could be measured), 1 puts it back;
+//                            for this boot. Reported as loop.nap
 //
 // {"T":161}                  event log -> {"T":1020,"lines":[[ms,"W","text"],...],"next":pos,"more":0|1,...}
 //                            Lines from before the last reset are kept (RTC memory); a "B" line marks each boot.
@@ -95,7 +101,20 @@ void diagError(int t, const char* msg) {
 }
 
 
+bool loopNap = false;              // the web server sleeps 1 ms in a pass with no client waiting (http_server.h)
+void loopNapSet(bool on);          // http_server.h
+
 void diagCmd(JsonDocument& cmd) {
+  if (!cmd["i2c"].isNull()) {
+    i2cFastOn = (cmd["i2c"] | 0) != 0;
+    i2cFastFell = false;
+    i2cFastFails = 0;
+    rlog(LOG_I, "i2c: IMU reads at %d kHz", i2cFastOn ? 400 : 100);
+  }
+  if (!cmd["nap"].isNull()) {
+    loopNapSet((cmd["nap"] | 1) != 0);
+    rlog(LOG_I, "loop: 1 ms nap per pass %s", loopNap ? "on" : "off");
+  }
   JsonDocument doc;
   doc["T"] = FEEDBACK_DIAG;
   doc["ok"] = 1;
@@ -112,6 +131,7 @@ void diagCmd(JsonDocument& cmd) {
   lp["max_ms"] = serialized(String(loopStats.maxUs / 1000.0f, 1));
   lp["slow"] = loopStats.slow;
   lp["n"] = loopStats.passes;
+  lp["nap"] = loopNap ? 1 : 0;
   doc["heap"] = esp_get_free_heap_size();
   doc["heap_min"] = esp_get_minimum_free_heap_size();
   doc["heap_blk"] = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
@@ -132,6 +152,8 @@ void diagCmd(JsonDocument& cmd) {
   im["err"] = id.errs;
   im["skip"] = id.skips;
   im["mag_err"] = id.magErrs;
+  im["khz"] = i2cFastOn ? 400 : 100;
+  if (i2cFastFell) { im["fell"] = 1; }
   if (imuFailStreak >= IMU_FAIL_SLOW) { im["down"] = 1; }
   JsonObject pw = doc["pwr"].to<JsonObject>();
   pw["v"] = serialized(String(loadVoltage_V, 2));

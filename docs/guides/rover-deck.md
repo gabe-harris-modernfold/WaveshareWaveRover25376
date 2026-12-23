@@ -615,6 +615,17 @@ order:
 So on a slow link the graphs thin out and the driving does not, and a stop waits for at most the one command already
 on the wire. During a gyro-held spin or curve the signal poll is skipped altogether.
 
+**Polls that ride (2026-12-23).** With the firmware build of 2026-12-23 a wheel command can bring a reading back
+(`"fb":126` the gyro frame, `"fb":130` volts and sensors). While the rover is driven, a gyro or feedback poll that
+is due no longer goes out on its own: the wheel command goes again with the poll on it, so the one round trip feeds
+the failsafe and returns the reading. Open-loop driving on the dash then needs about 5 commands a second where it
+needed 9 (counted against the fake rover at 20 ms a command). A stop is always sent plain. The gyro-held spin and curve still read
+the gyro with a command of their own, as they were tuned; only their feedback poll rides. On a firmware that does
+not answer `"fb"` the link notices at the first try and polls as before; it asks again after an outage of 1 s or
+more, in case the board came back with a new build. The session log's TICK line counts them (`rode=`). The
+firmware side is checked on the unit (zero-power commands); the Deck side only against the fake rover in
+`test_link.py`, and **this version of the app is not on the Deck yet** ⚠️.
+
 **When it fails:**
 
 - One failed command (a blip) drops that command and starts the pass again from motion after 0.05 s. The heartbeat

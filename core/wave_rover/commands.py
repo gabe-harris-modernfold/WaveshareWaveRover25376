@@ -19,9 +19,22 @@ def _clamp(v: float, lim: float) -> float:
 
 
 # Motion -------------------------------------------------------------------
-def speed(left: float, right: float) -> Cmd:
-    """T:1 CMD_SPEED_CTRL. left/right in [-0.5, 0.5] (fraction of full PWM x 0.5)."""
-    return {"T": 1, "L": round(_clamp(left, SPEED_LIMIT), 3), "R": round(_clamp(right, SPEED_LIMIT), 3)}
+FB_READS = (1, 126, 130)   # "fb" on a motion command: 130 (or 1) brings back T:1001, 126 the IMU frame T:1002
+
+
+def _with_fb(cmd: Cmd, fb: int | None) -> Cmd:
+    """Project firmware from 2026-12-23: a motion command can carry one read, so driving and reading is one round
+    trip. Older and stock firmware ignore the key and answer nothing."""
+    if fb:
+        if fb not in FB_READS:
+            raise ValueError(f"fb must be one of {FB_READS}, got {fb}")
+        cmd["fb"] = int(fb)
+    return cmd
+
+
+def speed(left: float, right: float, fb: int | None = None) -> Cmd:
+    """T:1 CMD_SPEED_CTRL. left/right in [-0.5, 0.5] (fraction of full PWM x 0.5). fb: see _with_fb."""
+    return _with_fb({"T": 1, "L": round(_clamp(left, SPEED_LIMIT), 3), "R": round(_clamp(right, SPEED_LIMIT), 3)}, fb)
 
 
 def stop() -> Cmd:
@@ -33,9 +46,9 @@ def pwm(left: int, right: int) -> Cmd:
     return {"T": 11, "L": int(_clamp(left, PWM_LIMIT)), "R": int(_clamp(right, PWM_LIMIT))}
 
 
-def ros_ctrl(linear_x: float, angular_z: float) -> Cmd:
-    """T:13. Vendor documents this as encoder-only; likely ineffective on WAVE ROVER."""
-    return {"T": 13, "X": linear_x, "Z": angular_z}
+def ros_ctrl(linear_x: float, angular_z: float, fb: int | None = None) -> Cmd:
+    """T:13. Vendor documents this as encoder-only; likely ineffective on WAVE ROVER. fb: see _with_fb."""
+    return _with_fb({"T": 13, "X": linear_x, "Z": angular_z}, fb)
 
 
 # Display ------------------------------------------------------------------

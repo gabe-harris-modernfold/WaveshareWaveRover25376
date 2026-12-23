@@ -12,6 +12,7 @@ class DemoTransport:
     """Pretends to be a rover: answers T:130 with a feedback frame. fail=True simulates a dead link."""
 
     wifi = True                       # the link asks it for a Wi-Fi signal, as it asks a rover over HTTP
+    fb = True                         # answers a wheel command's "fb" read, as the project firmware does
 
     def __init__(self, fail: bool = False, v: float = 11.6, lag: float = 0.0):
         self.fail, self.v, self._h, self.log = fail, v, None, []
@@ -42,7 +43,10 @@ class DemoTransport:
         if cmd.get("T") == 150 and self._h:
             self.radar_mode = cmd.get("m", self.radar_mode)
             self._h(dict(pc.demo_scene(time.monotonic(), self.radar_mode, self.yaw)["rad"], T=1010, ok=1))
-        if cmd.get("T") == 130 and self._h:
+        ask = cmd.get("T")
+        if ask == 1 and cmd.get("fb") and self.fb:   # a wheel command that brings a reading back with it
+            ask = 130 if cmd["fb"] == 1 else cmd["fb"]
+        if ask == 130 and self._h:
             msg = {"T": 1001, "L": 0, "R": 0, "r": 1.2, "p": -0.8, "y": 143.5, "temp": 31.2, "v": self.v}
             now = time.monotonic()
             scene = None
@@ -52,7 +56,7 @@ class DemoTransport:
                     msg[key] = scene[key]
                     self._due[k] = now + self.stream[k] / 1000.0
             self._h(msg)
-        if cmd.get("T") == 126 and self._h:          # still below 0.21, then about 580 deg/s per unit (spin sweeps)
+        if ask == 126 and self._h:                   # still below 0.21, then about 580 deg/s per unit (spin sweeps)
             a = abs(self.right)
             gz = math.copysign((a - 0.20) * 580.0, self.right) if a >= 0.21 else 0.0
             now = time.monotonic()

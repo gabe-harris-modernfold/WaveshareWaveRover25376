@@ -121,7 +121,7 @@ class SessionLog:
         ms = lambda v: "-" if v is None else f"{v:.0f}"   # noqa: E731
         deck, rover = app.signals() if hasattr(app, "signals") else (None, None)
         band = getattr(getattr(app, "signal", None), "band", "")
-        return (f" rtt={ms(st['rtt'])}ms peak={ms(st['rtt_peak'])}ms sent={st['sent']} failed={st['failed']}"
+        return (f" rtt={ms(st['rtt'])}ms peak={ms(st['rtt_peak'])}ms sent={st['sent']} rode={st.get('rode', 0)} failed={st['failed']}"
                 f" reopened={st['reopened']} sig_deck={ms(deck)}{'dBm ' + band if deck is not None and band else ''}"
                 f" sig_rover={ms(rover)}")
 

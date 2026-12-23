@@ -27,8 +27,9 @@ uint32_t imuWakeAt = 0;
 #define IMU_WAKE_MS 100
 
 // project: runs every IMU_PERIOD_MS from the loop table (wave_rover.ino), no longer every pass: one sample is one
-// I2C transaction (about 2.4 ms on the 100 kHz bus), the magnetometer is read every second time, and the filter gets
-// the measured time between samples. A chip that stops answering is tried once a second and logged.
+// I2C transaction (about 2.4 ms at 100 kHz; it now runs at 400 kHz, i2c_fast.h), the magnetometer is read every
+// second time, and the filter gets the measured time between samples. A chip that stops answering is tried once a
+// second and logged.
 #define IMU_PERIOD_MS 10
 #define IMU_FAIL_SLOW 20
 uint16_t imuFailStreak = 0;
@@ -48,7 +49,21 @@ void updateIMUData() {
 	if (dt < 0.002f) { dt = 0.002f; }
 	if (dt > 0.1f) { dt = 0.1f; }
 	imuMagnTurn = !imuMagnTurn;
-	int got = imuDataGet( &stAngles, &stGyroRawData, &stAccelRawData, &stMagnRawData, dt, imuMagnTurn);
+	// project: this one read at 400 kHz (i2c_fast.h); the bus is back at 100 kHz when the braces close.
+	bool fast = i2cFastOn;
+	int got;
+	{
+		I2cFast clk;
+		got = imuDataGet( &stAngles, &stGyroRawData, &stAccelRawData, &stMagnRawData, dt, imuMagnTurn);
+	}
+	if (got >= 0) {
+		i2cFastFails = 0;
+	} else if (fast && ++i2cFastFails >= I2C_FAST_FAILS) {
+		i2cFastOn = false;
+		i2cFastFell = true;
+		i2cFastFails = 0;
+		rlog(LOG_W, "i2c: IMU failed %d reads in a row at 400 kHz, back to 100 kHz", I2C_FAST_FAILS);
+	}
 	if (got < 0) {
 		if (imuFailStreak < 0xFFFF) { imuFailStreak++; }
 		if (imuFailStreak == IMU_FAIL_SLOW) {
