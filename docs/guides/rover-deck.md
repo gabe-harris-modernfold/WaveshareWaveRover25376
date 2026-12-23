@@ -1,7 +1,8 @@
 # Rover Deck: the Steam Deck app
 
 Full-screen controller app for the WAVE ROVER. Spec: [deck-app-spec.md](../project/deck-app-spec.md). Code:
-[`deck/rover_deck.py`](../../deck/rover_deck.py). It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
+[`deck/rover_deck.py`](../../deck/rover_deck.py) and the modules beside it ([how it is put together](#inside-the-app)).
+It reuses `core/wave_rover` and the mapping in `local/gamepad_map.py`.
 
 **Status (2026-12-18):** installed and running on a real Steam Deck (SteamOS, Python 3.14, Desktop Mode) with the Deck's
 own controls. All 47 safety drills and mapping tests pass on the Deck and on Windows. **Connected to the real rover over
@@ -112,8 +113,11 @@ SFTP, so plain `scp` fails; `deploy.py` streams through `ssh` instead.
 `~/.local/state/rover-deck/logs/rover-deck-<date>-<time>.log` (the newest 20 are kept; `deck/session_log.py`). It holds
 what was installed and found at start (the deployed commit, Python, pygame, SDL, settings, controllers, serial ports),
 everything the app prints, any crash with its traceback (Python and native), each change of link, page, status, stop,
-controller or focus as it happens, and every 5 s the frame rate, battery volts, drive and wheel commands. Headless
-`--shot` renders and the tests write none.
+controller or focus as it happens, and every 5 s the frame rate, battery volts, drive and wheel commands, plus the
+link's numbers: the round trip (`rtt`, eased, and `peak`, the longest since the last line, ms), commands `sent`,
+`failed` and transports `reopened` since the app started, and the Wi-Fi signal at both ends (`sig_deck` with its band,
+`sig_rover`, dBm). So a run that felt laggy can be read back afterwards. Headless `--shot` renders and the tests write
+none.
 
 **One copy at a time.** Rover Deck holds a lock (`$XDG_RUNTIME_DIR/rover-deck.lock`) while it runs, and a second copy
 started meanwhile prints "Rover Deck is already running" and closes at once, before it opens a window or touches the
@@ -228,8 +232,8 @@ bold type (DejaVu Sans Condensed Bold on SteamOS, Bahnschrift on Windows, pygame
 stick gauges in chrome bezels like old dash dials, a segmented battery gauge, a big speed readout with speed and turn
 meters either side, chunky keys, and an **attitude indicator** for roll and pitch (±30° scales). The mock-up's GO and
 arrow buttons were left out on purpose (a tap must never drive), and so was its % capacity, which the rover cannot
-measure. Green still means go or OK and red still means stop or fault. The colours are named at the top of
-`rover_deck.py` (`YEL`, `BLK`, …).
+measure. Green still means go or OK and red still means stop or fault. The colours are named in
+`deck/theme.py` (`YEL`, `BLK`, …).
 
 The attitude indicator assumes the firmware's `r` is positive with the left side down and `p` positive nose up, the
 opposite of REP-103 (six-face check, 2026-12-18), so it tilts like an aircraft's: drop the rover's left side and the
@@ -280,16 +284,38 @@ cord at that speed. Not yet driven on the floor ⚠️.
 swaps the three panels for a page of graphs; the button then says **SCOPE** (the next page, below), and two more
 presses of Y or the button go back to the dash. Driving carries
 on underneath (the status and speed stay in the page's title bar, B still stops); taps on the page reach nothing but
-that button. One card per group, each with the latest readings in the line colours, **the last 2 s above and the last
+that button. One card per group (ten, in two rows of five since 2026-12-22), each with the latest readings in the
+line colours, **the last 2 s above and the last
 10 minutes below**: volts; roll and pitch; heading (the Deck's compass and the firmware's own yaw); ESP32 chip
-temperature; gyro x, y, z (°/s); accelerometer x, y, z (mg); magnetometer x, y, z (µT); and the wheel power the Deck
-sent, L and R (% of full PWM), so the readings can be read against what was asked. Axes are x red, y green, z blue;
+temperature; gyro x, y, z (°/s); accelerometer x, y, z (mg); magnetometer x, y, z (µT); the wheel power the Deck
+sent, L and R (% of full PWM), so the readings can be read against what was asked; **WI-FI SIGNAL**; and **ROUND
+TRIP**. Axes are x red, y green, z blue;
 the channels of a card share one scale that fits the readings in view (at least 0.05 V, 2°, 10°, 0.5 °C, 5 °/s,
-20 mg, 5 µT, 5 % tall). The 2 s graphs are the raw samples: while the page is up the Deck reads `T:126` every 0.08 s
+20 mg, 5 µT, 5 %, 10 dB, 40 ms tall). The 2 s graphs are the raw samples: while the page is up the Deck reads `T:126` every 0.08 s
 (otherwise 0.2 s) and `T:130` every 0.5 s (otherwise 1 s). The 10 min graphs are one-second averages (compass-like
 channels averaged round the circle); a pause in readings of more than 3 s breaks the line. The history is kept from
 the app's start whichever page is shown (`deck/sensor_log.py`). Not yet looked at with the real rover ⚠️: how close
-to 12 readings a second HTTP gets with the page up, and whether the faster polling makes driving any less smooth.
+to 12 readings a second HTTP gets with the page up (the ROUND TRIP card now shows it: one command per round trip),
+and whether the faster polling makes driving any less smooth. It should not: since 2026-12-22 the link sends motion
+ahead of every poll ([inside the app](#the-link-one-writer-motion-first)).
+
+- **WI-FI SIGNAL** (dBm, nearer 0 is stronger): two lines, one for each radio hop, because either can be the weak
+  one. **deck** (yellow) is the Deck's own link to the router, read every 2 s from `/proc/net/wireless`, with the
+  band from `iw` (`deck/wifi_signal.py`; nothing is sent anywhere). **rover** (cyan) is the rover's link to the
+  router (or to the Deck, when the Deck has joined the rover's own access point), asked for every 2 s with
+  `{"T":405}`. These arrive slowly, so the upper graph of this card covers **60 s** of one-second averages, not 2 s,
+  and a reading counts as current for 8 s. On a USB link the rover line stays empty. The rover reports 0 when it has
+  not joined a network (Arduino core behaviour, not tried ⚠️); the app shows that as no reading.
+- **ROUND TRIP** (ms): how long each command took from sending to the rover's reply, every command the link sends.
+  The scale starts at zero. A stall shows as a spike; no line at all means nothing got through. Over USB it is the
+  time from the feedback request to its reply.
+- **In the header**, under LINK OK: signal bars and the weaker of the two hops by name, for example `DECK -71 dBm`.
+  Four bars from −55 dBm, three from −64, two from −72, one from −80; below −75 dBm the text turns amber. That hop
+  is the one that will fail first as the rover drives away. Nothing is shown on a USB link or before the first
+  reading.
+- First readings (2026-12-22, rover and Deck both indoors on the home network, the rover in its usual room): Deck
+  −71 dBm on 6 GHz (6615 MHz, `iw dev wlan0 link` over SSH), rover −47 and −51 dBm on 2.4 GHz (`T:405` from the PC).
+  So in that spot the **Deck's** hop was the weak one, not the rover's. One reading each, not a survey ⚠️.
 
 **SCOPE page: the rover's perception (2026-12-20, the user's request).** The second press of Y (or of the header
 button, which says **SCOPE** on the DATA page and **DASH** here) shows what the P1 sensors see, on one screen titled
@@ -514,9 +540,112 @@ compass degrees, SPD and TURN, the readout labels, the battery caption) is now 1
 Screens: the main screen shows link state, battery, a voltage graph, roll, pitch, board temperature, compass heading, stick positions and commanded speed.
 The first launch shows a "wheels off the ground" warning. Settings are saved in `~/.config/wave-rover/deck.json`.
 
+## Inside the app
+
+Until 2026-12-22 the app was one 2,444-line file. It is now split by job, with the behaviour unchanged except where
+this section says so. `rover_deck.py` is still what `install.sh`, the launchers and the tests start.
+
+| File | What is in it |
+|---|---|
+| `rover_deck.py` | Settings file, controller reading (`RealPad`), the `App` class (input, driving logic, page switching, the frame loop) and `main()` |
+| `link.py` | `Link`: the one thread that talks to the rover (below) |
+| `theme.py` | Screen size, every colour, every tap rectangle |
+| `widgets.py` | Drawing helpers shared by the pages: cached text, panels, keys, lamp, dials, the header, signal bars |
+| `page_dash.py`, `page_data.py`, `page_scope.py`, `page_settings.py` | One page each, as a mixin of `App` |
+| `wifi_signal.py` | The Deck's own Wi-Fi signal (a small background thread) |
+| `demo.py` | The fake rover and fake pad of `--demo`, `--shot` and `preview.py` |
+| `sensor_log.py`, `session_log.py`, `perception.py`, … | As before |
+
+### The link: one writer, motion first
+
+Over Wi-Fi every command is its own HTTP connection, and the board's web server takes one connection at a time. So
+the number of commands a second is small and set by the round trip, and what matters is which command gets the next
+slot.
+
+Before, two threads wrote to the rover: the link worker (polls, spin steps, one-shots) and `core`'s `Rover`
+keep-alive thread (the wheel command again, 5 times a second). They could put two connections on the board at once,
+the keep-alive could send a wheel command it had read just before a stop went out, and a slow poll delayed whatever
+was queued behind it. Now `Link` uses the transport directly and is the only writer. Each pass it sends, in this
+order:
+
+1. the firmware heartbeat (`T:136`, 1 s), once each time the link comes up;
+2. **motion**: a stop or a changed wheel command at once (the UI wakes the worker, it does not wait out a nap), the
+   next step of a gyro-held spin or curve, and the keep-alive (a non-zero wheel command again every 0.2 s, five per
+   failsafe window);
+3. **at most one** other command, then back to 2: a one-shot (lights, face, radar mode), the SCOPE page's sensor
+   setting, or the poll that is most overdue (gyro `T:126`, feedback `T:130`, signal `T:405`).
+
+So on a slow link the graphs thin out and the driving does not, and a stop waits for at most the one command already
+on the wire. During a gyro-held spin or curve the signal poll is skipped altogether.
+
+**When it fails:**
+
+- One failed command (a blip) drops that command and starts the pass again from motion after 0.05 s. The heartbeat
+  and sensor setup are sent again only if nothing has got through for 1 s, long enough for the board to have
+  rebooted. Before, every single failure re-sent them.
+- A one-shot (a tap on the lights, say) that fails is tried again while it is under 2 s old, then dropped, so a tap
+  during a blip is not lost and an old tap does not fire late.
+- Failing for 2 s closes the transport and opens a fresh one (over USB: no reply for 10 s), so a USB cable pulled
+  and put back, or a serial port that changed, recovers without restarting the app. The log counts these
+  (`reopened`).
+- NO LINK is unchanged: 3 s with nothing from the rover. Driving input is ignored until it returns, and the rover's
+  own failsafe (1 s) has stopped it long before.
+- **Opening the connection.** A lost first packet used to cost 1 s (the operating system's retry) or the whole
+  timeout. `HttpTransport` now starts a second connection attempt 0.35 s after the first if that has not opened, and
+  uses whichever opens first; an attempt that is only slow is not thrown away. The per-command timeout is 1 s.
+  (`connect_tries` and `connect_hedge` in `core/wave_rover/transport.py`; the default for other users of the class
+  is still one attempt.)
+
+**Measured (2026-12-22, from the PC over home Wi-Fi, read-only `T:126`/`T:130`, with the Deck app running and
+polling the rover at the same time, so these are worse than a Deck alone would see ⚠️):** 80 commands: 31 ms best,
+141 ms median, 328 ms p95, 500 ms worst, one connection needing a second attempt. A second run of 60 with the racing
+connect: none failed, 36 ms best, 188 ms median, 405 ms p95, 443 ms worst. Ping at the same time: 4 ms best, 22 ms
+average, 73 ms worst, 1 of 12 lost. A third run of 80 in the evening, the Deck app still running: none failed,
+30 ms best, 70 ms median, 180 ms p95, 242 ms worst (rover −48 dBm, Deck −74 dBm). The firmware with Wi-Fi modem sleep
+off was flashed the same day; which of the first two runs came before it was not noted ⚠️. The earlier figure from
+the Deck was 63 ms median, 172 ms p95, 500 ms worst ([human sensing trials](human-sensing-trials.md)).
+
+**Deployed 2026-12-22** (`1cf6b21+working-tree`): on the Deck, the installer ran, the headless SCOPE frame drew with
+LINK OK and the signal reading, `deck/test_link.py` and `deck/test_deck.py` passed (Python 3.14.6), and `wifi_signal.py` read the Deck's own link (−70 dBm,
+6 GHz, two bars). **Not yet done ⚠️:** the new link has only driven the simulated rover (`deck/test_link.py`,
+`deck/test_deck.py`); it has not yet driven the real one. The long stalls
+themselves (1 to 3 s with no reply) are a firmware matter: the fix on trial is Wi-Fi modem sleep off, flashed
+2026-12-22, see [`firmware/wave_rover/CHANGES.md`](../../firmware/wave_rover/CHANGES.md).
+
+### Drawing
+
+The Deck draws 60 frames a second. Most of a frame used to go on things that never change: each rounded panel was
+painted again every frame, and every word was rendered again from the font. Now:
+
+- every string is rendered once and kept (`Widgets.text`, keyed by words, size and colour; two generations of at
+  most 600 so it cannot grow without end);
+- panels, the header band, the lamp, dial faces and the CONTROLS rows are painted once and copied after that
+  (`Widgets.paint_once`).
+
+Cost of one frame, headless (update plus draw, 300 frames against the demo rover, 2026-12-22). The Deck's figures
+were taken on the Deck over SSH with the old and the new code side by side, while the app itself was open:
+
+| Page | PC before | PC after | **Deck before** | **Deck after** |
+|---|---|---|---|---|
+| Dash | 4.3 ms | 1.3 to 1.5 ms | 3.3 ms | **2.1 ms** |
+| DATA | 3.2 ms (8 cards) | 2.4 to 2.9 ms (10 cards) | 3.8 ms (8 cards) | **3.4 ms** (10 cards) |
+| SCOPE | 17.5 ms | 2.8 to 3.4 ms | 5.0 ms | **4.4 ms** |
+| SCOPE, ToF card open | 14.1 ms | 2.9 to 3.8 ms | 4.5 ms | **4.9 to 5.0 ms** |
+
+The PC's big gain does **not** carry over. On the Deck (Linux) the rounded panels and the text were never as dear as
+on the Windows PC, so the dash is about a third cheaper, DATA and SCOPE about a tenth, and the opened ToF view is
+about a tenth dearer: copying the kept pieces costs a little more there than it saves. Every page was, and is, far
+inside the 16.7 ms a frame has at 60 a second, so none of this shows on screen; it is a little less CPU on the pages
+used most. What the opened ToF view spends is the scene itself (about 170 polygons a frame, eased every frame), not
+the frame round it.
+
 ## Safety behaviour
 
-- The firmware heartbeat is set to 1 s on connect, and again whenever the link returns.
+- The firmware heartbeat is set to 1 s on connect, and again when the link returns after an outage of 1 s or more
+  (a single lost command does not need it: the setting survives anything short of a reboot).
+- Only one thread writes to the rover, and a stop goes ahead of everything else it has to send
+  ([the link](#the-link-one-writer-motion-first)). While the rover is asked to move, the wheel command is repeated
+  every 0.2 s; when that stops arriving, the firmware stops the motors 1 s later.
 - The rover glides to a stop (0.3 s) when the trigger is released, and stops at once when B is pressed, the controller disconnects, the app loses focus (for example the Steam overlay), the
   link fails, or the app quits.
 - While the screen says NO LINK, driving input is ignored.
@@ -537,6 +666,7 @@ python deck/rover_deck.py --demo --windowed            # fake rover and fake pad
 python deck/rover_deck.py --demo --shot out.png --scenario settings    # render one screen headless (also: adapter, usbpower, data, scope, tof, scan)
 python deck/preview.py out.png --page tof --tof real1  # the same, with a ToF frame recorded off the rover (real1, real2, or a JSON file)
 python deck/test_deck.py                               # safety drills
+python deck/test_link.py                               # the link: order on the wire, blips, outages, signal
 ```
 
 `deck/preview.py` is the way to look at a change without a rover or a Deck: it runs the real app headless against the
@@ -560,7 +690,9 @@ settings file, never `~/.config/wave-rover/deck.json`.
   the router on 192.168.4.0/22, the rover's own AP subnet (192.168.4.0/24) overlaps the home one, yet replies from its
   home address (192.168.4.79) reached the Deck and the PC every time (2026-12-18). A Deck joined to the rover's own AP
   instead is not tested.
-- Wi-Fi range is unknown ([open question 24](../ai-context/open-questions.md)). Test in the router's room first.
+- Wi-Fi range is unknown ([open question 24](../ai-context/open-questions.md)). Test in the router's room first. The
+  header's signal reading and the DATA page's WI-FI SIGNAL and ROUND TRIP cards are there to find it: drive away and
+  watch which hop weakens, and read the numbers back from the session log.
 
 ## Releasing on Steam later
 

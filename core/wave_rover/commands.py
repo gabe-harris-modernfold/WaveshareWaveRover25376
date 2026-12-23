@@ -342,6 +342,16 @@ def gimbal(pan_deg: float, tilt_deg: float, spd: int = 0, acc: int = 0) -> Cmd:
 
 
 # WiFi / ESP-NOW / missions ------------------------------------------------
+def wifi_info() -> Cmd:
+    """T:405 CMD_WIFI_INFO. Over HTTP the reply is {"ip", "rssi", "mac", "wifi_mode_on_boot", ...} with no "T" key.
+
+    rssi is the board's signal on the network it has joined, dBm (0 when it is only its own hotspot). The reply also
+    carries both Wi-Fi passwords in plain text: take what you need from it and never log the rest. Over serial the
+    firmware prints the answer without a line end (wifi_ctrl.h), so it runs into the next line: ask over HTTP.
+    """
+    return {"T": 405}
+
+
 def wifi_apsta(sta_ssid: str, sta_password: str, ap_ssid: str = "UGV", ap_password: str = "12345678") -> Cmd:
     return {"T": 404, "ap_ssid": ap_ssid, "ap_password": ap_password,
             "sta_ssid": sta_ssid, "sta_password": sta_password}

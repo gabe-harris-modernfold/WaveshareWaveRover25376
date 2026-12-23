@@ -364,6 +364,7 @@ def test_power_setting_says_no_cells_on_the_charger():
 def test_one_scheme_trigger_goes_stick_points():
     app, link, pad, tr = make()
     try:
+        assert wait(lambda: link.ok)                                            # (without a link the status is NO LINK)
         lin, ang = round(app.cfg["linear"], 2), round(app.cfg["angular"], 2)
         pad.ax.update(ly=-1.0, lt=1.0)
         step(app)
