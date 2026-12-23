@@ -67,7 +67,7 @@ def main(argv=None) -> int:
         f = hood_sensors.eye_frame(p)
         c = f.o + f.v * (s.eye_board[1] / 2) + f.n * 6
         cone(a0, (c.x, c.z), math.degrees(math.atan2(f.n.z, f.n.x)), 120, 45, "#2e8b57", "eyes")
-    side(a1, 41.0, "y = +41 (rover's left): AMG8833 in card rails, C4001 radar in its side-wall channel")
+    side(a1, 41.0, "y = +41 (rover's left): AMG8833 on two screw posts, C4001 radar in its side-wall channel")
     if s.amg:
         cone(a1, (x1, s.amg_pos[1] + hood_sensors.amg_lens_b(p)), s.amg_tilt, 60, 80, "#c0392b",
              f"thermal 60°, {s.amg_tilt:g}° up")

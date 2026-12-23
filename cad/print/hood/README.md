@@ -46,6 +46,14 @@ and let the walls print solid.
 - The front piece's lap flanges (6 mm wide, 2.0 thick, just behind the seam) must slide inside the rear piece's walls
   with 0.2 mm to spare ⚠️. If the joint is tight, sand the flanges, not the rear walls.
 
+## Slide-in holders trimmed (2026-12-21)
+
+- **AMG8833 (front wall, rover's left, low): card rails removed.** Its two M2.5 × 8 screws into the posts hold it on
+  their own (`sensors.amg_rails`, true brings the rails back). [Render](../../docs/render_amg_mount_no_rails.png)
+- **C4001 radar (left wall, behind the slope): the L channel's bottom ledge removed.** The side-wall channel stays, and
+  its closed bottom end carries the board's outer corner; the M3 above the top edge still clamps it
+  (`sensors.radar_ledge`). [Render](../../docs/render_radar_channel_no_ledge.png)
+
 ## LiDAR opening closed (2026-12-21)
 
 The owner asked to close the lid's LiDAR opening until the LiDAR is bought (`stack.lidar_hole: false` in the config).
