@@ -89,7 +89,7 @@ Single source of truth for numbers. Every row cites its source:
 
 | Item | Value | Src | Status |
 |---|---|---|---|
-| Battery | 3 × 18650 Li-ion in series (3S), not included | WK, UPS | ✅ |
+| Battery | 3 × 18650 Li-ion in series (3S), not included. Fitted since 2026-12-22: the owner's cells labelled "9900mAh" (label false, real capacity unknown ⚠️) | WK, UPS; owner | ✅ |
 | Pack voltage | 9.0 V cutoff, 11.1 V nominal, 12.6 V full | A, CR | ✅ |
 | "7800 mAh" | marketing sum of 3 × 2600 mAh; real pack = 1 cell's mAh at 11.1 V | WK, A | ⚠️ |
 | Charger | 12.6 V 2 A **CC/CV adapter** (the UPS has no charger IC; input → 3 A PTC fuse → SMAJ13A TVS → ideal diode → battery) | UPS, SCH | ✅ |
