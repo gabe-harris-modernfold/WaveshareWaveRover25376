@@ -54,21 +54,36 @@ The same circuit as a schematic (nets of the same name connect):
 ![Motor card schematic](../../images/drivetrain/motor-card-schematic.svg)
 
 The same wiring drawn over a photo of the printed tray with the boards laid in (owner, 2026-12-21; front, the TB6612
-end, at the bottom):
+end, at the top), with a numbered wire list that follows the table below:
 
 ![Motor card wiring over the tray photo](../../images/drivetrain/motor-card-wiring-photo.svg)
 
+Only the voltage lines from that drawing, one colour per net, each traced from its driver-board pin to every pin it
+reaches: VBAT (9–12.6 V) goes only to F1 → VM; 3V3 comes in on the splitter's VCC and follows the chain to all four
+INA219s and the TB6612's VCC, PWMA, STBY, PWMB; GND comes in on the splitter's GND and H5-3; each motor's current runs bridge → Vin+ → shunt → Vin− → M+ → M− → bridge:
+
+![Motor card voltage lines traced](../../images/drivetrain/motor-card-power-trace.svg)
+
 | Card lead | From (driver board) | To on the card |
 |---|---|---|
-| Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; GND |
-| Control, 5 wires | P3-1 GPIO5, P3-2 3V3, P3-3 GND, P3-4 GPIO16, P3-5 GPIO27. **Leave P3-6 and P3-7 unconnected**: P3-7 is `U0RX`, the Pi's link to the ESP32 | AIN2, VCC + PWMA + STBY + PWMB, GND, AIN1, BIN1 |
+| Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; J2 GND (bottom pin) |
+| Control, 3 wires | P3-1 GPIO5, P3-4 GPIO16, P3-5 GPIO27. P3-2 (3V3) and P3-3 (GND) stay empty: the chain brings both. **Leave P3-6 and P3-7 unconnected**: P3-7 is `U0RX`, the Pi's link to the ESP32 | AIN2, AIN1, BIN1 |
 | Control, 1 wire | H2-1 GPIO4 (PWM-servo header) | BIN2 |
-| I²C, 4 wires | A free port on the I²C splitter (ESP32 bus) | Vcc, Gnd, Scl, Sda of all four INA219s |
-| Front motors in, 2 × 2 wires | MOTOR-A1 (pin 2 MA1, pin 1 MA2), MOTOR-B1 (pin 2 MB1, pin 1 MB2) | INA #1 (FL), INA #2 (FR) |
-| Motor outputs, 4 × 2 wires | | FL and FR from INA #1/#2; RL: AO1 → INA #3, AO2 back from the motor; RR: BO2 → INA #4, BO1 back (the upper pad of each pair feeds the sensor) |
+| I²C chain, 4 wires | One free port on the I²C splitter (ESP32 bus): VCC, GND, SCL, SDA | Splitter → **RL → RR → FR → FL**, by pin name (the order flips across the box). FR → FL carries only Scl and Sda; Vcc and Gnd get there through the TB6612 (next two rows) |
+| 3V3, on the card | | FR Vcc → TB6612 VCC → PWMA → STBY → PWMB → FL Vcc |
+| GND, on the card | | FR Gnd → TB6612 J2 GND (third pin); J1 GND → FL Gnd |
+| Front motors in, 2 wires | MOTOR-A1 pin 2 MA1, MOTOR-B1 pin 2 MB1 | FL Vin+, FR Vin+ (header pins) |
+| Front motor returns, 2 wires, **not through the card** | MOTOR-A1 pin 1 MA2, MOTOR-B1 pin 1 MB2 | Nothing: they run straight from the FL and FR motors' M− to the driver board |
+| Motor outputs, 6 wires | | FL and FR: header Vin− → motor M+, out the front notches. RL: AO1 → RL Vin+ (header), big Vin− hole → motor M+, AO2 ← motor M−. RR: BO2 → RR Vin+ (header), big Vin− hole → motor M+, BO1 ← motor M−. The rear four leave by the rear side notches; the upper pad of each TB6612 pair feeds the sensor |
 
 Each motor's path: bridge output → Vin+ → shunt → Vin− → motor M+ → motor M− → back to the bridge.
 
+- **Why one chain:** I²C, 3V3 and GND are buses, so they can hop from board to board. That leaves 12 leads through the
+  rear notch instead of 18, and no hole takes more than two wires. FL is last because its SDA hole also takes the A1
+  address wire. P1 (the splitter) and P3-2 are the same `VDD3V3` rail, so the TB6612's logic can run from the chain.
+- **Check before soldering:** the TB6612 module's J1 GND and J2 GND pins must beep together ⚠️; FL's ground and the
+  pull-downs depend on it. Solder the H5-3 GND lead well, in the same gauge as VM: if it opened, the rear motor current
+  would return through the thin chain ground.
 - **Addresses (ESP32 bus):** FL **0x48** (A1 wired to SDA, A0 open), FR 0x41, RL 0x44, RR 0x45 (A0/A1 pads). 0x40 is
   taken: the DFR0760 speech module is on the bus there (bus scan 2026-12-21) and its address is not settable ⚠️, so
   FL moved off it. 0x42 is the driver board's INA219. Pads alone give only 0x40/0x41/0x44/0x45, so FL needs one short
@@ -113,8 +128,9 @@ Two printed parts, PETG, both flat on the bed with no support:
   rear row joins it to the rear-centre exit.
 - **Wire exits** (slots from 1 mm above the floor to the top of the walls, closed by the lid, so wires leave at the
   height they run under the boards): front wall at y ±20 (8 mm wide) toward the front
-  motors, rear wall at y ±20 toward the rear motors, and a 14 mm one in the middle of the rear wall for the 16 leads up
-  to the driver board (power 2, control 6, I²C 4, front-motor inputs 4). Their route up past the pack is not checked ⚠️.
+  motors, rear wall at y ±20 toward the rear motors, and a 14 mm one in the middle of the rear wall for the 12 leads up
+  to the driver board (power 2, control 4, I²C chain 4, front-motor inputs 2). The front motors' M− leads skip the card and
+  go straight to the driver board. Their route up past the pack is not checked ⚠️.
 - Heat is not a problem: about 0.2 W from the TB6612 with both rear motors at stall, 20 mW per shunt, and the lid
   keeps the cells off the boards.
 
