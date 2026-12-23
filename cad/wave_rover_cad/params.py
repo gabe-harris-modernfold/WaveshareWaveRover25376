@@ -538,7 +538,13 @@ class Stack:
     # standoff on each of the plate's rear ears (x −51.635, y ±43), which replaces that ear's M3 × 6
     rear_fix: str = "auto"          # "screws" (two roof screws), "posts" (the standoffs), "auto": posts with the driver plate
     #                                 and screws_from "above"; screws when screws_from is "below" (owner, 2026-12-21: the
-    #                                 standoffs are dropped, the rear piece takes the two rear roof screws from below)
+    #                                 standoffs are dropped, the rear piece takes the two rear roof screws from below);
+    #                                 "slide": no rear screws at all, the rear piece slides forward under the front
+    #                                 piece's rim (rear_slide; owner 2026-12-21)
+    rear_slide: tuple[float, float] = (12.0, 0.0)   # rear_fix "slide": the front piece's 45° rim runs this far back past
+    #                                 the seam over the rear piece's rim, which is set in under it; and the gap between
+    #                                 the two skirts, normal to them: 0 = line to line, a press fit as FDM prints come out
+    #                                 a little fat ⚠️ untested (go to 0.1 if it will not slide, -0.05 if it is loose)
     rear_wall_x0: float = -68.6     # with the driver plate: the rear wall's outer face (0.4 behind the plate's rear end;
     #                                 the roof's flat ends at about −68.4, so the wall's outer 0.2 and the gasket's back
     #                                 edge overhang it ⚠️)
@@ -583,6 +589,10 @@ class Stack:
     #                                 (upper_shell sliced 0.3 below the roof)
     rim_t: float = 1.2              # rim thickness (3 lines), at 45° so it prints with the hood lid-down
     rim_lip: float = 0.3            # outer drip lip stops this far above the roof (flat_bottom: gasket[1], level with the face)
+    rim_foot: tuple[float, float] = (4.9, 1.2)    # flat foot on the bed under the rim's outer edge: width in from the
+    #                                 edge, thickness. The skirt and lip alone put 1.7 mm on the bed and the side skirts
+    #                                 lifted (owner, 2026-12-21: "2.5 the amount"). Hidden under the skirt, 1.5 over the
+    #                                 roof; (0, 0) = no foot
     # pod body: TRACED from the owner's concept render (cad/concept/pod_concept.webp) by cad/tools/trace_concept.py into
     # cad/concept/pod_trace.json; wave_rover_cad/pod_trace.py lofts it (owner, 2026-12-16: "trace it, don't approximate").
     # One scale for every view (0.502 mm/px: ground -> hood top 162.44). One skin of wrap_t everywhere, top included.
@@ -771,6 +781,9 @@ class HoodSensors:
     #                                 2026-12-21: no supports at the bottom)
     win_margin: float = 0.5         # every sensor window's edge past its field of view, for the ⚠️ part positions on the
     #                                 boards (lens, probe, chip): grow it if a reading shows the shell's edge
+    win_bezel: tuple[float, float] = (1.6, 0.6)   # raised frame round every sensor window and the speaker grille (owner
+    #                                 2026-12-21: "a slight rim round the holes"): width on the wall, height proud of it; its
+    #                                 outer edge chamfered 45° so it prints on the walls. (0, 0) = none
     rail: tuple[float, float, float] = (2.0, 1.2, 1.9)   # card rails: wall, grip over the PCB edge, slot width (PCB 1.6)
     # Board screws: pan heads, self-tapping into printed pilots (owner 2026-12-19: more purchase). Length under the head;
     # thread = length − 1.6 board: × 8 gives 6.4 (over 2 × the diameter), × 6 gives 4.4. Each pilot runs 0.3 past the tip

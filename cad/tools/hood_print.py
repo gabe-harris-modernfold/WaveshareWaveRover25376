@@ -102,6 +102,8 @@ def main(argv=None) -> int:
         "roof_screws_from": s.screws_from,
         "boss_height_mm": [round(stack.boss_height(p, x, y), 2) for x, y in stack.seal_screw_xy(p)],
         "below_pilot_mm": list(s.below_pilot) if stack.screws_below(p) else None,
+        "rear_fix": "slide" if stack.rear_slide(p) else ("posts" if stack.rear_posts(p) else "screws"),
+        "rear_slide_mm": list(s.rear_slide) if stack.rear_slide(p) else None,
         "rear_posts": stack.rear_posts(p),
         "rear_post_xy": [list(xy) for xy in stack.rear_post_xy(p)] if stack.rear_posts(p) else [],
         "rear_post_len_mm": s.rear_post_len if stack.rear_posts(p) else None,

@@ -394,30 +394,105 @@ def hood_adds(p: Params) -> list[cq.Shape]:
     return adds
 
 
+def windows(p: Params) -> dict[str, cq.Shape]:
+    """The sensor windows through the walls, each flared to its sensor's field of view (hood_cuts cuts them)."""
+    s = p.sensors
+    m, out = s.win_margin, p.stack.wrap_t + 1.0   # windows run 1.0 past the wall's outer face
+    w = {}
+    if s.tof:
+        f = tof_frame(p)
+        mw, mh, mt = TOF_MODULE   # the window starts at the module's top and leans out at the field of view
+        # the window leans out at the field of view to past the wall's outer face, the top edge's end further for a tilt
+        w["tof"] = f.flare(mw + 2 * m, mh + 2 * m, WIN_R, 0, s.tof_probe_b, mt,
+                           reach(p, f, s.tof_probe_b + mh / 2 + m + 6) + out, s.tof_fov)
+    if s.amg:
+        d = math.hypot(*p.amg8833.lens) + 2 * m   # round the lens window, from the can's top
+        fa = amg_frame(p)
+        w["amg"] = fa.flare(d, d, d / 2, p.amg8833.can_x, amg_lens_b(p), p.amg8833.can[2],
+                            reach(p, fa, amg_lens_b(p) + d / 2 + 6) + out, s.amg_fov)
+    if s.as7341:
+        h = p.as7341.size[1]
+        b = p.as7341   # round the chip and both LEDs, from the chip's top
+        ww, wh = 2 * b.led_dx + b.led[0], max(b.chip[1], b.led[1])
+        win = as_frame(p).flare(ww + 2 * m, wh + 2 * m, wh / 2 + m, 0, h - b.chip_from_top, b.chip[2], s.as_gap + out,
+                                s.as_fov)
+        lo = as_window_down(p)
+        if lo < s.as_fov:   # the hole is under the chip: the lower side leans out only as far as clears the standoff
+            win = win.cut(as_frame(p).below(h - b.chip_from_top - wh / 2 - m, b.chip[2], lo))
+        w["as7341"] = win
+    if s.oled:
+        from . import oled
+        f, b = oled_frame(p), p.oled
+        (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
+        w["oled"] = f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view)
+    return w
+
+
+def _bezel(p: Params, outline: cq.Wire, n: cq.Vector, keep_clear: cq.Shape) -> cq.Shape:
+    """A raised frame round an opening. `outline` is the opening's edge on the wall's outer face, n that face's outward
+    normal. The frame stands win_bezel[1] proud and win_bezel[0] wide, its outer edge chamfered 45°; it follows the wall
+    round a corner (it lies within its height of the outline everywhere) and stays out of `keep_clear`."""
+    from shapely.geometry import Polygon
+    st = _stack()
+    bw, bh = p.sensors.win_bezel
+    ring = outline.offset2D(bw, "arc")[0]
+    base = cq.Solid.extrudeLinear(ring, [], n * 4.0).translate(n * -4.0)   # into the wall: meets a wall that curves away
+    # the chamfer, from the face out: a ruled loft to the outline offset bw - bh (a tapered extrude of an offset wire
+    # comes out invalid, and booleans on it hang)
+    top = outline.offset2D(bw - bh, "arc")[0].translate(n * bh)
+    cap = cq.Solid.makeLoft([ring, top], True)
+    out = Polygon(st.wrap_outline(p))
+    zb, zt = st.wall_bottom(p), st.deck_top(p)
+    band = prism_xy(list(out.buffer(bh, join_style=1).exterior.coords)[:-1], zb, zt).cut(
+        prism_xy(list(out.buffer(-p.stack.wrap_t, join_style=2).exterior.coords)[:-1], zb - 1, zt + 1))
+    return union_all([base, cap]).intersect(band).cut(keep_clear)
+
+
+def bezels(p: Params) -> list[cq.Shape]:
+    """win_bezel frames round every window (where it crosses the wall's outer face) and round the speaker grille."""
+    s = p.sensors
+    if not active(p) or min(s.win_bezel) <= 0:
+        return []
+    from shapely.geometry import Polygon
+    st = _stack()
+    x0, _, x1, _ = Polygon(st.wrap_outline(p)).bounds
+    out = []
+    for name, win in windows(p).items():
+        rear = name == "oled"
+        x, n = (x0, cq.Vector(-1, 0, 0)) if rear else (x1, cq.Vector(1, 0, 0))
+        # the window's edge on the face: a 0.01 slab out of the face (OCCT hangs on a solid cut by a bare plane face)
+        sec = win.intersect(cq.Solid.makeBox(0.01, 400, 400, cq.Vector(x if rear else x - 0.01, -200, -80)))
+        face = max((fc for fc in sec.Faces() if abs(fc.Center().x - x) < 1e-3), key=lambda fc: fc.Area())
+        out.append(_bezel(p, face.outerWire(), n, win))
+    if s.speech:   # one ring round the whole grille, a 1 mm land outside its holes
+        f = speech_frame(p)
+        r = s.speech_grille[2] / 2 + 1.0
+        z = s.speech_gap + p.stack.wrap_t
+        c = f.o + f.u * 0.0 + f.v * p.speech.speaker_y + f.n * z
+        out.append(_bezel(p, cq.Wire.makeCircle(r, c, f.n), f.n, f.cyl(2 * r, 0.0, p.speech.speaker_y, z - 5, z + 5)))
+    return out
+
+
 def hood_cuts(p: Params) -> list[cq.Shape]:
     s = p.sensors
     deep = 12.0
-    m, out = s.win_margin, p.stack.wrap_t + 1.0   # windows run 1.0 past the wall's outer face
+    out = p.stack.wrap_t + 1.0                      # the grille runs 1.0 past the wall's outer face, as the windows do
     pilot_end = p.stack.wrap_t - s.screw_skin       # pilots into wall bosses end this far past the wall's inner face
+    win = windows(p)
     cuts = []
     if s.tof:
         f = tof_frame(p)
         bd, pilot, depth = s.tof_boss
         cuts += [f.cyl(pilot, a, b, -0.1, depth) for a, b in s.tof_holes]
-        mw, mh, mt = TOF_MODULE   # the window starts at the module's top and leans out at the field of view
-        # the window leans out at the field of view to past the wall's outer face, the top edge's end further for a tilt
-        cuts.append(f.flare(mw + 2 * m, mh + 2 * m, WIN_R, 0, s.tof_probe_b, mt,
-                            reach(p, f, s.tof_probe_b + mh / 2 + m + 6) + out, s.tof_fov))
+        cuts.append(win["tof"])
         bw, bh, tw, th = s.tof_board
         if s.tof_usb == "open":
             cuts.append(f.slot(12.5, 7.0, 0, bh + th / 2, -0.5, s.tof_gap + deep))
         elif s.tof_gap < 3.2 + s.clr:   # the USB-C stands 3.2: a relief in the wall only if it would reach it
             cuts.append(f.box(-5.0, 5.0, bh, bh + th + 0.5, -0.1, s.tof_gap + 0.6))
     if s.amg:
-        d = math.hypot(*p.amg8833.lens) + 2 * m   # round the lens window, from the can's top
         fa = amg_frame(p)
-        cuts.append(fa.flare(d, d, d / 2, p.amg8833.can_x, amg_lens_b(p), p.amg8833.can[2],
-                             reach(p, fa, amg_lens_b(p) + d / 2 + 6) + out, s.amg_fov))
+        cuts.append(win["amg"])
         # each pilot runs 0.3 past the screw's tip (the post is longer than that at the top of a tilted board)
         cuts += [fa.cyl(s.amg_boss[1], a, b, -0.1, screw_len(p, "amg8833") - 1.3) for a, b in amg_hole_ab(p)]
         if s.amg_rails:   # the holes are 1 from the side edges: the heads need a counterbore in the rails' back lips
@@ -427,23 +502,15 @@ def hood_cuts(p: Params) -> list[cq.Shape]:
         sa, sb = radar_screw_ab(p)
         cuts.append(radar_frame(p).cyl(s.radar_boss[1], sa, sb, -0.1, s.radar_boss[2] - s.screw_skin))
     if s.as7341:
-        w, h = p.as7341.size
-        b = p.as7341   # round the chip and both LEDs, from the chip's top
-        ww, wh = 2 * b.led_dx + b.led[0], max(b.chip[1], b.led[1])
-        win = as_frame(p).flare(ww + 2 * m, wh + 2 * m, wh / 2 + m, 0, h - b.chip_from_top, b.chip[2], s.as_gap + out,
-                                s.as_fov)
-        lo = as_window_down(p)
-        if lo < s.as_fov:   # the hole is under the chip: the lower side leans out only as far as clears the standoff
-            win = win.cut(as_frame(p).below(h - b.chip_from_top - wh / 2 - m, b.chip[2], lo))
-        cuts.append(win)
+        b = p.as7341
+        cuts.append(win["as7341"])
         cuts.append(as_frame(p).cyl(s.as_boss[1], b.hole_x, b.hole_from_header_edge, -0.1, s.as_gap + pilot_end))
     if s.eyes:
         cuts += eye_plinth_cuts(p)
     if s.oled:
         from . import oled
         f, b = oled_frame(p), p.oled
-        (ax, ay), (aw, ah) = oled.active_centre(b), b.active   # round the pixels, from the glass's top
-        cuts.append(f.flare(aw + 2 * m, ah + 2 * m, WIN_R, ax, ay, b.tape_t + b.glass[2], s.oled_gap + out, s.oled_view))
+        cuts.append(win["oled"])
         cuts += [f.cyl(s.oled_boss[1], a, bb, -0.1, s.oled_gap + pilot_end) for a, bb in oled.hole_centres(b)]
     if s.speech:
         from . import speech_synth
@@ -464,7 +531,7 @@ def apply(p: Params, hood: cq.Shape) -> cq.Shape:
     hood = union_all([hood, *hood_adds(p)])
     for k in hood_cuts(p):
         hood = hood.cut(k)
-    return hood
+    return union_all([hood, *bezels(p)])
 
 
 # ------------------------------------------------------------------ JD eyes: a bump that is part of the shell
@@ -525,7 +592,17 @@ def _eye_top_cut(p: Params, inset: float) -> cq.Shape:
     _, z_out = _eye_z(p)
     e = f.o + f.v * b1 + f.n * z_out
     t = math.tan(math.radians(s.eye_taper))
-    ex, ez = e.x, e.z - inset / math.cos(math.radians(s.eye_taper))
+    c = math.cos(math.radians(s.eye_taper))
+    # the board's pocket (eye_plinth_cuts) ends square to the slope at its top edge, from the skin down into the hood;
+    # the slope is steeper than eye_taper, so that end face closes on this plane towards the lid (0.1 at the lid, which a
+    # slicer drops, owner's print 2026-12-21): lift the plane until the wall over the whole end face is eye_wall
+    j1 = _eye_outline(p, 0.0)[3]
+    z_in, _ = _eye_z(p)
+    ez = e.z
+    for z in (z_in, -s.eye_proud - 3.0):
+        q = f.o + f.v * j1 + f.n * z
+        ez = max(ez, q.z - t * (q.x - e.x) + s.eye_wall / c)
+    ex, ez = e.x, ez - inset / c
     pts = [(ex - 300, ez - 300 * t), (ex + 300, ez + 300 * t), (ex + 300, ez + 600), (ex - 300, ez + 600)]
     return _stack()._xz_prism(pts, -200, 200)
 

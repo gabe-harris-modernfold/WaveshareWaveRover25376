@@ -66,7 +66,9 @@ corner holes, with solid walls (wall windows optional, `stack.wrap_windows`). Ev
 interference, scan shadows, centre of mass and tip angles. `cad/tools/stack_drawing.py` draws the plan and two sections.
 
 **Hood sensors** (box hood only, `sensors` group, `HoodSensors`; `wave_rover_cad/hood_sensors.py`). Five of the six I²C boards
-mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece:
+mount in the hood's front piece, around the expansion plate's front flange as it is mounted; the OLED is in the rear piece.
+Every window and the speaker grille has a raised frame on the outside, 1.6 wide and 0.6 proud with a 45° outer edge
+(`sensors.win_bezel`, owner 2026-12-21):
 
 - **SEN0628 ToF:** at the centre of the front wall, upside down, on four M3 bosses, behind a flared probe window. Its plug and
   cable go back through the flange's camera opening. Flip its zones in software. **Leaned back 15°** (`sensors.tof_tilt`,
@@ -112,6 +114,13 @@ sensors need no driver paths. The rear pair sits under the plate, so those bosse
 short of its underside (12.7 above the roof), and a rib to the rear wall replaces their 45° corbel. With "below",
 `stack.rear_fix` "auto" means screws.
 
+**Rear piece slides in** (`stack.rear_fix` "slide", the current build's config, owner 2026-12-21). The rear pair of
+screws and bosses goes. The front piece's 45° rim runs on `stack.rear_slide[0]` (12 mm) behind the seam over the rear
+piece's rim, which is set in under it there by the rim's thickness plus the fit gap (`rear_slide[1]`, 0 = line to line,
+a press fit ⚠️ untested). The rear piece goes on 12 mm back and slides forward onto the laps. The front's skirt then
+holds it down and in (`split_hood` in `stack.py`). Nothing clamps the gasket under the rear piece, so it needs thinner
+foam there ⚠️.
+
 The earlier fixing is still there as `stack.rear_fix` "posts" (with `screws_from` "above"): two bosses under the
 rear lid sit on 50 mm brass standoffs (`stack.rear_post_len`) on the plate's rear ears, with an M3 × 12 down
 through each.
@@ -123,7 +132,9 @@ unfitted LiDAR mount.
 **Printing flat (first print, 2026-12-21).** The pieces print gasket face down, but the boss spigots stood 1.5 below that
 face and the rim's drip lip 1.2: the front piece met the bed on 45 mm², the gasket land floated on supports, and the rim
 warped. Now nothing is below the face (`stack.flat_bottom`): no spigots (a printed 6 × 1.5 spacer ring in each gasket
-hole sets the compression instead), drip lip flush with the face. First layer: front 1,870 mm², rear 1,660. Mounts that
+hole sets the compression instead), drip lip flush with the face. The side rims still lifted on their 1.7 mm strip, so a flat foot (`stack.rim_foot`,
+4.9 × 1.2) runs under the rim's outer edge, hidden under the skirt; the front piece's rim over the slide joint has
+none. First layer: front 2,420 mm², rear 2,160. Mounts that
 stopped just above the bed, the AMG8833 rails (0.5), the AS7341 shelf (1.8) and the ToF's lower posts (4.9), are filled
 down to it (`sensors.bed_fill` 5). The seam lap also snapped off as the supports came out: the lid lap stood 0.2 behind its root (`buffer(-clr)` took the
 clearance off the seam side too), so it hung on the wall laps at its ends alone. It now joins its root, is 2.0 thick (was 1.2),

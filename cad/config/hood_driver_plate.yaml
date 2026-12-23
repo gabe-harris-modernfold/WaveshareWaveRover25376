@@ -2,8 +2,9 @@
 # LiDAR fitted). The hood is still modelled with the LiDAR stack (payload.d500 builds it). The lid's opening for the
 # LiDAR mount is closed for now (owner 2026-12-21, until the LiDAR is bought: stack.lidar_hole true brings it back, with
 # the lid plug; the hood with the opening is in git before this change). No screws from above (owner 2026-12-21): all four roof
-# screws go up from inside the shell into the bosses, the rear pair included (stack.rear_fix "auto" -> screws), so the
-# brass standoffs on the plate's rear ears are gone and the lid has no screwdriver holes.
+# screws go up from inside the shell into the bosses, so the brass standoffs on the plate's rear ears are gone and the lid
+# has no screwdriver holes. Only the front piece is screwed down (owner 2026-12-21): the rear piece slides forward under
+# the front piece's rim, a press fit (stack.rear_fix slide, stack.rear_slide).
 # The shell's smoked top window is no longer used (owner 2026-12-21); the model still builds it, explode.py hides it.
 #   python cad/tools/hood_print.py              # print STLs into cad/print/hood/
 #   python cad/tools/sensor_drawing.py --config cad/config/hood_driver_plate.yaml
@@ -25,6 +26,7 @@ stack:
   style: box
   carrier: false
   screws_from: below
+  rear_fix: slide         # owner 2026-12-21: no rear roof screws; the rear piece slides in under the front piece's rim
   lidar_hole: false
 shroud:
   enabled: true
