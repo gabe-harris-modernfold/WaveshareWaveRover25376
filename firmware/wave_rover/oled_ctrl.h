@@ -5,6 +5,7 @@ bool oledOff = false;   // project: panel off, by {"T":156,"oled":0} (sensor_sle
 
 // project: the panel goes dark OLED_BLANK_MS after boot (owner, 2026-12-23). {"T":3} and {"T":-3} light it again for
 // the same time, unless it was switched off with {"T":156}; {"T":156,"oled":1} lights it for good (until a reset).
+// Picking the rover up counts as well (eyes_emote_ctrl.h): lit while it is held, dark OLED_BLANK_MS after it is set down.
 #define OLED_BLANK_MS 60000
 bool oledBlankArmed = true;           // the timer is running
 bool oledBlanked = false;             // the timer, not {"T":156}, switched the panel off
@@ -67,7 +68,7 @@ void oledBlankTick() {
   oledBlanked = true;
 }
 
-// project: somebody wrote to the screen: light it if the timer had blanked it, and start the timer over.
+// project: somebody wrote to the screen or is holding the rover: light it if the timer had blanked it, and start the timer over.
 void oledBlankRestart() {
   if (oledBlanked) { oledPanel(true); oledBlanked = false; }
   else if (!oledBlankArmed) { return; }   // off, or on for good, by {"T":156}

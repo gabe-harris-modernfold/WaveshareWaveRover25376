@@ -146,6 +146,7 @@ void eyesEmoteLoop() {
   emoFillInputs(in, now);
   emoFlash.hold = !eyesEngineOn;                // no auto flashes while the eyes engine is off
   emoShownId = emoStep(in, dt);                 // runs even while the eyes are off, so it is in step when they return
+  if (emoAuto.held) { oledBlankRestart(); }     // picked up: light the OLED until 1 min after it is set down (oled_ctrl.h)
   emoLedService(now);
 
   if (!eyesEngineOn) { return; }
