@@ -102,10 +102,10 @@ Arduino API: `DFRobot_UnihikerExpansion_I2C e(&Wire);`, then `setMotorPeriod(eMo
 - **Not a drivetrain replacement.** The DFR1216 motor rail is about 5 V with a 1.5 A boost and an unknown driver rating.
   The rover's 12 V N20 motors stay on the General Driver's TB6612FNG.
 - **Separate I²C world.** The K10's bus (P19/P20) holds 0x19, 0x20, 0x29, 0x38, 0x15 and 0x33 when on the DFR1216. Never
-  connect it to the ESP32 bus (32/33) or the Pi's i2c-1. Link to the robot over Wi-Fi, ESP-NOW or a UART on P0/P1, with
+  connect it to the ESP32 bus (32/33) or the host's header pins 3/5. Link to the robot over Wi-Fi, ESP-NOW or a UART on P0/P1, with
   a shared GND.
 - **Address note:** the DFR1216 sits at 0x33, the same address as SEN0628 with A0 = A1 = 1. That only matters if both
-  ever share one bus. On the rover the SEN0628 is at 0x30 on the Pi's bus 3.
+  ever share one bus. On the rover the SEN0628 is at 0x30 on the ESP32's bus.
 - **Architecture:** the K10's vision and voice models are small, on-device models. Under the
   [thin-robot / server rule](../../project/architecture.md), treat their output as cheap sensor events (face seen, voice
   command). Heavy perception stays on the server.
@@ -117,7 +117,7 @@ Arduino API: `DFRobot_UnihikerExpansion_I2C e(&Wire);`, then `setMotorPeriod(eMo
 | # | Role | How | Why |
 |---|---|---|---|
 | 1 | **Handheld ESP-NOW remote and e-stop** | K10 on the DFR1216 with its 18650 battery. Buttons A/B and the screen for control, tilt-to-drive from the accelerometer, ESP-NOW `T:300`–`T:305` straight to the General Driver | Fills item 7 of the [controller spare-capacity list](../controller/README.md#11-spare-capacity-and-upgrade-paths): an e-stop that works with Wi-Fi or the server down. Self-powered, with a status display |
-| 2 | **Robot "face" / HMI** | K10 mounted on the rover's plate, powered from 5 V (USB-C from the Pi header 5 V rail), talking to the server over Wi-Fi/MQTT or to the Zero over a P0/P1 UART | Status screen, voice commands, speaker for alerts, a second camera with cheap on-device face/QR detection |
+| 2 | **Robot "face" / HMI** | K10 mounted on the rover's plate, powered from 5 V (USB-C from the host header 5 V rail), talking to the server over Wi-Fi/MQTT or to the Zero over a P0/P1 UART | Status screen, voice commands, speaker for alerts, a second camera with cheap on-device face/QR detection |
 | 3 | **Bench test rig** | DFR1216 driving spare N20s or servos at low voltage | Motor and encoder experiments away from the rover |
 
 Avoid mounting the DFR1216 on the rover as a power source. Its single 18650 and 1.5 A boost are unrelated to the 3S pack

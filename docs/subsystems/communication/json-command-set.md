@@ -211,5 +211,5 @@ commands, and the first project command after boot got the leftover boot-mission
 This turns echo and debug text off, turns flow feedback on every ~50 ms, and tightens the heartbeat to 1 s.
 Then stream `{"T":1,...}` at ≥ 5 Hz.
 
-A host on the UART that wants every IMU sample (the Pi Zero 2 W bridge) uses the project firmware's fast line
+A host on the UART that wants every IMU sample (the Orange Pi Zero 2W bridge) uses the project firmware's fast line
 instead: `SerialTransport.fast_link(921600)`, then `{"T":131,"imu":10}`. See [serial link](serial-link.md).

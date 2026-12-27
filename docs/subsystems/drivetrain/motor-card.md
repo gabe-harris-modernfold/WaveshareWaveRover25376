@@ -45,6 +45,16 @@ No headers: every wire is soldered straight to the boards, which keeps the layer
 
 ## Wiring
 
+> **Reminder for install day: wire the 3S power module's I²C battery monitor too.** While the pack is out for the card,
+> run SDA, SCL and GND from the UPS Module 3S's I²C header to the ESP32 bus. Steps and checks:
+> [construction to-do, item 1](../../project/construction-todo.md#1-connect-the-ups-battery-monitor-to-the-esp32).
+>
+> **Before soldering the card:** that monitor is at **0x41**, the address FR has below. Give FR another one first, for
+> example 0x49: A0 pad bridged as planned, plus the chip side of A1 wired to SDA
+> ([TI datasheet](../../../hardware/datasheets/INA219_TI.pdf) Table 1: A1 = SDA, A0 = VS+). The breakout's pads are not
+> checked with a meter ⚠️. FR's SDA hole already takes two chain wires, so plan where the extra wire goes. The address
+> check then lists 0x41 (the power module), 0x44, 0x45, 0x48 and 0x49.
+
 How each lead runs, with the pull-downs and the boards' places in the box as insets:
 
 ![Motor card wiring explainer](../../images/drivetrain/motor-card-wiring.svg)
@@ -68,7 +78,7 @@ INA219s and the TB6612's VCC, PWMA, STBY, PWMB; GND comes in on the splitter's G
 | Card lead | From (driver board) | To on the card |
 |---|---|---|
 | Power, 2 wires | H5 or H6 (serial-servo header, unused on the WAVE ROVER): pin 2 `DC_IN` (after SW1 and the reverse-polarity FET), pin 3 GND. Leave pin 1 DATA empty | Fuse → VM; J2 GND (bottom pin) |
-| Control, 4 wires | The loose **1 × 6 Dupont plug**: GPIO5 (board pad P3-1), GPIO16 (P3-4), GPIO27 (P3-5), GPIO4 (H2-1). **Its pin order is not recorded ⚠️** ([open question 40](../../ai-context/open-questions.md)): meter and label it first. **Leave `CP_RX` (P3-6) and `U0RX` (P3-7) unconnected**: `U0RX` is the Pi's link to the ESP32. 3V3 and GND come from the chain, not from here | AIN2, AIN1, BIN1, BIN2 |
+| Control, 4 wires | The loose **1 × 6 Dupont plug**: GPIO5 (board pad P3-1), GPIO16 (P3-4), GPIO27 (P3-5), GPIO4 (H2-1). **Its pin order is not recorded ⚠️** ([open question 40](../../ai-context/open-questions.md)): meter and label it first. **Leave `CP_RX` (P3-6) and `U0RX` (P3-7) unconnected**: `U0RX` is the host's link to the ESP32. 3V3 and GND come from the chain, not from here | AIN2, AIN1, BIN1, BIN2 |
 | I²C chain, 4 wires | One free port on the I²C splitter (ESP32 bus): VCC, GND, SCL, SDA | Splitter → **RL → RR → FR → FL**, by pin name (the order flips across the box). FR → FL carries only Scl and Sda; Vcc and Gnd get there through the TB6612 (next two rows) |
 | 3V3, on the card | | FR Vcc → TB6612 VCC → PWMA → STBY → PWMB → FL Vcc |
 | GND, on the card | | FR Gnd → TB6612 J2 GND (third pin); J1 GND → FL Gnd |

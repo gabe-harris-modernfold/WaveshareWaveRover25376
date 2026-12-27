@@ -10,7 +10,7 @@ rear piece sliding in under the front piece's rim with no screws of its own (all
 
 ⚠️ Printed once (2026-12-21, the earlier files): it warped, needed support at the bottom, and the seam lap snapped off
 while the supports came out. These files fix all three (next section) but are not yet reprinted. Fit-checked in CAD
-against the driver plate, driver board, I²C board and Pi Zero (room kept for it; none is fitted yet).
+against the driver plate, driver board, I²C board and Pi Zero (room kept for the host, now an Orange Pi Zero 2W with the same outline; not fitted yet, recheck its part heights ⚠️).
 
 | File | Print | What it is |
 |---|---|---|

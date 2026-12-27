@@ -21,10 +21,24 @@ feeds the driver board through an XH2.54 lead.
 | Protection | S-8254AA (3-cell) driving back-to-back AO4407A P-FETs on the + side; current sensed by 2 × 0.01 Ω on the − side. Overcharge, over-discharge, overcurrent, short circuit |
 | Balancing | One HY2213-BB3A per cell switching a 62 Ω bleed resistor through an SI2302 |
 | Reverse-cell LEDs | Three WARNING LEDs, lit only when a cell is reversed |
-| Monitoring | INA219 @ **0x41**, 0.1 Ω shunt, true bidirectional battery current, on the 4 × 2 I²C header via an NDC7002N level shifter (solder jumper selects 3.3 / 5 V) |
+| Monitoring | INA219 @ **0x41**, shunt **0.01 or 0.1 Ω** ⚠️ ([sources disagree](#ups-monitor-shunt-001-or-01-ω)), true bidirectional battery current, on the 4 × 2 I²C header via an NDC7002N level shifter (solder jumper selects 3.3 / 5 V; 3.3 V is the default per the [product page](https://www.waveshare.com/ups-module-3s.htm)) |
 | Charger | **12.6 V 2 A only** (DC5521). Cannot charge from 5 V. The board has **no charger IC**: input → 3 A PTC fuse → SMAJ13A TVS → ideal diode → battery, so the adapter itself must be a CC/CV Li-ion charger. Never use a plain 12 V supply |
 | Size | 60 × 93 mm, Ø 3.0 mm holes |
 | Interfaces | DC5521 in · XH2.54 battery out · Type-C 5 V out · header (5V, 3V3, SDA, SCL, GND) · switch · BOOT |
+
+### UPS monitor shunt: 0.01 or 0.1 Ω
+
+Waveshare's sources disagree on the shunt of the 0x41 INA219. **Read the marking on the owner's board** (open question
+44); the wrong value makes current and power 10 times off. Pack voltage is not affected.
+
+| Source | Shunt |
+|---|---|
+| [Product photo](../../images/ups-module-3s/UPS-Module-3S-details-intro.jpg): the resistor beside the INA219 is marked `R010` | 0.01 Ω |
+| [V2 demo](https://files.waveshare.com/wiki/UPS%20Module%203S/UPS_Module_3S_V2%20%281%29.zip) (`INA219.py`, 2024-07-22), linked on the wiki as "RPI demo": 16 V / 5 A calibration, register 26868, 0.1524 mA per bit, ±80 mV range (±8 A) | 0.01 Ω |
+| [Schematic](../../../hardware/schematics/UPS_Module_3S.md), R2 | 0.1 Ω |
+| Older demo (`reference/vendor-code/UPS_Module_3S_demos/`): register 4096, 0.1 mA per bit, ±320 mV range (±3.2 A) | 0.1 Ω |
+
+Both demos use address 0x41. 0.01 Ω is the likelier value on a current board ⚠️.
 
 ### Mounting in the chassis
 
@@ -161,7 +175,7 @@ figure below is ⚠️ until checked against the Samsung and Molicel datasheets.
 | Not in the article | Internal resistance, pulse rating, cycle life, temperature range, dimensions, **top type** (the UPS needs flat-top, see above) | Same |
 
 **What this means for the WAVE ROVER (derived ⚠️).** The pack current is small for either cell. Stock: four N20s at
-stall draw about 4 × 0.45 A = 1.8 A, plus the board and the Pi at well under 1 A from the pack. With encoder N20s
+stall draw about 4 × 0.45 A = 1.8 A, plus the board and the host at about 1 A or less from the pack. With encoder N20s
 (about 1.1 A stall each, [chips.md](../../../hardware/chips.md)) the worst case is about 4.4 A plus the host. That is
 inside the 30Q's 15 A rating with a wide margin, so the P28A's 35 A goes unused. **Prefer the Samsung 30Q**: about 7 %
 more energy, so more runtime. The P28A remains a fine choice if it is easier to buy genuine. Either way, buy from a
@@ -233,7 +247,7 @@ splits to the motors (TB6612 VM), the servo bus, the MP8759 5 V/5 A host buck, a
 ## DFRobot DFR0969: 2-way 18650 holder with 5 V and 3.3 V outputs (owned, not yet mounted)
 
 A separate small battery module, **not** a replacement for the UPS Module 3S. **Role (owner answer, 2026-12-16): an
-independent 5 V supply for the rover's Pi Zero 2 W and the sensors on it**, so motor sag or a UPS protection trip cannot
+independent 5 V supply for the rover's host (now the Orange Pi Zero 2W) and the sensors on it**, so motor sag or a UPS protection trip cannot
 reset the host (BOM upgrade #3, "separate host power"). **Owned (owner answer, 2026-12-16), not yet mounted.** The owner's 18650s are labelled "9900mAh 3.7V", which no genuine cell
 can be ([counterfeit cells](#counterfeit-cells)); check them before use here
 ([open questions 33 and 35](../../ai-context/open-questions.md)). Powering a pulled sensor trailer from it is a possible later use.
@@ -260,25 +274,25 @@ datasheet, schematic or dimensions ⚠️.
 
 Design notes (⚠️ all derived, not tested):
 
-- **Use HOLD, not NORMAL.** A Pi Zero or a radar in idle draws little, and NORMAL mode could switch the supply off
+- **Use HOLD, not NORMAL.** The host or a radar in idle draws little, and NORMAL mode could switch the supply off
   under a light load.
-- **Check the headroom.** The Pi Zero 2 W peaks around 1 A and the HUSKYLENS 2 is 1.5 to 3 W (about 0.3 to 0.6 A at 5 V), so
-  2 A is enough for both. It is not enough for motors or the K10 expansion board's loads.
-- **The Pi's header 5 V is the driver board's rail, so it must be isolated first.** The Pi sits on the driver board's
+- **Check the headroom.** The Orange Pi Zero 2W's maker asks for a 2 A or 3 A supply and its real draw is not known ⚠️. The HUSKYLENS 2
+  adds 1.5 to 3 W (about 0.3 to 0.6 A at 5 V). The module gives 2 A, so measure the host before putting both on it. It is not enough for motors or the K10 expansion board's loads.
+- **The host's header 5 V is the driver board's rail, so it must be isolated first.** The host sits on the driver board's
   40-pin header, and header 5 V is the MP8759 `VDD5V` net ([schematic](../../../hardware/schematics/General_Driver_for_Robots.md)).
-  Feeding the Pi from the DFR0969 while pins 2 and 4 are still connected ties two 5 V sources together (the double-feed
-  that [raspberry-pi-setup §3](../../guides/raspberry-pi-setup.md#3-power) forbids). Options, none tested ⚠️: (a) tape or
-  pull the Pi's 5 V header pins 2 and 4 and feed the Pi at PWR IN or its 5 V pin from the DFR0969; (b) a diode-OR from
+  Feeding it from the DFR0969 while pins 2 and 4 are still connected ties two 5 V sources together (the double-feed
+  that [orange-pi-setup §3](../../guides/orange-pi-setup.md#3-power) forbids). Options, none tested ⚠️: (a) tape or
+  pull the host's 5 V header pins 2 and 4 and feed it at one of its USB-C ports or its 5 V pin from the DFR0969; (b) a diode-OR from
   both rails. Option (a) is simpler and keeps the two rails apart. Keep **GND, UART and I²C** connected.
-- **Ground and back-feed.** The grounds must stay common for the UART and I²C. With the rover switch off and the Pi
-  still running, the Pi's 3.3 V signals can drive the unpowered ESP32 pins and partly power it ⚠️. Test this before
-  trusting it, and turn the Pi off before the rover. A laptop on the ESP32 USB-C also back-feeds the board's 5 V rail,
-  which is harmless to the Pi once pins 2 and 4 are isolated.
-- **Low-battery shutdown changes.** The Pi no longer loses power when the UPS cuts out at about 9 V. It keeps running
+- **Ground and back-feed.** The grounds must stay common for the UART and I²C. With the rover switch off and the host
+  still running, its 3.3 V signals can drive the unpowered ESP32 pins and partly power it ⚠️. Test this before
+  trusting it, and turn the host off before the rover. A laptop on the ESP32 USB-C also back-feeds the board's 5 V rail,
+  which is harmless to the host once pins 2 and 4 are isolated.
+- **Low-battery shutdown changes.** The host no longer loses power when the UPS cuts out at about 9 V. It keeps running
   until the DFR0969 cells run down, so the rover node should still shut down cleanly when `T:1001.v` falls under about
   10.2 V, and the cells need a separate level check (the LEDs only; no data signal is listed ⚠️).
-- **Switching and charging.** The rover's slide switch no longer cuts the Pi. The DFR0969 has its own button and charges
-  through micro-USB or USB-C. Decide whether the Pi should stay on while the rover charges, and write the shutdown procedure down.
+- **Switching and charging.** The rover's slide switch no longer cuts the host. The DFR0969 has its own button and charges
+  through micro-USB or USB-C. Decide whether the host should stay on while the rover charges, and write the shutdown procedure down.
 - **Mass counts.** Two cells and the holder weigh in at roughly 100 g ⚠️ (cells about 45 g each plus the board). That is
   about 10 % of the rover's 860 g and sits against a sustained pull budget of 0.1 to 0.3 kgf
   ([open question 22](../../ai-context/open-questions.md)), so mount it low and central.

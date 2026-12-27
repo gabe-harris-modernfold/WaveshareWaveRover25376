@@ -104,13 +104,13 @@ I²C address in non-volatile memory.
 ## Fit with the WAVE ROVER
 
 - **Bus (decided 2026-12-19): ESP32 bus, GPIO 32/33, P1 header, default address 0x50.** That avoids the clash with
-  HUSKYLENS 2, which is fixed at 0x50 on Pi I²C bus 3. The ESP32 bus now holds 0x0C, 0x30 (SEN0628), 0x3C (OLED), 0x42,
+  HUSKYLENS 2, which is fixed at 0x50 on the Zero's add-on I²C bus. The ESP32 bus now holds 0x0C, 0x30 (SEN0628), 0x3C (OLED), 0x42,
   0x50 (eyes), 0x6B and 0x77: no clash. Drawing faces needs a firmware change. Leave the address alone: the change is
   written to non-volatile memory and the procedure is not documented here.
 - **Bus sharing:** see [controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)
   for the pull-up total and `loop()` timing with the OLED and ToF on the same 100 kHz bus. An 18-LED update is 18
   two-byte writes, about 5 ms: update the eyes only when the emote changes, not every loop.
-- **Never `i2c-1` from the Pi** (see the project rules): that is the ESP32's bus.
+- **Never header pins 3/5 (`pi-i2c1`) from the host** (see the project rules): that is the ESP32's bus.
 - **Power:** 3.3 V, about 15 mA at most, from P1's 3.3 V pin (the same rail as the bus pull-ups).
 - **Emote split:** the server picks the emotional state, and the robot draws it locally from a small state code, so the
   face still animates if Wi-Fi drops ([goals](../../project/goals.md#emotes-owner-confirmed-2026-12-16)).

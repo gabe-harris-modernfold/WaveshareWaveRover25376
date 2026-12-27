@@ -1,6 +1,6 @@
 # Fast serial link (ESP32 ↔ host on the UART)
 
-Project firmware from 2026-12-23. For the host on the ESP32's serial line: the Raspberry Pi Zero 2 W on the 40-pin
+Project firmware from 2026-12-23. For the host on the ESP32's serial line: the Orange Pi Zero 2W on the 40-pin
 header (the planned robot node, see [architecture](../../project/architecture.md)), or a PC on the board's USB port.
 Stock firmware has none of this.
 
@@ -8,8 +8,8 @@ Sources: `firmware/wave_rover/serial_link.h`, `baud_trial.h`, `ugv_advance.h`, `
 checks on the unit over Wi-Fi 2026-12-23 (`firmware/backups/serial-1223-streams.json`, not in git).
 
 > ⚠️ **No serial host was connected when this was built.** The firmware side was checked on the unit over Wi-Fi
-> (the command, the trial, the frame counters). That bytes arrive intact at a host at 921600 baud, on the Pi's UART
-> or through the USB bridge, is **not verified**. Run `serial_probe.py` (below) when the Pi is on the header.
+> (the command, the trial, the frame counters). That bytes arrive intact at a host at 921600 baud, on the Zero's UART
+> or through the USB bridge, is **not verified**. Run `serial_probe.py` (below) when the Zero is on the header.
 
 ## Why
 
@@ -64,8 +64,10 @@ Rules (in `baud_trial.h`, tested on the PC with `python firmware/host_tests/run.
   Wi-Fi: `{"T":163,"baud":115200}`.
 - Bytes still queued leave at the old speed first; the board waits at most 200 ms for that.
 
-Which speeds the wire can do is not measured ⚠️. The ESP32 UART and the Pi's PL011 (stock 48 MHz clock) both go to
-3 Mbaud on paper. Start with 921600.
+Which speeds the wire can do is not measured ⚠️. The ESP32 UART goes to 3 Mbaud on paper. On the Orange
+Pi Zero 2W, 921600 may be out of reach: if its UART runs from the usual 24 MHz Allwinner clock (inference), only
+1500000 divided by a whole number works, so try **1500000**, then **500000**. On a Raspberry Pi or a USB bridge, start
+with 921600.
 
 ## Pushed IMU frames
 
@@ -95,7 +97,7 @@ Building and queuing one IMU frame takes up to 0.9 ms of `loop()`, a `T:1001` fr
 ```python
 from wave_rover import SerialTransport, commands
 
-link = SerialTransport("/dev/ttyAMA0")
+link = SerialTransport("/dev/ttyS0")
 link.start_reader(on_frame)
 link.fast_link(921600)                 # returns the speed in force
 link.send(commands.imu_stream(10))
@@ -117,16 +119,16 @@ that cannot do the speed, an old firmware, a restarted host, a restarted board, 
 ## Check it on the real line
 
 ```bash
-python firmware/tools/serial_probe.py --port /dev/ttyAMA0 --baud 921600
+python firmware/tools/serial_probe.py --port /dev/ttyS0 --baud 1500000
 ```
 
 Times `T:126`, `T:130` and `T:163` round trips at 115200 and at the fast speed, counts pushed IMU frames at both, and
 leaves the line at 115200 with the streams off. Reads and serial settings only; it never sends a motion command.
 "not reached: stayed at 115200" means the port or the wire cannot do that speed.
 
-On the Pi the header UART must be the PL011 (`dtoverlay=disable-bt`, then `/dev/ttyAMA0`), see the
-[Pi setup guide](../../guides/raspberry-pi-setup.md#5-serial-link-to-the-esp32-40-pin-uart). The mini-UART's speed
-follows the core clock and is not suitable.
+On the Orange Pi Zero 2W the header UART is the Linux debug console until it is freed, see the
+[setup guide](../../guides/orange-pi-setup.md#5-serial-link-to-the-esp32-header-pins-810). On a Raspberry Pi use the PL011
+([old guide](../../guides/raspberry-pi-setup.md#5-serial-link-to-the-esp32-40-pin-uart)).
 
 ## Limits
 

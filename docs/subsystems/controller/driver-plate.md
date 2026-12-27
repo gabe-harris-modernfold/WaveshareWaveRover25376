@@ -41,7 +41,8 @@ measured I²C board model. Check the first print on the robot.
     is the one nearest the TF slot.
   - The board's plugs face down into a large opening in the plate, and their cables drop through to the deck window
     and the UPS module below.
-  - The **Pi Zero 2 W** can go upside down on the host header, as in the stock layout (`payload.pi_zero=true`).
+  - The **Orange Pi Zero 2W** is to go upside down on the host header. The model still draws a Pi Zero 2 W
+    (`payload.pi_zero=true`): same 65 × 30 mm outline, other connector positions and heights ⚠️ check the fit.
 - **I²C expansion board:** in front of the driver board, header face up, long side across the rover, on four 5 mm posts
   (its Ø3.0 holes, M3 × 6). Its rear edge is **1.1 mm ahead of the USB-C sockets**. The owner had it moved back
   against the driver board and the plate shortened (2026-12-20; the first layout left 22 mm for a USB-C plug). It can't

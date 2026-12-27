@@ -36,7 +36,7 @@
   <text x="45" y="140" class="t">S-8254AA protection</text>
   <text x="45" y="164" class="t b" fill="#8a3ac9">INA219 @0x41 (stock)</text>
   <text x="45" y="180" class="s">V: battery · I: TOTAL, motors included</text>
-  <text x="45" y="196" class="s">0.1 Ω shunt, true bidirectional</text>
+  <text x="45" y="196" class="s">shunt R010 or R100 (check), bidirectional</text>
   <text x="45" y="220" class="s">XH2.54 2P battery out →</text>
   <text x="45" y="236" class="s">Header 1 (4×2) I²C, via NDC7002N ↓</text>
 
@@ -59,9 +59,9 @@
   <path d="M45 474 H85" class="mot dash"/><text x="95" y="478" class="s">Dashed wire = planned</text>
   <rect x="45" y="492" width="40" height="22" class="plan"/><text x="95" y="507" class="s">Planned module ⚠️</text>
 
-  <!-- UPS Header 1 to Pi bus 3 -->
+  <!-- UPS Header 1 to the host add-on bus -->
   <path d="M245 250 V960 H350" class="bus"/>
-  <text x="238" y="570" text-anchor="end" class="p">UPS Header 1 → Pi bus 3:</text>
+  <text x="238" y="570" text-anchor="end" class="p">UPS Header 1 → Zero add-on I²C:</text>
   <text x="238" y="584" text-anchor="end" class="p">EXT_SDA, EXT_SCL, 3V3, GND</text>
   <text x="238" y="598" text-anchor="end" class="p">J1 level jumper at 3.3 V</text>
   <text x="238" y="612" text-anchor="end" class="o">harness not verified ⚠️</text>
@@ -133,7 +133,7 @@
   <text x="360" y="500" class="s">GPIO16, 27, 5, 4 → P3 / H2</text>
   <text x="360" y="514" class="s">(spare: rear H-bridge, planned)</text>
   <text x="360" y="538" class="s">GPIO32/33 I²C: INA219 0x42,</text>
-  <text x="360" y="552" class="s">IMU, OLED; also Pi pins 3/5</text>
+  <text x="360" y="552" class="s">IMU, OLED; also host pins 3/5</text>
   <text x="360" y="576" class="s">GPIO34/35 encoder in, unused</text>
   <text x="360" y="604" class="s">UART0 shared with CP2102N</text>
   <text x="360" y="618" class="s">USB-C (1 kΩ, so the host wins)</text>
@@ -197,13 +197,13 @@
   <path d="M420 680 V690 M480 680 V690" class="uart"/>
   <path d="M530 680 V690" class="i2c"/>
   <rect x="350" y="690" width="270" height="140" rx="6" class="mod"/>
-  <text x="360" y="708" class="t b">40-pin header P4 (Pi pin numbers)</text>
-  <text x="360" y="726" class="m">8     ← Pi GPIO14 TXD</text>
-  <text x="360" y="743" class="m">10    → Pi GPIO15 RXD</text>
-  <text x="360" y="760" class="m">2, 4  5 V out to the Pi</text>
-  <text x="360" y="777" class="m">3, 5  Pi SDA1/SCL1 = ESP32 I²C</text>
+  <text x="360" y="708" class="t b">40-pin header P4 (host pin numbers)</text>
+  <text x="360" y="726" class="m">8     ← host UART0 TX</text>
+  <text x="360" y="743" class="m">10    → host UART0 RX</text>
+  <text x="360" y="760" class="m">2, 4  5 V out to the host</text>
+  <text x="360" y="777" class="m">3, 5  host TWI1 = ESP32 I²C</text>
   <text x="360" y="794" class="m">6, 9, 20, 25 … GND</text>
-  <text x="360" y="811" class="m">1, 7, 29 pass-through only</text>
+  <text x="360" y="811" class="m">1, 27, 28 pass-through only</text>
   <text x="360" y="824" class="s">(mirrored on the schematic: ⚠️ unverified)</text>
 
   <!-- header to Pi -->
@@ -215,7 +215,7 @@
   <text x="484" y="866" class="s">5 V</text>
   <text x="524" y="866" class="s">GND</text>
   <text x="569" y="858" text-anchor="end" class="x">✕</text>
-  <text x="581" y="858" class="x">i2c-1: never enable</text>
+  <text x="581" y="858" class="x">pi-i2c1: never enable</text>
   <text x="581" y="872" class="s">(two masters corrupt the bus)</text>
 
   <!-- ===== Rear H-bridge wiring (planned) ===== -->
@@ -270,21 +270,21 @@
   <text x="1473" y="317" class="s">VIN−</text>
   <text x="1410" y="306" text-anchor="middle" class="s">M+ through the shunt, M− direct</text>
 
-  <!-- INA219 taps onto bus 3 -->
+  <!-- INA219 taps onto the add-on bus -->
   <path d="M1470 330 H1500 M1470 470 H1500 M1470 670 H1500 M1470 750 H1500" class="bus dash"/>
   <text x="1508" y="420" class="p">each INA219:</text>
   <text x="1508" y="434" class="p">VCC 3.3 V, GND,</text>
   <text x="1508" y="448" class="p">SDA, SCL</text>
 
-  <!-- ===== Pi bus 3 harness ===== -->
+  <!-- ===== Host add-on I2C harness ===== -->
   <path d="M760 960 H1500 V330" class="bus dash"/>
-  <text x="780" y="950" class="p b">Pi I²C bus 3 harness: pin 1 3V3 · pin 7 SDA (GPIO4) · pin 29 SCL (GPIO5) · pin 9 GND</text>
+  <text x="780" y="950" class="p b">Zero add-on I²C harness: pin 1 3V3 · pin 27 SDA · pin 28 SCL · pin 9 GND</text>
   <text x="1508" y="900" class="o">planned motor-</text>
   <text x="1508" y="914" class="o">monitor run</text>
   <path d="M1030 960 V985" class="bus"/>
   <rect x="820" y="985" width="420" height="44" rx="5" class="mod"/>
-  <text x="830" y="1003" class="s">Also on bus 3 (owned sensors): SEN0628 ToF, HUSKYLENS 2 (0x50),</text>
-  <text x="830" y="1019" class="s">SEN0610 radar (0x2A), AMG8833 (0x69), AS7341 (0x39), 0x30 · open question 17</text>
+  <text x="830" y="1003" class="s">Also on this bus: HUSKYLENS 2 (0x50). The ToF, thermal,</text>
+  <text x="830" y="1019" class="s">light and radar boards are on the ESP32 bus (P1).</text>
 
   <!-- ===== Motors ===== -->
   <rect x="1530" y="325" width="180" height="50" rx="6" class="box"/>
@@ -300,21 +300,21 @@
   <text x="1542" y="766" class="t b">RR motor (rear right)</text>
   <text x="1542" y="784" class="s">GF12-N20 12 V, no encoder</text>
 
-  <!-- ===== Pi ===== -->
+  <!-- ===== Host ===== -->
   <rect x="350" y="890" width="410" height="150" rx="6" class="box"/>
-  <text x="362" y="912" class="t b">Raspberry Pi Zero 2 W</text>
+  <text x="362" y="912" class="t b">Orange Pi Zero 2W</text>
   <text x="362" y="930" class="s">Plugs upside down onto P4. Serial bridge: sends T:1 / T:13 JSON,</text>
   <text x="362" y="944" class="s">keep-alive &lt; 3000 ms or the firmware stops the motors.</text>
-  <text x="362" y="966" class="p b">Bus 3 = software I²C (dtoverlay i2c-gpio, bus=3, sda=4, scl=5)</text>
-  <text x="362" y="982" class="p">pins 7 / 29 / 1 / 9 → UPS 0x41 and the motor INA219s</text>
+  <text x="362" y="966" class="p b">Add-on I²C = overlay pi-i2c2 (never pi-i2c1, pins 3/5)</text>
+  <text x="362" y="982" class="p">pins 27 / 28 / 1 / 9 → UPS 0x41 and the motor INA219s</text>
   <text x="362" y="1004" class="s">Power today: header pins 2/4 from the driver's 5 V rail.</text>
-  <text x="362" y="1020" class="o">Planned: DFR0969 at PWR IN, header pins 2/4 isolated first.</text>
+  <text x="362" y="1020" class="o">Planned: DFR0969 at a USB-C port, header pins 2/4 isolated first.</text>
 
-  <!-- ===== DFR0969 (planned Pi supply) ===== -->
+  <!-- ===== DFR0969 (planned host supply) ===== -->
   <rect x="30" y="990" width="200" height="90" rx="6" class="plan"/>
   <text x="42" y="1010" class="t b">DFRobot DFR0969</text>
   <text x="42" y="1027" class="s">2 × 18650 (1S), 5 V 2 A out</text>
-  <text x="42" y="1043" class="o">Planned Pi supply (owned)</text>
+  <text x="42" y="1043" class="o">Planned host supply (owned)</text>
   <text x="42" y="1059" class="o">Keep GND, UART, I²C common</text>
   <path d="M230 1025 H350" class="pwr dash"/>
   <text x="290" y="1018" text-anchor="middle" class="o">5 V</text>
@@ -327,6 +327,6 @@
   <text x="664" y="1138" class="s">• GPIO5 is a strapping pin: keep it on the same motor as a non-strapping pin, with 10 kΩ pull-downs so both stay low through reset.</text>
   <text x="664" y="1156" class="s">• The firmware heartbeat stop and any e-stop must also drive GPIO16, 5, 27 and 4 low, or the rear wheels keep running after a link loss.</text>
   <text x="664" y="1174" class="s">• Motor INA219s read current only: their bus-voltage register on a switching motor lead is meaningless. Battery voltage comes from 0x41 and 0x42.</text>
-  <text x="664" y="1192" class="s">• Bus 3 addresses: 0x40, 0x44, 0x45 by pads; the 4th needs an A1-to-SDA wire (0x48). Never 0x41 on bus 3 except the UPS, never 0x40 or 0x42 on the ESP32 bus.</text>
-  <text x="664" y="1210" class="s">• Alternative: put the four INA219s on the ESP32 bus (SDA 32 / SCL 33, 0x41, 0x44, 0x45, 0x48) once the reflex firmware exists. Poll bus 3 at 10–20 Hz.</text>
+  <text x="664" y="1192" class="s">• Add-on bus addresses: 0x40, 0x44, 0x45 by pads; the 4th needs an A1-to-SDA wire (0x48). Never 0x41 there except the UPS, never 0x40 or 0x42 on the ESP32 bus.</text>
+  <text x="664" y="1210" class="s">• Alternative: put the four INA219s on the ESP32 bus (SDA 32 / SCL 33, 0x41, 0x44, 0x45, 0x48) once the reflex firmware exists. Poll the add-on bus at 10–20 Hz.</text>
 </svg>

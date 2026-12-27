@@ -1,6 +1,6 @@
 # ROS mode (ROS 2)
 
-Target: **ROS 2 Jazzy on the offload server** (project architecture). The robot's Pi Zero 2 W is a thin node: it bridges the ESP32 serial link, forwards LiDAR and camera, and runs the link watchdog, with no SLAM or Nav2 on the robot. See [architecture](../project/architecture.md). The graph below runs on the server. With link option A, `wave_rover_driver` reaches the ESP32 through the Zero's network bridge (to be implemented). With option B, `wave_rover_driver` and the LiDAR node run on the Zero and everything else on the server.
+Target: **ROS 2 Jazzy on the offload server** (project architecture). The robot's Orange Pi Zero 2W is a thin node: it bridges the ESP32 serial link, forwards LiDAR and camera, and runs the link watchdog, with no SLAM or Nav2 on the robot. See [architecture](../project/architecture.md). The graph below runs on the server. With link option A, `wave_rover_driver` reaches the ESP32 through the Zero's network bridge (to be implemented). With option B, `wave_rover_driver` and the LiDAR node run on the Zero and everything else on the server.
 
 ```
  teleop / Nav2 ─/cmd_vel─► wave_rover_driver ─(core.Rover, serial JSON)─► ESP32 ─► motors
@@ -31,7 +31,7 @@ ros2 launch wave_rover_bringup bringup.launch.py port:=/dev/ttyUSB0
 ros2 run teleop_twist_keyboard teleop_twist_keyboard
 ```
 
-Serial port: on the Zero 2 W, the 40-pin UART `/dev/serial0` (PL011 with `dtoverlay=disable-bt`). Other hosts: USB-C CP2102 `/dev/ttyUSB0`, Pi 5 `/dev/ttyAMA0`, with the
+Serial port: on the Orange Pi Zero 2W, the 40-pin UART, expected at `/dev/ttyS0` ⚠️ once its console is freed ([setup](../guides/orange-pi-setup.md#5-serial-link-to-the-esp32-header-pins-810)). The launch files still default to `/dev/serial0`, so pass `port:=/dev/ttyS0`. Other hosts: USB-C CP2102 `/dev/ttyUSB0`, Pi 5 `/dev/ttyAMA0`, with the
 serial console disabled ([host-computer](../subsystems/host-computer/README.md)).
 
 ## Driver parameters

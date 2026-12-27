@@ -27,7 +27,7 @@ Key ratings were read from those datasheets.
 | GD | U8 | **AK09918C** | AKM | 3-axis magnetometer | **Vdd abs max 2.5 V** (1.8 V part, hence the RT9193-1.8 rail). I²C fixed **0x0C** | [AK09918C](datasheets/AK09918C_AKM.pdf) |
 | GD | U7 | **BMP280** | Bosch | Pressure / temperature | VDD abs max 4.25 V. Printed 0xEE → SDO high → **0x77**. **Not fitted on this unit**: no ACK at 0x77 in the ESP32 bus scan (2026-12-19) | [BMP280](datasheets/BMP280_Bosch.pdf) |
 | GD | U2 | **INA219** | TI | Pack-voltage + 5 V-branch current monitor, **0x42**, 0.01 Ω | VS abs max 6 V, IN± up to 26 V, 16 addresses | [INA219](datasheets/INA219_TI.pdf) |
-| UPS | INA1 | **INA219** | TI | True battery current, **0x41**, 0.1 Ω, bidirectional | as above | [INA219](datasheets/INA219_TI.pdf) |
+| UPS | INA1 | **INA219** | TI | True battery current, **0x41**, bidirectional; shunt 0.01 or 0.1 Ω ⚠️ ([check](../docs/subsystems/power/README.md#ups-monitor-shunt-001-or-01-ω)) | as above | [INA219](datasheets/INA219_TI.pdf) |
 
 ## Motor drive
 
@@ -165,7 +165,7 @@ See [unihiker-k10.md](../docs/subsystems/payloads/unihiker-k10.md). Sources: [K1
 
 - **TB6612FNG VM 15 V max vs 12.6 V full pack:** fine on 3S. **Never use 4S** (16.8 V).
 - **TB6612 1.2 A average per channel** carries two stock N20s (0.9 A at stall). Two encoder N20s (2.2 A at stall) exceed the average rating, so ramp commands and avoid stalls.
-- **MP8759 is rated 8 A**, but the board's "5 A" label reflects the inductor and copper. Treat 5 A as the limit for Pi + LiDAR + servos.
+- **MP8759 is rated 8 A**, but the board's "5 A" label reflects the inductor and copper. Treat 5 A as the limit for host + LiDAR + servos.
 - **AK09918C is a 1.8 V-only part** (2.5 V abs max). Never connect it directly to the 3.3 V bus.
 - **HY2213-BB3A balances at 4.20 V.** Balancing happens only at the top of charge, so leave the rover on the charger after it turns green to let the cells equalise.
 - **S-8254AA thresholds depend on the full suffix.** Read the marking on your chip to get the exact over/under-voltage values.

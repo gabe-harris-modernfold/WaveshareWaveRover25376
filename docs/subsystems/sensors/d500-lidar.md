@@ -75,7 +75,7 @@ front and back, 8.53 mm toward −y. This was read from three drawing views and 
 ## 3. Wiring on the WAVE ROVER
 
 ```
-STL-19P ZH1.5T-4P ── ZH1.5-4P ↔ male Dupont cable ──► driver H7 "LiDAR" (female Dupont on this unit) ─► CP2102N U3 ─► driver USB-C #2 ─► Zero 2 W USB OTG
+STL-19P ZH1.5T-4P ── ZH1.5-4P ↔ male Dupont cable ──► driver H7 "LiDAR" (female Dupont on this unit) ─► CP2102N U3 ─► driver USB-C #2 ─► Orange Pi Zero 2W USB1 (host)
    1 Tx  ─────────────────────────────────────────►  1 CP_RX (LiDAR TX in)
    2 PWM ─────────────────────────────────────────►  2 not connected (internal 10 Hz)
    3 GND ─────────────────────────────────────────►  3 GND
@@ -85,8 +85,8 @@ STL-19P ZH1.5T-4P ── ZH1.5-4P ↔ male Dupont cable ──► driver H7 "LiD
 - The pin order of the driver's H7 port ([schematic](../../../hardware/schematics/General_Driver_for_Robots.md)) matches the sensor's, so the cable is **straight through**.
 - **This unit's H7 is on a female Dupont housing** (owner, 2026-12-19), not the stock PH2.0 socket ([controller](../controller/README.md#dupont-breakouts-on-this-unit-owner-2026-12-19)). So the cable is **ZH1.5-4P ↔ male Dupont**, about 250 mm, in H7's order (1 TX, 2 NC, 3 GND, 4 5 V). Check pin 1 at both ends and the 5 V pin on a meter before powering up: a Dupont plug can go on reversed.
 - *(Stock board only.)* **The kit has no PH2.0 ↔ ZH1.5 cable.** That cable comes with Waveshare's LD19, not with the D500.
-- **Alternative, without the driver board:** plug the sensor into the kit's own CP2102 adapter, and the adapter's micro-USB into the Zero's OTG port. This uses the same single USB port.
-- **Power.** 290 mA at 5 V fits the MP8759's 5 A easily ([Zero setup](../../guides/raspberry-pi-setup.md)).
+- **Alternative, without the driver board:** plug the sensor into the kit's own CP2102 adapter, and the adapter's micro-USB into the Zero's USB1 port. This uses the same single USB port.
+- **Power.** 290 mA at 5 V fits the MP8759's 5 A easily ([Zero setup](../../guides/orange-pi-setup.md)).
 - **udev.** The driver's U3 and the kit adapter are both CP210x (`10c4:ea60`), the same as the ESP32 bridge. Use `ATTRS{serial}` or the port path ([host-computer](../host-computer/README.md)).
 - **Speed control.** Not wired on this board (H7-2 is NC). To use it, run a wire from sensor pin 2 to a free 3.3 V PWM pin (20–50 kHz, 40 % duty ≈ 10 Hz).
 
@@ -107,7 +107,7 @@ foam gasket and screws into the roof's own corner holes. Its ceiling is the LiDA
 | Level (bottom up) | Part | Fixing | Height (base_footprint) |
 |---|---|---|---|
 | Roof | Foam gasket, 6 × 3 mm closed-cell (EPDM / neoprene) tape ⚠️, compressed to 1.5 | stuck to the roof under the hood's wall and foot | 88.4–89.9 |
-| Deck | Pi Zero 2 W, upside down on the 40-pin header | header | top 99.9 |
+| Deck | Orange Pi Zero 2W (drawn as a Pi Zero 2 W, same outline), upside down on the 40-pin header | header | top 99.9 |
 | Expansion plate | Vendor aluminium plate | its 4 standoffs on the deck's 86 × 58 Ø2.05 holes (30 mm ⚠️); the plate's own screws back in the top | top 119.7 |
 | **Carrier (printed PETG, blue)** | 107 × 59 × 3 mm frame + four Ø8 posts, 8 mm tall, ≈ 19 g | **4 × M3 through the plate's existing holes**: the Ø3.2 pair at x −35.9, y ±17, and the middle of the two front slots at x −3.2, y ±24.5. Nuts under the plate | top 122.7 |
 | DFR0969 + 2 × 18650 | Long side along x, USB-A and switches forward | 4 × M3 into heat-set inserts in the carrier posts (replaces the brass posts and acrylic base) | cells top 152.7 |
@@ -175,7 +175,7 @@ Results (`python cad/lidar.py --config cad/config/payload_stack.yaml`):
 - **What it seals, and what it doesn't.** The hood keeps rain and dust off everything above the roof. But its footprint includes the top window's header slot, which opens into the chassis, and the chassis has its own openings: side-wall slots, the bottom plate and the rear-panel holes. Plug the header slot round the Pi header with foam, or seal the chassis separately.
 - **The front screws** land near the top-window acrylic's front edge (the window opening runs to x 62.6 in the vendor STL). Check on the rover that they go through aluminium ⚠️.
 - **Heat.** With no vents, the Pi Zero and charging losses (about 3–4 W) should warm the inside by an estimated 7–10 K ⚠️. That's fine for the cells. Add a breather vent if condensation shows up.
-- **Wi-Fi:** PETG is transparent to it. The Pi Zero's antenna is still under the aluminium plate ([open question 24](../../ai-context/open-questions.md)).
+- **Wi-Fi:** PETG is transparent to it. The Orange Pi's external antenna can go under the hood, clear of the aluminium ([open question 24](../../ai-context/open-questions.md)).
 - `stack.seal: false` gives the earlier open-bottom wrap, and `stack.wrap: false` the open deck on printed legs. `stack.split: false` makes the hood one piece.
 
 ```powershell
@@ -237,7 +237,7 @@ height, body corner radius, real mass, and the 0° direction.
 
 | Layer | What | Notes |
 |---|---|---|
-| Rover (Zero 2 W) | Forward the raw 230400 stream to the server | [architecture](../../project/architecture.md), option A. `/dev/lidar` udev symlink |
+| Rover (Orange Pi Zero 2W) | Forward the raw 230400 stream to the server | [architecture](../../project/architecture.md), option A. `/dev/lidar` udev symlink |
 | Server, ROS 2 | [`ldlidar_stl_ros2`](https://github.com/ldrobotSensorTeam/ldlidar_stl_ros2), `ld19.launch.py`, `product_name: LDLiDAR_LD19` | **There is no STL-19P entry.** The driver accepts only LD06/LD19/STL27L; LD19 is the match ⚠️ untested. Defaults: topic `scan`, frame `base_laser`, `/dev/ttyUSB0`, 230400, `laser_scan_dir: True`, and a static TF at z 0.18 that must be replaced with the URDF `laser` frame |
 | Alternatives | [Myzhar/ldrobot-lidar-ros2](https://github.com/Myzhar/ldrobot-lidar-ros2) (LD06/LD19), Waveshare `ugv_ws` (`LDLIDAR_MODEL=ld19`), [pschatzmann/ldrobot-lidar-stl](https://github.com/pschatzmann/ldrobot-lidar-stl) (Arduino; lists the D500) | |
 | Bench test | LDROBOT `ld_desktop` (Windows), device "LDS19", through the kit's CP2102 adapter | [WW] |

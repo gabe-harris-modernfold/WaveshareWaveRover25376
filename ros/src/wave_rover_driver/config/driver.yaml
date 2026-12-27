@@ -1,6 +1,6 @@
 wave_rover:
   ros__parameters:
-    port: /dev/serial0          # Pi Zero 2 W 40-pin UART (PL011, disable-bt). USB hosts: /dev/rover (tools/99-wave-rover.rules)
+    port: /dev/serial0          # Raspberry Pi name. Orange Pi Zero 2W 40-pin UART: /dev/ttyS0 (docs/guides/orange-pi-setup.md). USB hosts: /dev/rover (tools/99-wave-rover.rules)
     baud: 115200
     fast_baud: 0                # 921600 = ask the board for a faster line after opening (project firmware 2026-12-23); 0 = off
     imu_stream_ms: 0            # 10 = the board pushes every IMU sample (use with fast_baud); 0 = poll at imu_poll_hz

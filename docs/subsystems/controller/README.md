@@ -92,10 +92,10 @@ motor 1 = 17/21 and motor 2 = 23/22 with IN-A as forward. Group A = left, group 
 | DFRobot SEN0628 8×8 ToF | 0x30 | **Added by the owner (2026-12-19)** on the P1 header. Power VIN from P1's 3.3 V: its 10 k pull-ups go to VIN. Stock firmware never reads it |
 | DFRobot SEN0610 C4001 radar | 0x2A | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan (I²C mode). Stock firmware never reads it. Supply current not published ⚠️ |
 | AMG8833 Grid-EYE thermal array | 0x69 | **Added by the owner (2026-12-19)** on the P1 header (AD0 high); answers in the bus scan. Project firmware reads it (`T:151`, or in the background with `T:152`). About 4.5 mA |
-| AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-zero-2-w-thin-node)) |
+| AS7341 spectral sensor | 0x39 | **Added by the owner (2026-12-19)** on the P1 header; answers in the bus scan. Stock firmware never reads it. Keep its LED current low on this rail (see [sensors](../sensors/README.md#integration-of-both-both-on-the-esp32-bus-since-2026-12-19)) |
 | EZ-Robot JD RGB Eyes | 0x50 | **Added by the owner (2026-12-19)** on the P1 header. Write-only. Stock firmware never drives it |
 | DFRobot DFR0760 speech synthesis module | 0x40 | **Added by the owner (2026-12-21)** on P1, mode switch on I²C (knocked to UART it silences the whole bus, see [known issues](../../known-issues.md)); answers in the bus scan. Address not settable ⚠️, so the motor card's FL INA219 uses 0x48. Project firmware speaks through it: `{"T":159,"say":…}` (`speech.h`). Up to 160 mA while speaking ⚠️ |
-| Raspberry Pi host | n/a | The bus is wired to the Pi's SDA1/SCL1 on the 40-pin header, so the host shares it. Don't run a second I²C master carelessly |
+| Host (Orange Pi Zero 2W) | n/a | The bus is wired to header pins 3/5 (Orange Pi TWI1, overlay `pi-i2c1`, off by default), so the host shares it. Don't run a second I²C master carelessly |
 
 ### P1 expansion header: what is plugged in (owner, 2026-12-19)
 
@@ -123,7 +123,7 @@ scan. A quick scan at the end of `setup()` fills a presence map, and the sensor 
 a sensor that stops answering is marked absent, and present again when it answers.
 
 - **Addresses:** the bus holds 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40, 0x42, 0x50, 0x69 and 0x6B. No clashes (0x69 AMG8833 vs 0x6B QMI8658C are distinct). The planned motor-card INA219s must keep off 0x40 (speech) and 0x42: FL 0x48, FR 0x41, RL 0x44, RR 0x45.
-- **Only the ESP32 can use them.** The Pi must never open `i2c-1` (project rule), so the earlier plan of reading the
+- **Only the ESP32 can use them.** The host must never enable `pi-i2c1`, header pins 3/5 (project rule), so the earlier plan of reading the
   SEN0628 on the Zero's bus 3 no longer applies. Both new devices need custom firmware: a ToF read for the reflex safety
   layer (and forwarding in a feedback frame), and an eyes driver for the emotes.
 - **Supply:** P1's 3.3 V comes from the board's AMS1117-3.3 that also feeds the ESP32. Added load is about 80 mA (SEN0628)
@@ -133,7 +133,7 @@ a sensor that stops answering is marked absent, and present again when it answer
   AMS1117 ⚠️. If the ESP32 browns out or resets while it talks, feed the module's VCC from 5 V instead (it takes
   3.3–5 V), but only after checking it has no I²C pull-ups to its own VCC ⚠️, which would put 5 V on GPIO32/33.
 - **Pull-ups:** board 4.7 k (R39/R40) in parallel with SEN0628 10 k, the AS7341 board's (likely 10 k ⚠️), the SEN0610's (if any ⚠️), the AMG8833 board's 10 k, the DFR0760's (if any ⚠️), the OLED module's and the eyes' own (values
-  unknown ⚠️), and the Pi's 1.8 k when a Pi is fitted: roughly 0.78 k in total with the AS7341 and AMG8833 (more if the radar has its own), about 4.2 mA sink at 3.3 V. That is a
+  unknown ⚠️), and the host's own on header pins 3/5 (1.8 k on a Raspberry Pi; not documented for the Orange Pi Zero 2W ⚠️). With 1.8 k: roughly 0.78 k in total with the AS7341 and AMG8833 (more if the radar has its own), about 4.2 mA sink at 3.3 V. That is a
   little above the I²C 3 mA figure. Most parts cope, but if the bus is flaky, remove the OLED's pull-ups first ⚠️.
 - **Bus time:** stock firmware runs `Wire` at the default 100 kHz. A full 128 × 32 OLED refresh is about 50 ms of bus time,
   and an 8×8 ToF frame (64 × 2 bytes plus framing) is roughly 15 ms. Reading the ToF at 15 Hz in `loop()` beside the
@@ -159,7 +159,7 @@ USB-C #2 VBUS ─MBR230─┴─────────────────
 Consequences (from the schematic):
 
 - The INA219 measures the 5 V-buck branch only. Its voltage is the pack voltage, but motor and servo current are **not** in its current reading.
-- USB-C alone back-powers the 5 V rail and the 40-pin header, so a connected Pi may try to run from the laptop's USB port.
+- USB-C alone back-powers the 5 V rail and the 40-pin header, so a connected host may try to run from the laptop's USB port.
 - The community reports the INA219 reading about 0.65 V below the true pack voltage (input drop). Allow for this in low-battery thresholds.
 
 ## 6. Firmware architecture (v0.9, Arduino)
@@ -235,7 +235,7 @@ Per the schematic, the LiDAR port is **receive-only**: LiDAR TX goes to the seco
 - No COM port: install the CP210x driver (`https://files.waveshare.com/wiki/common/CP210x_USB_TO_UART.zip`). On Windows 11 the CP2102N enumerated as "CP2102N USB to UART Bridge Controller" with error Code 28 (no driver) and Windows did not fetch one. The zip's `CP210x_WIN10…/silabser.inf` (v10.1.10.103, WHQL-signed) fixed it: `pnputil /add-driver silabser.inf /install` from an elevated prompt. It then shows as "Silicon Labs CP210x USB to UART Bridge (COMx)" (verified on this unit, 2026-12-17).
 - Reaching the USB-C port on a WAVE ROVER means removing the top. With the clear top panel off you look at the board's **underside**, so the silkscreen labels can't be read. Two USB-C ports sit next to the TF slot: the one **nearest the TF slot is the ESP32 port** (verified on this unit, 2026-12-17: boot log on connect and a `T:1001` reply to `{"T":130}`). The other is the receive-only LiDAR port.
 - Both ports enumerate identically (CP2102N, VID 10C4 / PID EA60, same driver name), so the COM name doesn't say which one you're on. Plug in one at a time: `Find-RoverPort` (`firmware/tools/env.ps1`, used by the build, flash and monitor scripts) takes the first CP210x it finds.
-- The 40-pin UART shares UART0 with the USB CP2102. Do not drive both at once. Garbled 40-pin links are common: disable the Pi serial console, or just use USB.
+- The 40-pin UART shares UART0 with the USB CP2102. Do not drive both at once. Garbled 40-pin links are common: disable the host's serial console (the Orange Pi has it on by default), or just use USB.
 - An upside-down Jetson adapter can hold the ESP32 boot pin wrong (community).
 - Uploading the bare tutorial sketches overwrites the rover firmware. Re-flash the factory image to restore the web UI.
 - `uartCmdEcho` defaults on: every command is echoed. Turn it off with `{"T":143,"cmd":0}`.
@@ -254,8 +254,8 @@ but unused. Ranked by value for the [thin-robot / server architecture](../../pro
 | 5 | **TF card slot** (HSPI) | Unused by WAVE ROVER firmware | Black-box log (commands, IMU, battery, faults) that survives link loss and the Zero's read-only root | Firmware work |
 | 6 | **Missions / `boot.mission`** (`T:220`–`T:242`, `T:602`) | Available | Persistent boot defaults (heartbeat, feedback stream), scripted self-tests | None |
 | 7 | **ESP-NOW** (`T:300`–`T:305`) | Available | Independent handheld e-stop / remote that works with Wi-Fi or server down | Spare ESP32 board (~$5) |
-| 8 | **Second CP2102N (LiDAR port)** | Receive-only LiDAR → USB-C #2; LiDAR TX also on P3 pin 6 | LiDAR into the Zero 2 W's single OTG port; optional jumper to an ESP32 input for close-range stops (vendor warns of CPU load) | Cable / jumper |
-| 9 | **Power headroom** | MP8759 5 V / 5 A buck | Zero 2 W (~0.5–1.5 A) + LiDAR + camera + sensors fit with margin | n/a |
+| 8 | **Second CP2102N (LiDAR port)** | Receive-only LiDAR → USB-C #2; LiDAR TX also on P3 pin 6 | LiDAR into the Orange Pi Zero 2W's USB1 port; optional jumper to an ESP32 input for close-range stops (vendor warns of CPU load) | Cable / jumper |
+| 9 | **Power headroom** | MP8759 5 V / 5 A buck | Orange Pi Zero 2W (allow 2 A until measured ⚠️) + LiDAR + camera + sensors fit with margin | n/a |
 | 10 | **Per-motor current** (added hardware) | TB6612 has no current sense; driver INA219 (0x42) excludes the motors | Stall/jam and slip detection, a load signal for the reflex layer | 4 × INA219 in the motor leads, see [current-sensing.md](../drivetrain/current-sensing.md) |
 
 ### Limits
@@ -266,8 +266,8 @@ but unused. Ranked by value for the [thin-robot / server architecture](../../pro
   **4 and 5** (H2 servo header and P3-1, given up from `T:132` and the PWM servo). Giving up the SD card frees 12–15
   (12 and 15 are strapping pins), and giving up the bus servos frees 18/19. Enough for a
   [second H-bridge](../drivetrain/rear-h-bridge.md#control-path) in two-pin mode. Otherwise expand via I²C, the servo
-  bus, or the Pi's software I²C bus 3.
-- **Shared buses:** the 40-pin UART shares UART0 with USB; the Pi's `i2c-1` is the ESP32's I²C bus.
+  bus, or the Zero's add-on I²C bus (pins 27/28).
+- **Shared buses:** the 40-pin UART shares UART0 with USB; the host's header pins 3/5 are the ESP32's I²C bus.
 - **TB6612FNG:** 1.2 A average / 3.2 A peak per channel, each channel driving two N20s. Fine for stock motors; the ceiling
   for bigger ones.
 - **No heavy compute** on the ESP32. Vision and SLAM stay on the server.

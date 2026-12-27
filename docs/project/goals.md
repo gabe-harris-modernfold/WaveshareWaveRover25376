@@ -41,7 +41,7 @@ Stated by the owner on 2026-12-16. Numbers marked ⚠️ are estimates, not meas
 | Goal | Fits / needs |
 |---|---|
 | Locate and monitor a user | **Owner's choice (2026-12-16): DFRobot human-sensing sensors** (the C4001 mmWave radars are the ones documented here ⚠️ confirm). They report presence, range and speed but no bearing, so following a person also needs a bearing source such as the AMG8833 thermal array or HUSKYLENS 2 ([open question 31](../ai-context/open-questions.md)). Person-detection sensors already owned: HUSKYLENS 2 (person/face), AMG8833 thermal, C4001 mmWave radar, camera, LiDAR. Fits the thin-robot / server split. **Monitoring a person needs their knowledge and consent; decide what is recorded and where it is stored before the camera is used** |
-| Sensor node | The ESP32 only reports IMU and battery over JSON; the add-on sensors are read by the Pi on I²C bus 3 and forwarded by Pi software ([sensors](../subsystems/sensors/README.md)) |
+| Sensor node | The ESP32 only reports IMU and battery over JSON; the project firmware also reads the P1 add-on sensors; the HUSKYLENS 2 is to be read by the Orange Pi Zero 2W on its own I²C bus, which forwards everything ([sensors](../subsystems/sensors/README.md)) |
 | Pulling loads | Limited by the motors and traction: about **0.7 kgf (7 N) peak**, **0.09–0.3 kgf sustained** ⚠️ ([robot-spec](../ai-context/robot-spec.md#drivetrain)). See the table below |
 | Grabbing trash | **Owner's choice (2026-12-16): a simple printed hook** that the rover uses to drag items. The pull limits above apply, so only light items. Hook shape, target items and how the rover lines up with a handle or loop are open ([open question 32](../ai-context/open-questions.md)); lining up without a gripper or good vision is the hard part ⚠️. The RoArm-M2-S arm (`T:101`–`T:144`) stays an alternative. The `cad/` tooling can model the hook |
 
@@ -68,7 +68,7 @@ Pushing trash is limited the same way as dragging. Hitch height and skid-steer t
 | LEDs | `T:132` sets PWM on IO4 and IO5 (single-colour outputs, 200 Hz, 12 V switching on boards that have them) | Not RGB. Brightness patterns only |
 | Motion | Wiggle, spin, nod by accelerating and braking, using `T:1` | Open-loop, no encoders. Must obey the safety layer, especially near people |
 | K10 screen, speaker, LEDs (owned, not mounted) | 2.8" LCD, 2 W speaker, 3 × WS2812 RGB, face detection, microphones ([K10](../subsystems/payloads/unihiker-k10.md)) | Needs 5 V, a mount, and adds weight to the load. Role is already listed as an option: "robot face / HMI" |
-| JD RGB Eyes (owned, wired 2026-12-19) | Two 3 × 3 RGB matrices, 18 LEDs, 8 g, 3.3 V I²C ([JD RGB Eyes](../subsystems/payloads/jd-rgb-eyes.md)) | On the ESP32 bus at 0x50 via the P1 header (owner, 2026-12-19), which avoids the HUSKYLENS 2 clash on Pi bus 3. Needs a firmware change. Coloured pixels only, no sound |
+| JD RGB Eyes (owned, wired 2026-12-19) | Two 3 × 3 RGB matrices, 18 LEDs, 8 g, 3.3 V I²C ([JD RGB Eyes](../subsystems/payloads/jd-rgb-eyes.md)) | On the ESP32 bus at 0x50 via the P1 header (owner, 2026-12-19), which avoids the HUSKYLENS 2 clash on the Zero's add-on bus. Needs a firmware change. Coloured pixels only, no sound |
 
 **First version built and flashed (2026-12-20; commands checked on the unit, and the owner says the eyes look good):** the ESP32 firmware has an emote engine for the JD eyes with
 20 animated emotes and an auto emote that works with no link, from the wheels, IMU, battery and heartbeat (two more
@@ -96,8 +96,8 @@ speed. The patio and the door track **are still goals** (owner, 2026-12-18).
 | Patio | Grit, damp and weather. The chassis and board are not sealed. **⚠️ Wi-Fi range from inside the house is UNKNOWN** (see the callout below). Surface not yet described |
 
 > **⚠️ UNKNOWN: Wi-Fi range.** Nobody has measured the 2.4 GHz link between the rover and the server from inside the
-> house, or out on the patio through the sliding door. The Pi Zero 2 W has a small PCB antenna, mounted inside an aluminium
-> chassis, and the server does the thinking, so a weak link stops the rover (the watchdog halts it). Measure signal and
+> house, or out on the patio through the sliding door. The Orange Pi Zero 2W has dual-band Wi-Fi and an external antenna
+> (position not chosen), and the server does the thinking, so a weak link stops the rover (the watchdog halts it). Measure signal and
 > dropouts along the planned route before relying on autonomy ([open question 24](../ai-context/open-questions.md)).
 
 **Crossing a door track.** The vendor claims a 40 mm step, but only "lightly loaded", and that number is unsupported. A simple

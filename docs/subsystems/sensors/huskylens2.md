@@ -1,6 +1,6 @@
 # HUSKYLENS 2 (DFRobot SEN0638): complete capability reference
 
-Owned and part of the robot. The wiring plan for this robot (I²C bus 3 at 0x50, 5 V power) is in
+Owned and part of the robot. The wiring plan for this robot (the Zero's add-on I²C bus, pins 27/28, at 0x50, 5 V power) is in
 [sensors/README.md](README.md#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot). This page lists
 **everything the device can do**, and how each capability behaves on the WAVE ROVER.
 
@@ -194,7 +194,7 @@ Assumes FOV ≈ 60° × 45° (not published ⚠️).
 ## Open questions
 
 - FOV of the stock lens.
-- Real I²C poll rate on software bus 3.
+- Real I²C poll rate on the Orange Pi's `pi-i2c2` bus, and whether the Raspberry Pi library runs there with the right bus number.
 - What depth detection (ID 20) and auto-drive (21/22) output.
 - Barcode symbologies.
 - SDA/SCL voltage when powered at 5 V.

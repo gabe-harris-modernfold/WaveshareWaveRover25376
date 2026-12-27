@@ -41,7 +41,7 @@ Every threshold in `person_track.py` is a first guess until these trials have ru
 | | 4×4 at 60 Hz | ❌ Too coarse for a person's width |
 | IMU | `gz` | ✅ pauses the radar while turning; turns the track's bearing |
 | AS7341 spectral | Light, colour, flicker | ❌ Not a people sensor. Room light does not change thermal or radar. A dark room could switch the camera to IR later |
-| HUSKYLENS 2 | Person, face recognition (*which* person), pose (17 points), **fall detection**, gaze, hand gestures, emotion | ❌ **The largest unused capability.** It is not mounted or wired. It was planned for the Zero 2 W's I²C bus 3 (0x50). It cannot share the ESP32's P1 bus: the JD eyes already use 0x50. See [huskylens2.md](../subsystems/sensors/huskylens2.md) |
+| HUSKYLENS 2 | Person, face recognition (*which* person), pose (17 points), **fall detection**, gaze, hand gestures, emotion | ❌ **The largest unused capability.** It is not mounted or wired. It is planned for the Orange Pi Zero 2W's add-on I²C bus (pins 27/28, 0x50). It cannot share the ESP32's P1 bus: the JD eyes already use 0x50. See [huskylens2.md](../subsystems/sensors/huskylens2.md) |
 
 ## Running a trial
 

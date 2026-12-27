@@ -6,18 +6,18 @@
 |---|---|---|---|---|
 | QMI8658C + AK09918C 9-axis IMU | ✅ Stock, fitted | Attitude, gyro for heading fusion (server) | ESP32 I²C → `T:1002` | [below](#9-axis-imu-qmi8658c--ak09918c) |
 | INA219 (driver board, 0x42) | ✅ Stock, fitted | Pack voltage | ESP32 I²C → `T:1001.v` | [power](../power/README.md#ina219-driver-board) |
-| INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero software I²C bus 3 (GPIO4/5), optional | [power](../power/README.md) |
+| INA219 (UPS, 0x41) | ✅ Stock, fitted | True battery current | Zero add-on I²C bus (`pi-i2c2`, pins 27/28), optional | [power](../power/README.md) |
 | INA219 × 4 (per-motor current) | ⏳ Planned upgrade | Motor load: stall, jam, slip | ESP32 bus on the [motor card](../drivetrain/motor-card.md): 0x48/0x41/0x44/0x45 (0x40 is the speech module) | [current-sensing](../drivetrain/current-sensing.md) |
-| BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../hardware/chips.md) |
+| BMP280 barometer | ❌ Footprint only: **not fitted** (no ACK at 0x77, bus scan 2026-12-19) | n/a | ESP32 I²C 0x77 | [chips](../../../hardware/chips.md) |
 | **DFRobot SEN0628 8×8 ToF matrix** | ✅ **Owned (2026-12-15), wired; first 8×8 frames read on the ESP32 (2026-12-19), not yet mounted** | **Front safety / near-field 3-D obstacle sensor** | **ESP32 I²C (P1 header, GPIO32/33), 0x30**; needs custom firmware | [below](#dfrobot-sen0628-88-matrix-tof-owned) |
 | **AMG8833 Grid-EYE 8×8 thermal IR breakout** (Amazon, GY-AMG8833-style, 6-pin VIN/GND/SCL/SDA/INT/AD0) | ✅ **Owned (2026-12-15); wired, first frames read on the ESP32 bus (2026-12-19), not yet mounted** | People/heat detection, hot-spot check | **ESP32 I²C (P1 header)**, was planned for Zero 2 W I²C bus 3, **0x69** (AD0 → 3.3 V) | [below](#amg8833-grid-eye-88-thermal-ir-owned) |
 | **AS7341 11-channel spectral breakout** (Amazon, generic 15 × 20 mm, Ø 3 mm hole, SDA/SCL/VCC/GND + GPIO/INT, 2 white LEDs) | ✅ **Owned (2026-12-15), wired; first readings on the ESP32 bus (2026-12-19), not yet mounted** | Light/colour spectrum: floor/surface colour, ambient light, 50/60 Hz flicker | **ESP32 I²C (P1 header), 0x39** (fixed); needs custom firmware | [below](#as7341-11-channel-spectral-sensor-owned) |
 | **DFRobot SEN0609 C4001 24 GHz mmWave radar, 25 m** | ✅ **Available (2026-12-15), not yet mounted** | Human presence (incl. stationary people) and approach speed, mainly when parked | OUT → Zero GPIO (presence); UART config off-robot | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
 | **DFRobot SEN0610 C4001 24 GHz mmWave radar, 12 m (Gravity I²C/UART)** | ✅ **Available (2026-12-15); wired, first readings on the ESP32 bus (2026-12-19), not yet mounted** | Same, wider 100° × 80° beam | **ESP32 I²C (P1 header), 0x2A** (0x2B alt); needs custom firmware | [below](#dfrobot-c4001-24-ghz-mmwave-radars-sen0609--sen0610-available) |
-| **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero I²C bus 3, **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
+| **DFRobot HUSKYLENS 2 AI vision sensor** (K230, 6 TOPS) | ✅ **Owned (2026-12-15), part of the robot, not yet mounted** | Object/face/person/AprilTag/line detection, results only; optional RTSP video to the server | Zero add-on I²C bus (pins 27/28), **0x50**; powered from **5 V** | [below](#dfrobot-huskylens-2-ai-vision-sensor-owned-part-of-the-robot) |
 | **D500 LiDAR kit (LDROBOT STL-19P)**, Amazon "Dxtvate" B0FZ8TZHV2 | 🛒 Planned (next purchase, 2026-12-16) | 360° mapping, localisation, scan odometry (server). 0.03–12 m, 5000 Hz, 10 Hz scan | Driver LiDAR port H7 (female Dupont on this unit: needs a ZH1.5 4P ↔ male Dupont cable) → USB-C #2 → Zero USB OTG, 230400 | [d500-lidar.md](d500-lidar.md) |
 | Wheel encoders (DCGM-N20-EN) | 💤 Deferred (after LiDAR) | Odometry, closed-loop speed | Driver PH2.0 6P encoder ports (custom firmware) | [motors](../drivetrain/motors.md) |
-| Camera (Pi CSI) | 💤 Optional | Video to server | Zero CSI (22-pin mini) | [Zero guide](../../guides/raspberry-pi-setup.md#8-camera-optional) |
+| Camera (USB) | 💤 Optional | Video to server | Zero USB; no CSI on the Orange Pi | [Zero guide](../../guides/orange-pi-setup.md#8-camera-optional) |
 
 ## Onboard (driver board)
 
@@ -65,18 +65,18 @@ library [DFRobot_MatrixLidar](https://github.com/DFRobot/DFRobot_MatrixLidar) ·
 | Mode / address switch | 3-way DIP K2: **1 = I2C/UART, 2 = A0, 3 = A1**. A0/A1: 00 → 0x30, 01 → 0x31, 10 → 0x32, 11 → 0x33. **Power-cycle after changing** | board drawing, wiki |
 | Connector | **PH2.0-4P Gravity**: 1 = D/T (SDA/TX), 2 = C/R (SCL/RX), 3 = GND, 4 = VCC | schematic J1, silkscreen |
 | Size / mounting | **42 × 27.5 × 11.5 mm**; **6 × Ø3.1 (M3)** holes: 35 mm apart (2 pairs, 15 mm vertical spacing) + 2 tab holes 15 mm apart | DFRobot drawing |
-| Level shifting | 2N7002KD with **10k pull-ups to VIN** on the connector side → **power VIN from 3.3 V on the Pi** (5 V would put 5 V on Pi GPIO) | schematic |
+| Level shifting | 2N7002KD with **10k pull-ups to VIN** on the connector side → **power VIN from 3.3 V** (5 V would put 5 V on the host's I²C pins) | schematic |
 | Data | 64 × uint16 distances, row-major (`buf[i*8+j]`), via `getAllData()`; units assumed mm ⚠️; 4000 = no target ⚠️ (seen on the unit) | wiki example, unit |
 | Internal | VL53L7CX on the RP2040's own I²C (0x52 8-bit). Not visible to the host | VL53L7CX DS, schematic |
 | In the box | PH2.0-4P cable, aluminium mounting + support brackets, M3 thumb screws ×4, M3 sensor screws ×2, M3 × 35 brass spacers ×2 | product page |
 | Not published | Weight, bracket hole pattern, operating temperature | ⚠️ measure |
 | Full transcription | [hardware/schematics/SEN0628_DFRobot.md](../../../hardware/schematics/SEN0628_DFRobot.md) | n/a |
 
-### Integration on this robot (Zero 2 W thin node)
+### Integration on this robot (Orange Pi Zero 2W thin node)
 
 | Decision | Choice | Why |
 |---|---|---|
-| Bus | **ESP32 I²C bus (GPIO32 SDA / GPIO33 SCL) via the driver board's P1 header**, on a Dupont splitter shared with the OLED and the JD RGB Eyes (owner, 2026-12-19). *Earlier plan, superseded: the Zero's software bus 3 on GPIO4/5* | Puts the safety ToF on the ESP32, next to the motors, as the [reflex safety layer](../controller/README.md) proposed. The Zero cannot read it: **never `i2c-1`** |
+| Bus | **ESP32 I²C bus (GPIO32 SDA / GPIO33 SCL) via the driver board's P1 header**, on a Dupont splitter shared with the OLED and the JD RGB Eyes (owner, 2026-12-19). *Earlier plan, superseded: the Zero's software bus 3 on GPIO4/5* | Puts the safety ToF on the ESP32, next to the motors, as the [reflex safety layer](../controller/README.md) proposed. The Zero cannot read it: **never enable `pi-i2c1`** (pins 3/5) |
 | Address | 0x30 | No clash on the ESP32 bus (0x0C, 0x3C, 0x42, 0x50, 0x6B, 0x77) |
 | Power | 3.3 V and GND from P1 (board AMS1117 rail) | Its 10 k pull-ups go to VIN, so VIN must be 3.3 V: the ESP32 pins are not 5 V tolerant. ~80 mA is fine |
 | Mount | Front of the chassis/plate, facing forward, tilted ~10–15° down so the lower zone rows see the floor ahead (drop-off and low obstacles) ⚠️ tune | 60° vertical FoV |
@@ -378,7 +378,7 @@ light source ⚠️):
 | **AS7341 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, on the Dupont splitter with the OLED, SEN0628 and JD eyes, VCC from P1's 3.3 V. Answers at **0x39** in the `{"T":145}` scan (three identical scans). Only the ESP32 can read it now: the stock firmware doesn't; the project firmware does with `{"T":149}` (above) |
 | **AMG8833 bus (owner, 2026-12-19)** | **ESP32 I²C bus via the P1 header**, same splitter, VIN from P1's 3.3 V. Answers at **0x69** (AD0 tied high, the project choice) in the `{"T":145}` scan, three identical scans. The first scan after wiring found nothing; it answered after the owner rechecked the wiring. Only the ESP32 can read it; the stock firmware doesn't, the project firmware does with `{"T":151}` (above) |
 | **AS7341 LEDs on P1** ⚠️ | The AS7341's LED driver (LDR pin) can sink up to 258 mA, and on this generic board the LEDs may run from the same 3.3 V that P1 takes from the driver board's AMS1117 (shared with the ESP32). Keep the LED current low (≤ 20 mA) until the board's LED wiring and the 3.3 V current are measured | datasheet |
-| *Earlier plan, superseded 2026-12-19* | Both on the Zero's software I²C bus 3 (GPIO4/5) with Pi 3.3 V. Bus 3 now carries only the UPS INA219 (0x41) and the HUSKYLENS 2 (0x50). **Never `i2c-1`** |
+| *Earlier plan, superseded 2026-12-19* | Both on the Zero's software I²C bus 3 (GPIO4/5) with Pi 3.3 V. The host's add-on bus, now `pi-i2c2` on the Orange Pi (pins 27/28), is for the UPS INA219 (0x41) and the HUSKYLENS 2 (0x50) only. **Never `pi-i2c1`** |
 | Bus load | AMG8833 full frame = 128 bytes, about 13 ms at the ESP32's 100 kHz; at 10 fps that is about 13 % of the bus on its own. Read it at ≤ 10 fps and not in the same `loop()` pass as a ToF frame or an OLED refresh ([controller § P1 header](../controller/README.md#p1-expansion-header-what-is-plugged-in-owner-2026-12-19)) |
 | Pull-ups | Each breakout adds its own pull-ups (the AMG8833 board has a 10 k array on both sides). Total on the ESP32 bus: see the controller doc |
 | Processing | ESP32 reads, the Zero forwards raw frames with timestamps. Thermal blob detection and spectral classification run on the **server** |
@@ -417,7 +417,7 @@ Library: [DFRobot_C4001](https://github.com/dfrobot/DFRobot_C4001).
 | **Moving platform caveat** | Presence radars assume a fixed mount. While the rover drives, the whole scene moves relative to it, so expect false "presence/motion". **Use them when the rover is parked** (guard/monitoring mode) or gate their output on "wheels stopped" ⚠️ to be tested |
 | What they add | Detect **stationary people** (breathing-level micro-motion) that the AMG8833 may miss at range, through thin plastic covers, unaffected by light or heat. Range and approach speed |
 | **SEN0610 wiring (owner, 2026-12-19)** | On the **ESP32 I²C bus via the P1 header** (Dupont splitter with the OLED, SEN0628, AS7341 and JD eyes), VIN from P1's **3.3 V**. Answers at **0x2A** in the `{"T":145}` scan (three identical scans), so it is in I²C mode. Only the ESP32 can read it; the stock firmware doesn't, the project firmware does with `{"T":150}` (below). Supply current is not published ⚠️: measure the 3.3 V lead before adding more to P1. *Earlier plan, superseded: the Zero's I²C bus 3* |
-| **SEN0609 wiring** | No free UART on the Zero (header UART = ESP32, USB = LiDAR). Configure it once from a PC (USB-UART, settings saved in flash), then use only **OUT → Zero GPIO17 (pin 11)** as a presence bit. VIN 3.3 V so OUT stays at 3.3 V logic ⚠️ verify level. Full UART data would need a USB hub + USB-UART adapter |
+| **SEN0609 wiring** | The header UART is taken by the ESP32. Configure it once from a PC (USB-UART, settings saved in flash), then use only **OUT → Zero pin 11 (PH2)** as a presence bit. VIN 3.3 V so OUT stays at 3.3 V logic ⚠️ verify level. Full UART data could use the Orange Pi's UART5 (`ph-uart5`, pin 11 TX / 13 RX) instead ⚠️ untested; pin 11 then cannot take OUT |
 | Two radars together | Both are 24 GHz FMCW. Mounting them side by side facing the same way may cause mutual interference ⚠️. Point them in different directions (e.g. SEN0610 forward, SEN0609 rear) or run one |
 | Processing | ESP32 reads it (`{"T":150}`), the Zero forwards presence, distance and speed. Logic (alerts, fusion with thermal) on the server |
 
@@ -632,18 +632,18 @@ CAD: `geometry/huskylens2/` (STEP and the bracket guide). Renders: `docs/images/
 | In the box | Power adapter board (PWR IN USB-C + Gravity), Gravity-4P 30 cm cable, dual PH2.0-4P 20 cm cable, brackets, screws | Bracket guide |
 | Not published | Schematic, current profile, FOV, hole spacing, I²C logic level when powered at 5 V | ⚠️ measure |
 
-### Integration on this robot (Zero 2 W thin node)
+### Integration on this robot (Orange Pi Zero 2W thin node)
 
 | Decision | Choice | Why |
 |---|---|---|
-| Bus | **Zero software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) at **0x50** | No clash with 0x2A, 0x30, 0x39, 0x41 or 0x69. The Zero's UART is taken by the ESP32 and its USB OTG by the LiDAR, so I²C is the only interface left. **Never `i2c-1`** |
-| Power | **5 V, not the Pi's 3.3 V rail** (up to 3 W). Feed the adapter board's USB-C PWR IN, or Gravity +, from the 5 V rail (Pi pin 2/4, General Driver MP8759, 5 A) | The 3.3 V rail can't supply about 0.9 A |
-| Logic level ⚠️ | Before connecting SDA/SCL to the Pi, power the HUSKYLENS 2 at 5 V and **measure the idle SDA/SCL voltage**. 3.3 V: connect directly (GND, SCL, SDA only). Close to 5 V: fit a BSS138 level shifter | The K230 is a 3.3 V part, but the pull-up rail on the Gravity side isn't published |
+| Bus | **Zero add-on I²C bus `pi-i2c2`** (pin 27 SDA / pin 28 SCL) at **0x50** | No clash with 0x2A, 0x30, 0x39, 0x41 or 0x69. I²C keeps the Zero's UARTs and USB free. **Never `pi-i2c1`** (pins 3/5), and look up the `/dev/i2c-N` number first ([why](../../guides/orange-pi-setup.md#9-i²c-important-bus-conflict)) |
+| Power | **5 V, not the Zero's 3.3 V rail** (up to 3 W). Feed the adapter board's USB-C PWR IN, or Gravity +, from the 5 V rail (header pin 2/4, General Driver MP8759, 5 A) | The 3.3 V rail can't supply about 0.9 A |
+| Logic level ⚠️ | Before connecting SDA/SCL to the Zero (3.3 V logic), power the HUSKYLENS 2 at 5 V and **measure the idle SDA/SCL voltage**. 3.3 V: connect directly (GND, SCL, SDA only). Close to 5 V: fit a BSS138 level shifter | The K230 is a 3.3 V part, but the pull-up rail on the Gravity side isn't published |
 | Mount | Front of the expansion plate on the included bracket, facing forward. Height and tilt TBD ⚠️. Alternative: on the pan-tilt for look-around | Line tracking and AprilTag want a downward tilt; people/object tracking wants level |
-| Bus load | Poll results at 5–10 Hz. Software I²C is slow and bus 3 is shared with the other add-ons (the SEN0628 is on the ESP32 bus since 2026-12-19) | i2c-gpio is bit-banged (about 100 kHz or less) |
+| Bus load | Poll results at 5–10 Hz. The bus is shared only with the UPS INA219, if that is wired to the Zero | It is a hardware bus on the Orange Pi; speed not tested ⚠️ |
 | Role on the Zero | Read results, timestamp them, forward to the server. **No safety decisions** (the ToF does that) | Vision is not a safety sensor |
 | Role on the server | Detections → ROS topics (e.g. `vision_msgs/Detection2DArray`). AprilTags for docking and relocalisation; person following; line following | Planning stays on the server |
-| Video | Optional: the TEL0191 Wi-Fi module streams RTSP **straight to the server**, bypassing the Zero. This could replace the Pi CSI camera. Budget about 2–4 Mbit/s of 2.4 GHz airtime | Keeps the Zero's CPU free |
+| Video | Optional: the TEL0191 Wi-Fi module streams RTSP **straight to the server**, bypassing the Zero. The Orange Pi has no CSI camera input, so this is the first choice for video. Budget about 2–4 Mbit/s of 2.4 GHz airtime | Keeps the Zero's CPU free |
 
 ## Optional (mount on the expansion plate)
 

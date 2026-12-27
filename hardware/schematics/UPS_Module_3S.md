@@ -92,6 +92,9 @@ If this header is joined to the General Driver bus, 0x41 does not collide with t
 
 ## Notes / uncertainties
 
+- **The board may differ from this sheet:** Waveshare's [product photo](../../docs/images/ups-module-3s/UPS-Module-3S-details-intro.jpg)
+  shows the INA219 shunt marked `R010` (0.01 Ω, not R2's 0.1R) and the two protection sense resistors marked `R020`
+  (not 0.01R). Its V2 demo also calibrates for 0.01 Ω ([details](../../docs/subsystems/power/README.md#ups-monitor-shunt-001-or-01-ω)).
 - **Unverified:** connector families and pitches for P1-P4 and Header 1. None are printed on this sheet.
 - **Unverified:** the U3/U4 symbols, which are garbled in the PDF render. Part number "AO4407A" is legible, but the role is inferred from connectivity.
 - **Unverified:** the SY8286 output voltage. It is computed with an assumed 0.6 V reference.

@@ -73,11 +73,11 @@ USB-C D+/D− ─► RP2040 USB (firmware update, "USB flash drive" mode)
 
 The host-facing address (0x30–0x33) is set in firmware from K_A0/K_A1. The VL53L7CX itself stays at 0x29 on its private bus, so it **never appears on the host bus**.
 
-## Consequences for the WAVE ROVER (Zero 2 W)
+## Consequences for the WAVE ROVER (if read by the host)
 
-- **Power VIN from 3.3 V, not 5 V.** The connector-side I²C pull-ups (R2/R3) go to VIN. At 5 V they would pull the Pi's GPIO4/5 to 5 V, which the Pi can't tolerate. At VIN = 3.3 V the buck runs in dropout (100 % duty), so 3V3 ≈ VIN minus small drops (≈ 3.2 V). That's within the VL53L7CX/RP2040 range. ⚠️ Not measured.
-- **USB-C plugged in while on the rover is safe for the Pi:** Q1 (ideal diode) blocks VUSB from back-feeding VIN.
-- **Pull-up budget on bus 3:** this board adds 10k to VIN (3.3 V). With the AMG8833 and AS7341 boards' pull-ups in parallel, the bus stays well above the I²C minimum (≈ 3k total).
+- **Power VIN from 3.3 V, not 5 V.** The connector-side I²C pull-ups (R2/R3) go to VIN. At 5 V they would pull the host's 3.3 V I²C pins to 5 V, which it can't tolerate. At VIN = 3.3 V the buck runs in dropout (100 % duty), so 3V3 ≈ VIN minus small drops (≈ 3.2 V). That's within the VL53L7CX/RP2040 range. ⚠️ Not measured.
+- **USB-C plugged in while on the rover is safe for the host:** Q1 (ideal diode) blocks VUSB from back-feeding VIN.
+- **Pull-up budget (earlier plan, host add-on bus):** this board adds 10k to VIN (3.3 V). With the AMG8833 and AS7341 boards' pull-ups in parallel, the bus stays well above the I²C minimum (≈ 3k total).
 - **Mode/address (from the board drawing):** K2 switch 1 = I²C/UART, switch 2 = A0, switch 3 = A1. The printed address table gives A0/A1 = 0/0 → **0x30**, 0/1 → 0x31, 1/0 → 0x32, 1/1 → 0x33. Power-cycle after changing them (wiki). Project setting: I²C, A0 = A1 = 0 → 0x30.
 
 ## Mechanical (DFRobot dimension drawing)

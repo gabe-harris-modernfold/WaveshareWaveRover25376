@@ -60,7 +60,7 @@ Noise floor for comparison: 150 µg/√Hz × √246.6 Hz ≈ **2.4 mg RMS** with
 
 So the chip measures up to ~250 Hz, but the host sees a ~20 Hz, unevenly timed, point-sampled snapshot of it.
 
-> Don't try to bypass this by reading the QMI8658 from the Pi: the Pi's `i2c-1` is wired onto this same ESP32 bus,
+> Don't try to bypass this by reading the QMI8658 from the host: its header pins 3/5 are wired onto this same ESP32 bus,
 > and using it is forbidden (see `CLAUDE.md`). Vibration capture has to happen in the ESP32 firmware.
 
 ## 3. Where the vibration comes from

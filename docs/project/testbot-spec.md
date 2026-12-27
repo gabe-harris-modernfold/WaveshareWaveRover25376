@@ -5,7 +5,7 @@
 ## 1. Purpose
 
 Exercise the whole system in many ways, repeatably, without a person at the sticks: the rover firmware, the `core`
-library, the Rover Deck app, and later the Pi bridge and server. The bot plays two roles that the real system will have:
+library, the Rover Deck app, and later the Orange Pi bridge and server. The bot plays two roles that the real system will have:
 
 | Actor | Stands in for | Does |
 |---|---|---|
@@ -21,7 +21,7 @@ The bot also records everything, so its results can feed the [measured-facts dat
 | `core/wave_rover` (commands, transports, `Rover`, kinematics) | Direct calls |
 | Rover Deck app | Headless, with gamepad events injected (the `deck/test_deck.py` approach, extended) |
 | ESP32 firmware v0.9 and our modified builds | **Sim rover** (software) or the **real rover** over HTTP or USB serial |
-| Pi bridge and server (later) | Same link, once they exist |
+| Orange Pi bridge and server (later) | Same link, once they exist |
 
 ## 3. Three modes
 
@@ -216,7 +216,7 @@ The agent talks to the rover through the same adapter the real server will use, 
 
 ## 11. Out of scope for v1
 
-LLM agent, Floor mode, the Pi bridge, firmware flashing as part of a run, video and LiDAR, multi-rover.
+LLM agent, Floor mode, the Orange Pi bridge, firmware flashing as part of a run, video and LiDAR, multi-rover.
 
 ## 12. Risks and unknowns ⚠️
 

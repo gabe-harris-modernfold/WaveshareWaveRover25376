@@ -103,7 +103,7 @@ make the rover move, except by switching the tracking spin on (S4a, 2026-12-20).
 | Feature | Needs |
 |---|---|
 | Emotes on the D-pad | A rover face or emote channel ([goals](goals.md#emotes-owner-confirmed-2026-12-16)) |
-| Camera view | The Pi bridge and a video stream (about 1–3 Mbit/s) |
+| Camera view | The Orange Pi bridge and a video stream (about 1–3 Mbit/s) |
 | LiDAR or map view | The bridge and server |
 | Gyro aiming for a gimbal or sensor | A pan-tilt on the rover |
 | Autonomy controls (start roam and collect, send home) | Server-side autonomy |
@@ -119,7 +119,7 @@ Steam Deck (Rover Deck)
   Signal thread: reads the Deck's own Wi-Fi signal   sends nothing
   Store thread: the Deck's recordings on disk        writes, lists, reads back, deletes; sends nothing
         |
-        v   HTTP GET /js?json=...  (v1)   |   USB serial (bench)   |   Pi bridge (later)
+        v   HTTP GET /js?json=...  (v1)   |   USB serial (bench)   |   Orange Pi bridge (later)
    ESP32 General Driver
 ```
 
@@ -129,7 +129,7 @@ Steam Deck (Rover Deck)
 - The code is split by job: `rover_deck.py` (app logic), `link.py`, `theme.py`, `widgets.py`, one `page_*.py` per
   page, `wifi_signal.py`, `demo.py`. See [the guide](../guides/rover-deck.md#inside-the-app).
 - All network I/O runs on a worker thread. A dead link must never freeze the screen or the stop button.
-- The transport is behind one interface so the Pi bridge can replace HTTP later without changing the UI.
+- The transport is behind one interface so the Orange Pi bridge can replace HTTP later without changing the UI.
 
 ## 6. Tech choice
 
@@ -137,7 +137,7 @@ Steam Deck (Rover Deck)
 |---|---|---|
 | **Python + pygame (recommended)** | Reuses the working code. Gamepad support built in. Runs on SteamOS and Windows. Fast to build | Plain look. Video needs extra work later |
 | Godot 4 | Polished UI, native gamepad, easy export to Linux | A second language and engine. Rewrites the `core` logic, or needs a bridge to it |
-| Web app (browser as a Steam shortcut) | Works on phones and PCs, the server can host it | The ESP32 probably blocks cross-origin requests. Needs the Pi bridge first |
+| Web app (browser as a Steam shortcut) | Works on phones and PCs, the server can host it | The ESP32 probably blocks cross-origin requests. Needs the Orange Pi bridge first |
 
 ## 7. Packaging and install (level A)
 
@@ -173,7 +173,7 @@ Autonomy, video, maps, multiple rovers, remote (off-LAN) control, firmware flash
 
 1. **Distribution:** start with level A (non-Steam shortcut), and decide on B and C later? (Recommended.)
 2. **Tech:** Python and pygame for v1? (Recommended.)
-3. **First link:** direct HTTP to the ESP32 for v1, or wait for the Pi bridge so battery and video come for free?
+3. **First link:** direct HTTP to the ESP32 for v1, or wait for the Orange Pi bridge so battery and video come for free?
 4. **Name:** "Rover Deck" as the working name.
 5. **Licence for the app:** Apache-2.0 like the rest of `core`, `local` and `ros`?
 6. **Anything missing from v1?** For example an on-screen e-stop, a lights slider, or a "go home" button.

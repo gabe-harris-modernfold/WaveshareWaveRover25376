@@ -1,6 +1,9 @@
-# Raspberry Pi Zero 2 W setup (on-robot thin node)
+# Raspberry Pi Zero 2 W setup (superseded)
 
-The on-robot host is a **Raspberry Pi Zero 2 W**. It handles I/O, safety and streaming only, and all deep processing
+> **Superseded 2026-12-26: the on-robot host is now an [Orange Pi Zero 2W](orange-pi-setup.md).** Kept for reference in case a
+> Raspberry Pi is used again. **Do not follow this page for the Orange Pi**: the pins, I²C bus numbers and commands differ.
+
+The on-robot host was to be a **Raspberry Pi Zero 2 W**. It handles I/O, safety and streaming only, and all deep processing
 runs on a server ([architecture](../project/architecture.md), [decision](../project/decisions.md)).
 Sources: `hardware/schematics/General_Driver_for_Robots.md` (40-pin header, power tree), Raspberry Pi product
 documentation, the [community field review](../references/community-field-review.md).

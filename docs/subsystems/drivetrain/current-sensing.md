@@ -21,7 +21,7 @@ There are no wheel encoders, so motor current is the only signal the robot has f
 | The TB6612FNG has no current-sense output | [chips.md](../../../hardware/chips.md), TB6612FNG datasheet |
 | Each TB6612 channel drives **two motors in parallel** (A = left pair, B = right pair), on **two 2-pin ports per channel** (MOTOR-A1/A2 share nets MA1/MA2, MOTOR-B1/B2 share MB1/MB2); the 6-pin encoder port (H3/H4) is a third connection to the same channel | [General Driver schematic](../../../hardware/schematics/General_Driver_for_Robots.md) (MOTOR-x, H3, H4 rows); which motor sits on which port is open question 9 |
 | The driver INA219 (0x42, 0.01 Ω) sits only in the 5 V-buck branch: **its current excludes the motors** | [robot-spec](../../ai-context/robot-spec.md) |
-| The UPS INA219 (0x41, 0.1 Ω) measures the **total** battery current, motors included | [robot-spec](../../ai-context/robot-spec.md) |
+| The UPS INA219 (0x41, shunt 0.01 or 0.1 Ω ⚠️) measures the **total** battery current, motors included | [robot-spec](../../ai-context/robot-spec.md) |
 
 So a per-motor reading needs a sensor **in each motor's own lead**, after the point where the channel splits to its two motors.
 
@@ -113,21 +113,21 @@ to VS+ only**, so the pad-only addresses are:
 | VS+ | VS+ | 0x45 | yes (A0 + A1 pads) |
 | SDA | GND | 0x48 | **no**: needs a wire from A1 to SDA ⚠️ |
 
-- **Pi bus 3:** 0x41 is the UPS INA219 and 0x42 is not on this bus, so only **0x40, 0x44, 0x45** are free with pads alone.
+- **Zero add-on bus (`pi-i2c2`):** 0x41 is the UPS INA219 and 0x42 is not on this bus, so only **0x40, 0x44, 0x45** are free with pads alone.
   The fourth needs the A1-to-SDA wire (0x48), or put all four on the ESP32 bus instead. Check your breakout's pads first ⚠️.
 - **ESP32 bus:** 0x41 is free there (0x42 is the driver INA219), but 0x40 is the DFR0760 speech module (on the bus since
   2026-12-21), so pads give only **0x41, 0x44, 0x45**; the fourth is 0x48 (A1-to-SDA wire). The
   [motor card](motor-card.md) uses FL 0x48, FR 0x41, RL 0x44, RR 0x45.
-- Never use 0x41 on Pi bus 3 or 0x42 on the ESP32 bus.
+- Never use 0x41 on the Zero's add-on bus or 0x42 on the ESP32 bus.
 
 ### Which bus
 
 | Option | Use when | Notes |
 |---|---|---|
-| **Pi Zero 2 W software I²C bus 3** (GPIO4 SDA pin 7 / GPIO5 SCL pin 29) | Monitoring and logging on the server; no firmware change | Power the modules from **3.3 V**. Bus 3 is already busy (0x2A/0x30/0x39/0x41/0x50/0x69, open question 17); poll the four INA219s at **10–20 Hz** and keep the SEN0628 ToF first in priority. **Never `i2c-1`** |
-| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40 (speech), 0x42, 0x50, 0x69, 0x6B (bus scan 2026-12-21): use 0x41/0x44/0x45/0x48. The Pi's `i2c-1` is also on this bus, so the Pi must keep off it |
+| **Orange Pi Zero 2W add-on I²C bus `pi-i2c2`** (pin 27 SDA / pin 28 SCL) | Monitoring and logging on the server; no firmware change | Power the modules from **3.3 V**. It also holds the UPS INA219 (0x41) and the HUSKYLENS 2 (0x50), if wired; poll the four INA219s at **10–20 Hz**. **Never `pi-i2c1`** (pins 3/5) |
+| **ESP32 I²C bus** (expansion 4-pin header, SDA 32 / SCL 33) | Fast stall cut-off inside custom firmware (reflex layer) | Needs custom firmware. Existing addresses 0x0C, 0x2A, 0x30, 0x39, 0x3C, 0x40 (speech), 0x42, 0x50, 0x69, 0x6B (bus scan 2026-12-21): use 0x41/0x44/0x45/0x48. The host's header pins 3/5 are also on this bus, so the host must keep off it |
 
-Recommended: start on **Pi bus 3** (zero firmware work). Move to the ESP32 bus when the reflex layer is written.
+Recommended: start on **the Zero's add-on bus** (zero firmware work). Move to the ESP32 bus when the reflex layer is written.
 
 ### Wiring and cables
 
@@ -144,13 +144,14 @@ Recommended: start on **Pi bus 3** (zero firmware work). Move to the ESP32 bus w
 | **Per side only** (2 × INA219, one per channel before the split) | Half the hardware, but cannot say which wheel of a pair is stuck |
 | **ACS712 / ACS723 Hall sensors** | Not recommended: 0.1–0.4 V/A with tens of mA noise is too coarse for 55–450 mA, and they need analog inputs the ESP32 no longer has free |
 | **Shunt + ADS1115** | No common low side per motor on an H-bridge, so it needs differential channels and level care. INA219 is simpler |
-| **No hardware: UPS INA219 (0x41) − driver INA219 (0x42)** | Available today from the Pi. Gives a **rough total for all four motors**, not per motor; the 0x42 branch excludes servo/IO loads only approximately ⚠️ |
+| **No hardware: UPS INA219 (0x41) − driver INA219 (0x42)** | Available once the host is fitted. Gives a **rough total for all four motors**, not per motor; the 0x42 branch excludes servo/IO loads only approximately ⚠️ |
 
-## Software sketch (Pi bus 3)
+## Software sketch (Zero add-on bus)
 
 ```python
 from smbus2 import SMBus
 
+BUS = 4   # /dev/i2c-4 = pi-i2c2 in the wiki's example. LOOK IT UP FIRST (5002800): 3 can be the ESP32's bus
 MOTORS = {"FL": 0x40, "RL": 0x44, "FR": 0x45, "RR": 0x48}   # assign after wiring
 CAL, CURRENT_LSB = 16384, 25e-6                            # 0.1 ohm, 25 uA LSB
 # BRNG 32 V | PG /2 (±80 mV) | BADC 12-bit | SADC 12-bit x32 avg (17 ms) | MODE shunt continuous
@@ -164,7 +165,7 @@ def rd(bus, a, reg):
     v = (hi << 8) | lo
     return v - 0x10000 if v & 0x8000 else v
 
-with SMBus(3) as bus:
+with SMBus(BUS) as bus:
     for a in MOTORS.values():
         wr(bus, a, 0x00, CONFIG)
         wr(bus, a, 0x05, CAL)

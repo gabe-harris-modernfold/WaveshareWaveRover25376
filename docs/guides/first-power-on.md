@@ -88,10 +88,10 @@ USB serial (115200 baud):
 - [ ] After 5–10 minutes, check that motors and the UPS are only warm, and wheels are still tight on their shafts.
 - [ ] Note the voltage after the drive (`T:130` → `v`) to start a runtime log. The UPS cuts out at about 9 V with no warning.
 
-## 8. Before adding the Pi Zero
+## 8. Before adding the Orange Pi Zero 2W
 
 - [ ] Everything above passes.
-- [ ] Follow [raspberry-pi-setup.md](raspberry-pi-setup.md). Never feed the Zero's own PWR IN while the rover powers it through the header.
+- [ ] Follow [orange-pi-setup.md](orange-pi-setup.md). Never feed either of the Zero's USB-C ports while the rover powers it through the header.
 
 ## If something goes wrong
 

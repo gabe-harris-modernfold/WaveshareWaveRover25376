@@ -28,8 +28,8 @@ The same wiring as text diagrams follows (searchable, and readable without an im
                 │ I²C header (3V3/SDA/SCL/GND)                    │ 40-pin       │ ch A    │ ch B
                 │                                                 │ UART0 + 5 V  │ PH2.0   │ PH2.0
                 ▼                                                 ▼              ▼         ▼
-     Pi software I²C bus 3            ┌───────────────────────────────┐   ┌──────────┐ ┌──────────┐
-     (GPIO4 SDA / GPIO5 SCL) ────────►│ Raspberry Pi Zero 2 W         │   │ LEFT     │ │ RIGHT    │
+     Zero add-on I²C (pi-i2c2)        ┌───────────────────────────────┐   ┌──────────┐ ┌──────────┐
+     (pin 27 SDA / pin 28 SCL) ──────►│ Orange Pi Zero 2W             │   │ LEFT     │ │ RIGHT    │
                                       │ serial bridge, sends T:1/T:13 │   │ FL ║ RL  │ │ FR ║ RR  │
                                       │ keep-alive < 3000 ms          │   │ parallel │ │ parallel │
                                       └───────────────────────────────┘   └──────────┘ └──────────┘
@@ -65,8 +65,8 @@ The same wiring as text diagrams follows (searchable, and readable without an im
 │ │ GPIO22           ├──── BIN1 ────────────►│ 17 BIN1     AO1/AO2 ──────┼─── nets MA1/MA2 ──► channel A   │
 │ │ GPIO23           ├──── BIN2 ────────────►│ 16 BIN2     BO1/BO2 ──────┼─── nets MB1/MB2 ──► channel B   │
 │ │                  │                       └───────────────────────────┘                                 │
-│ │ GPIO3  U0RXD     │◄─── 40-pin pin 8  (Pi GPIO14 TXD) ┐ UART0 115200, shared with the CP2102N           │
-│ │ GPIO1  U0TXD     ├───► 40-pin pin 10 (Pi GPIO15 RXD) ┘ USB-C bridge (1 kΩ, so the host wins)           │
+│ │ GPIO3  U0RXD     │◄─── 40-pin pin 8  (host UART0 TX) ┐ UART0 115200, shared with the CP2102N           │
+│ │ GPIO1  U0TXD     ├───► 40-pin pin 10 (host UART0 RX) ┘ USB-C bridge (1 kΩ, so the host wins)           │
 │ │                  │                                                                                     │
 │ │ GPIO34 / GPIO35  │◄─── H3-4 / H3-3  encoder A (10 Ω series, input-only)   unused on stock              │
 │ │ GPIO27 / GPIO16  │◄─── H4-4 / H4-3  encoder B (10 Ω series)               unused on stock              │
@@ -127,7 +127,7 @@ and four INA219 breakouts in the motor leads ([current-sensing.md](current-sensi
    bridge output ── VIN+ [INA219 0.1 Ω] VIN− ── M+  motor  M− ── bridge output
 
    INA219 VCC 3.3 V, GND to robot ground, SDA/SCL to:
-     Pi bus 3 (GPIO4 SDA pin 7 / GPIO5 SCL pin 29): 0x40, 0x44, 0x45 by pads, 4th = 0x48 (A1-to-SDA wire)
+     Zero add-on bus pi-i2c2 (pin 27 SDA / pin 28 SCL): 0x40, 0x44, 0x45 by pads, 4th = 0x48 (A1-to-SDA wire)
      or the ESP32 bus (SDA 32 / SCL 33, 4-pin expansion header): 0x41, 0x44, 0x45 by pads, 4th = 0x48
        (0x40 is the DFR0760 speech module there)
 ```
@@ -137,5 +137,5 @@ Rules for the upgrade wiring (details in the linked docs):
 - GPIO5 and a non-strapping pin drive the **same** motor, so a reset glitch on GPIO5 alone only coasts or brakes it.
 - The firmware heartbeat stop and any e-stop must also drive GPIO16/5/27/4 low, or the rear wheels keep running after a link loss.
 - The generic module's pin order and header type are not recorded yet ⚠️; check the silkscreen before wiring.
-- Never put 0x41 on Pi bus 3 (UPS INA219) or 0x42 on the ESP32 bus (driver INA219). Never use the Pi's `i2c-1`.
+- Never put 0x41 on the Zero's add-on bus (UPS INA219) or 0x42 on the ESP32 bus (driver INA219). Never enable `pi-i2c1` (pins 3/5).
 - Bench-test with the wheels off the ground first.
