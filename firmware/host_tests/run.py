@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
-TESTS = ["test_log_ring", "test_baud_trial", "test_oled_blank"]
+TESTS = ["test_log_ring", "test_baud_trial", "test_oled_blank", "test_pickup"]
 
 
 def _find_vcvars() -> Path | None:

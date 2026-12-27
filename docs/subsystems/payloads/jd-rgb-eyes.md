@@ -299,9 +299,18 @@ moment's alone. Everything comes from the IMU samples the emote engine already r
 - Measured for the thresholds: on the floor the turn rate read 0.1–0.7 °/s and \|a\| 976–983 mg; held level in a hand
   0.7–2.5 °/s at its quietest and 15–45 mg of spread between reads.
 
+**Slow lifts (2026-12-27, recorded on the unit over Wi-Fi by polling `T:126`):** a slow, gentle lift stays under
+0.25 m/s, and one was missed on the rover. Of three recorded slow lifts, the rule of the day missed one and saw another
+about 3 s after it began to move. They tipped the rover 9°, 23° and 75°, so a small tilt that goes on now counts too.
+Replayed on the PC, the 6° rule catches all three and stays quiet through a minute of knocks, pushes, turns and
+fiddling on the floor (a 3° limit raised a false alarm there, 8° missed a lift). ⚠️ One person, one floor.
+**A slow lift kept level is still missed**: the first one tried on the rover with this rule (2026-12-27) tipped 4.3° at
+most. Upward speed does not separate such a lift from handling on the floor either (0.07 against up to 0.24 m/s). Check:
+`python firmware/host_tests/run.py` (`test_pickup.cpp`, recordings in `firmware/host_tests/data/`).
+
 | Step | Rule (all thresholds `EMO_*` in `eyes_emote.h`) |
 |---|---|
-| Picked up | Wheels not commanded for a second, and one of: upward speed, built up from the acceleration along "down" at rest with gravity taken off and leaking away over 0.5 s, over 0.25 m/s (a bump pushes both ways and adds up to almost nothing); \|a\| under 400 mg for 60 ms (dropped or thrown); or turned more than 20° from how it last rested while not still, for 0.3 s |
+| Picked up | Wheels not commanded for a second, and one of: upward speed, built up from the acceleration along "down" at rest with gravity taken off and leaking away over 0.5 s, over 0.25 m/s (a bump pushes both ways and adds up to almost nothing); \|a\| under 400 mg for 60 ms (dropped or thrown); turned more than 20° from how it last rested while not still, for 0.3 s; or (2026-12-27, a slow lift) turned more than 6° while not still, for 0.5 s |
 | While held | *alarmed* over every other emote and passing emote; bumps, shakes and turning by hand are not reported and no light flash fires. `T:1013` `why` reads `picked up` |
 | Set down | Not in the first 0.4 s of a hold. Still (mean turn rate under 1.5 °/s, no accelerometer axis spreading more than 20 mg in a 40 ms step, \|a\| within 50 mg of rest) for two 40 ms steps within 0.5 s of a jolt over 80 mg, or still for 1 s (put down gently). Then *surprised* ("set down") and *curious* |
 | False alarm | Held for less than 0.6 s: no surprise |

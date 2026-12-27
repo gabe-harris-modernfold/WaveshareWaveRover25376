@@ -921,7 +921,7 @@ struct EmoAuto {
   uint8_t trans, transNext; float transLeft, transNextS; const char* transWhy;
   float idleS, moveS, spinS, blockedS, lowS, upsideS, tiltS, handledS, shakeS, movingAgo, lostS, bumpCool, bumpHeat;
   float personGoneS, radGoneS, fidgetT, cruiseT, bootS, sparkleT;
-  float heldS, stillS, contactS, tiltOffS;   // picked up and set down
+  float heldS, stillS, contactS, tiltOffS, slowLiftS;   // picked up and set down
   uint8_t cruiseMood;
   bool linkLost, lowBatt, person, radWas, handledLatch, prevHb, held;
   uint8_t shown;
@@ -1121,6 +1121,10 @@ static void emoTransient(uint8_t id, float secs, const char* why) {
 #define EMO_LAND_SETTLE_S 0.07f    // still this long after a jolt: set down (two steps)
 #define EMO_HELD_NOLAND_S 0.4f     // no set-down in the first moments: the grip settling is not a landing
 #define EMO_LIFT_TILT_DEG 20.0f    // turned this far from how it last rested, and not still, for 0.3 s: picked up
+#define EMO_SLOW_TILT_DEG 6.0f     // a slow lift never reaches EMO_LIFT_MPS, but a hand tips it: turned this far from how
+#define EMO_SLOW_TILT_S 0.5f       // it last rested, and not still, for this long. On the unit, 2026-12-27: three slow
+                                   // lifts tipped 9..75 deg (8 missed one); knocks, pushes and turns on the floor set
+                                   // off 3 deg but not 4 (host_tests/test_pickup.cpp replays both recordings)
 #define EMO_SPARKLE_S 150.0f       // sparkle moments: mean wait, counted only while somebody is in view (thermal),
                                    // at least EMO_FLASH_SPACING_S
 #define EMO_HELD_MIN_S 0.6f        // held for less than this was a false alarm: no "set down" surprise
@@ -1158,8 +1162,8 @@ static uint8_t emoAutoStep(const EmoIn& in, float dt) {
     a.bumpCool -= dt; a.bumpHeat -= dt / 8.0f; if (a.bumpHeat < 0) { a.bumpHeat = 0; }
 
     // picked up and set down. Held: lifted (upward speed over EMO_LIFT_MPS), dropped (well under 1 g), or turned well
-    // away from how it last rested while being moved. Only with the wheels stopped for a second: driving shakes it too
-    // much to tell, and a drive command ends it. Set down: still for two steps within 0.5 s of a jolt, or still for
+    // away from how it last rested while being moved (a little is enough if it goes on: a slow lift). Only with the
+    // wheels stopped for a second: driving shakes it too much to tell, and a drive command ends it. Set down: still for two steps within 0.5 s of a jolt, or still for
     // 1 s (put down gently). First tried on the unit 2026-12-20; thresholds are still estimates.
     float span = 0;
     for (int k = 0; k < 3; k++) { float d = imu.hi[k] - imu.lo[k]; if (d > span) { span = d; } }
@@ -1172,16 +1176,18 @@ static uint8_t emoAutoStep(const EmoIn& in, float dt) {
       imu.gRef += (mag - imu.gRef) * (dt / (2.0f + dt));
       imu.rx = imu.px / mag; imu.ry = imu.py / mag; imu.rz = imu.pz / mag;
     }
-    if (moving) { a.held = false; a.tiltOffS = 0; }
+    if (moving) { a.held = false; a.tiltOffS = 0; a.slowLiftS = 0; }
     else if (!a.held) {
       float off = 0;
       if (n > 300.0f) {
         off = acosf(emoClamp((imu.lx * imu.rx + imu.ly * imu.ry + imu.lz * imu.rz) / n, -1.0f, 1.0f)) * 57.2958f;
       }
       a.tiltOffS = (off > EMO_LIFT_TILT_DEG && !still) ? a.tiltOffS + dt : 0;
+      a.slowLiftS = (off > EMO_SLOW_TILT_DEG && !still) ? a.slowLiftS + dt : 0;
       if (a.movingAgo > 1.0f && a.bootS > 3.0f &&
-          (imu.vMax >= EMO_LIFT_MPS || imu.downMax >= EMO_FALL_S || a.tiltOffS > 0.3f)) {
-        a.held = true; a.heldS = 0; a.contactS = 99; a.tiltOffS = 0; a.stillS = 0;
+          (imu.vMax >= EMO_LIFT_MPS || imu.downMax >= EMO_FALL_S || a.tiltOffS > 0.3f ||
+           a.slowLiftS > EMO_SLOW_TILT_S)) {
+        a.held = true; a.heldS = 0; a.contactS = 99; a.tiltOffS = 0; a.slowLiftS = 0; a.stillS = 0;
         a.trans = 0; a.transNext = 0; a.shakeS = 0; a.handledS = 0; a.handledLatch = true;
         if (a.idleS > 30.0f) { a.idleS = 30.0f; }       // being picked up wakes it
       }
