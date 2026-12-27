@@ -27,7 +27,7 @@ driver-board header from [General_Driver_for_Robots.md](../../hardware/schematic
 
 | Item | Value | Consequence on the rover |
 |---|---|---|
-| SoC / RAM | Allwinner H618, 4 × Cortex-A53 up to 1.5 GHz / 1, 1.5, 2 or 4 GB LPDDR4 (P, W). **Owner's variant not recorded** ⚠️ | More room than the 512 MB Pi. Still a thin node by project decision |
+| SoC / RAM | Allwinner H618, 4 × Cortex-A53 up to 1.5 GHz / **1 GB** LPDDR4 (owner, 2026-12-26; also sold with 1.5, 2 or 4 GB: P, W) | Twice the 512 MB of the Pi, but still small: server image, no desktop. Still a thin node by project decision |
 | Power | 5 V 2 A or 3 A supply recommended (P, W). Draw not published ⚠️ | Budget 2 A until measured |
 | Wi-Fi / BT | **2.4 and 5 GHz** 802.11 a/b/g/n/ac, BT 5.0 (P, W); external antenna (CNX) | Place the antenna outside the aluminium chassis (§6) |
 | USB | 2 × USB-C, USB 2.0. USB0 is device or host, USB1 is host only (W) | LiDAR on **USB1** |
@@ -189,7 +189,7 @@ documented ⚠️. The wiki's `pi-uart3` uses the same pins, so leave it off.
 
 ## 11. Checklist
 
-- [ ] RAM variant, hole spacing and connector positions recorded in this file
+- [ ] 1 GB confirmed with `free -h`; hole spacing and connector positions recorded in this file
 - [ ] On the bench, from USB-C, off the rover: boots, default passwords changed, Wi-Fi works
 - [ ] Power draw measured at idle and under load
 - [ ] Header soldered; pin 1 checked against the driver board; nothing touches when plugged in

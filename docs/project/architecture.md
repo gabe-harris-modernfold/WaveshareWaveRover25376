@@ -31,7 +31,7 @@
 
 ## On-robot node (Orange Pi Zero 2W): design rules
 
-1. **Small:** Debian 12 server image, no desktop, no ROS build on the robot. The board has 1 to 4 GB of RAM (variant not recorded ⚠️), but the split does not depend on it.
+1. **Small:** Debian 12 server image, no desktop, no ROS build on the robot. The board has 1 GB of RAM (owner, 2026-12-26).
 2. **Forward, don't process:** pass sensor data through with timestamps. No mapping, filtering or ML.
 3. **Safety is local:** the watchdog and the ESP32 heartbeat stop the robot without the server.
 4. **Stateless:** the server can restart without reconfiguring the robot. On reconnect the node re-sends the start-up sequence (`T:143`, `T:605`, `T:131`, `T:142`, `T:136`).
