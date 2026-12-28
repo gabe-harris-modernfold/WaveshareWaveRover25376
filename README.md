@@ -83,6 +83,9 @@ Start with [CLAUDE.md](CLAUDE.md) for the code map, then
 
 ## License
 
+This is a non-commercial, educational project for learning robotics and agentic coding. It is not affiliated with or
+endorsed by Waveshare or the other companies named here.
+
 The project's own code, documentation and CAD are under the [MIT license](LICENSE), with two main exceptions:
 
 - **The rover's firmware** (`firmware/wave_rover/`) is built on Waveshare's, so it is under
