@@ -14,6 +14,10 @@ docs/subsystems/sensors/README.md), so the heading is worked out here from the r
   each reading.
 - Calibration: whenever the recent readings cover most of a full circle (a spin does it), the circle is fitted again
   and, if it fits well, becomes the centre.
+- 2026-12-28, after the driver plate and motor card went on: the parked centre is (-11.7, -14.9) uT. The running motors
+  shift the reading along x: a counter-clockwise spin fitted (-7.1, -14.1), a clockwise one (-17.0, -14.9). A fit from
+  one spin is therefore about 5 uT out for a parked rover (up to 18 deg); the midpoint of a spin each way is right.
+  MAG_CENTRE below is the 2026-12-18 value and out of date for that build: the apps keep the centre they fitted.
 Magnetic north, not true north. Indoors, wiring and steel bend the field, so it is a guide ⚠️ (absolute heading not
 yet checked against a real compass).
 """

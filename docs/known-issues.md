@@ -21,6 +21,7 @@ Consolidated from the [community field review](references/community-field-review
 | Web UI gone after a custom upload | Firmware overwritten | Flash the factory image |
 | `ledcSetup` compile error | ESP32 core 3.x | Use core 2.0.11 |
 | INA219 voltage low | ~0.65 V input drop | Offset the thresholds |
+| A gyro axis reads tens of °/s while parked, and the fused roll or pitch is several degrees off, until the next restart (seen 2026-12-28: `gx` −33.8 °/s, roll 8° off) | The firmware takes the gyro and accelerometer offsets once, in the first 1.5 s after power-on (`QMI8658.cpp` `autoOffsets`); the rover was being moved then | Switch it on standing still and level, or restart it there. Rover Console's FUSION page flags it (GYRO AT REST) and still finds the offset. Confirmed 2026-12-28: after a restart standing still the gyro read 0.00 / 0.21 / 0.03 °/s and roll 0.05° |
 | Yaw drift | Mahony yaw with uncalibrated gyro / mag | `T:127` calibration; fuse raw IMU externally; LiDAR odometry |
 | Wheels driven backwards in linorobot2 | Pin order | Motor 1 = 17/21, motor 2 = 23/22, IN-A forward |
 | Cells don't fit | Protected cells are too long | Flat-top unprotected ~65 mm cells |

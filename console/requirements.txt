@@ -1,0 +1,7 @@
+# Rover Console (console/rover_console.py). Built and tested with the versions in the comments, Python 3.12, Windows 11.
+# PySide6-Essentials: Qt without the add-on modules (the full PySide6 package works too, it is only bigger)
+PySide6-Essentials>=6.7      # 6.12.1
+pyqtgraph>=0.13.7            # 0.14.0
+numpy>=1.26                  # 2.5.5
+# USB serial link to the rover (--serial); not needed over Wi-Fi
+pyserial>=3.5
