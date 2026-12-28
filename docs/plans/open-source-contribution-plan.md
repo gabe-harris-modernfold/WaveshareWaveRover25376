@@ -146,10 +146,11 @@ in three directions:
    thing nobody else has, and every sim (waver URDF, rover-vla MJCF) needs it.
 
 **Licensing rules for this repo:**
-- Choose **Apache-2.0** for `core` and `ros/`. It matches waver, so code can flow both ways.
+- The project's own work is **MIT** (decided 2026-12-28; this plan first proposed Apache-2.0 to match waver). Apache-2.0
+  code copied in from waver keeps its own license and notices.
 - **Never copy** GPL or AGPL code (ugv_*, vexown, physical-ai-rover) or unlicensed code
   (antlassagne, rover-vla) into it. Reimplement from the protocol or the idea, and cite.
-- Keep firmware patches in a separate GPL-3.0 fork.
+- Firmware patches stay under GPL-3.0: `firmware/wave_rover/` has its own `LICENSE`.
 
 ---
 
@@ -184,7 +185,8 @@ Per-contribution checklist:
 **Phase 0: housekeeping (1 week)**
 - [ ] Fold the §5 facts into `docs/ai-context/robot-spec.md`, the subsystem READMEs and `open-questions.md` (#7, #8, #9, #11).
 - [ ] Add the open questions: the baud conflict, and whether WAVE ROVER is `main:1`, to be confirmed with `{"T":900}` read-back.
-- [ ] Pick a license (Apache-2.0), add `LICENSE`, `CONTRIBUTING.md`, and CI (ruff plus pytest) to this repo.
+- [x] Pick a license and add `LICENSE` (MIT, 2026-12-28).
+- [ ] Add `CONTRIBUTING.md` and CI (ruff plus pytest) to this repo.
 - [ ] Make `core` default to `{"T":136,"cmd":<ms>}`-aware keep-alive and clamp T:1 to ±0.5 (defends against F1/F5).
 
 **Phase 1: measured-facts dataset (2–3 weeks)**

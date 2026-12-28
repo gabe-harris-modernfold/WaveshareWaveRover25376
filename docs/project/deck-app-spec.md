@@ -175,7 +175,7 @@ Autonomy, video, maps, multiple rovers, remote (off-LAN) control, firmware flash
 2. **Tech:** Python and pygame for v1? (Recommended.)
 3. **First link:** direct HTTP to the ESP32 for v1, or wait for the Orange Pi bridge so battery and video come for free?
 4. **Name:** "Rover Deck" as the working name.
-5. **Licence for the app:** Apache-2.0 like the rest of `core`, `local` and `ros`?
+5. **Licence for the app:** decided 2026-12-28: MIT, like the rest of the project's own code.
 6. **Anything missing from v1?** For example an on-screen e-stop, a lights slider, or a "go home" button.
 
 ## 12. Milestones

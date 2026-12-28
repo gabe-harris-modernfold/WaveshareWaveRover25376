@@ -27,11 +27,13 @@ Stated by the owner on 2026-12-16. Numbers marked ⚠️ are estimates, not meas
 
 ## Publishing implications (to resolve before going public)
 
+The repo went public on 2026-12-28. The rows not marked done are still open.
+
 | Issue | Today | Needed |
 |---|---|---|
-| Vendor firmware is GPL-3.0 | The plan says to keep firmware patches in a **separate GPL-3.0 fork**. `firmware/wave_rover/` is a GPL-derived copy inside this repo | Move it to its own GPL-3.0 repo, or make the licence explicit for that folder. Keep `core`, `local` and `ros` under Apache-2.0 |
-| Waveshare images, schematics, CAD, datasheets | README says they are © Waveshare, kept for private reference. The repo holds about 15 MB of images and 72 MB of datasheets, tracked partly in LFS | Remove them from the public tree, or replace with links, your own photos and your own measurements. `tools/fetch_vendor_assets.ps1` can fetch them locally |
-| No `LICENSE`, `CONTRIBUTING.md` or CI | None present | Add them (plan item: Apache-2.0, ruff, pytest) |
+| Vendor firmware is GPL-3.0 | `firmware/wave_rover/` is a GPL-derived copy inside this repo | **Done 2026-12-28:** that folder has its own GPL-3.0 `LICENSE`; the rest of the project's own work is MIT |
+| Waveshare images, schematics, CAD, datasheets | [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) says they are not licensed for reuse. The repo holds about 15 MB of images and 72 MB of datasheets, tracked partly in LFS | Remove them from the public tree, or replace with links, your own photos and your own measurements. `tools/fetch_vendor_assets.ps1` can fetch them locally |
+| No `CONTRIBUTING.md` or CI | `LICENSE` (MIT) added 2026-12-28 | Add them (plan item: ruff, pytest) |
 | Vendor Wi-Fi credentials | In `reference/vendor-code/.../data/wifiConfig.json` | Remove or blank before publishing |
 | Personal details | Not audited | Check docs, git history and photos for names, addresses, serial numbers |
 | Monitoring people | The use case involves a person | State the consent and privacy design in the docs |

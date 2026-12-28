@@ -81,7 +81,13 @@ Start with [CLAUDE.md](CLAUDE.md) for the code map, then
 [Steam Deck app](docs/guides/rover-deck.md), [ROS mode](docs/modes/ros-mode.md), [CAD](cad/README.md) and
 [full specs](docs/ai-context/robot-spec.md). Clone with Git LFS installed (`git lfs install`).
 
-## License note
+## License
 
-Code in `core/`, `local/`, `ros/` is project code. `reference/vendor-code/` is Waveshare's (firmware GPL-3.0). Vendor
-images, schematics and CAD are © Waveshare, kept for private reference.
+The project's own code, documentation and CAD are under the [MIT license](LICENSE), with two main exceptions:
+
+- **The rover's firmware** (`firmware/wave_rover/`) is built on Waveshare's, so it is under
+  [GPL-3.0](firmware/wave_rover/LICENSE).
+- **Vendor files** (datasheets, schematics, product photos, vendor CAD and `reference/`) belong to their makers and are
+  not licensed for reuse.
+
+The full list is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

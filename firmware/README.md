@@ -123,9 +123,9 @@ firmware mounts LittleFS with auto-format, so a missing file is not fatal.
 
 - Keep the folder and `.ino` name equal (`wave_rover/wave_rover.ino`). Arduino requires it.
 - Record what you changed relative to the vendor v0.9 source in [CHANGES.md](wave_rover/CHANGES.md) so it can be upstreamed or diffed.
-- **Licence:** `wave_rover/` is derived from Waveshare's GPL-3.0 firmware (upstream `ugv_base_general`), so it is GPL-3.0, not
-  the Apache-2.0 planned for the rest of the repo. The [contribution plan](../docs/plans/open-source-contribution-plan.md)
-  says to keep firmware patches in a **separate GPL-3.0 repo**. Do that, or add a GPL-3.0 `LICENSE` to this folder, before the repo goes public ([goals](../docs/project/goals.md#publishing-implications-to-resolve-before-going-public)).
+- **Licence:** `wave_rover/` is derived from Waveshare's GPL-3.0 firmware (upstream `ugv_base_general`), so it is under GPL-3.0
+  ([LICENSE](wave_rover/LICENSE)), not the MIT license of the rest of the repo. Do not copy code from it into `core/`,
+  `local/`, `deck/` or `ros/`. Credits: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - OLED screens and animations: prototype them in the [OLED simulator](../docs/guides/oled-simulator.md) first (`python firmware/oled_sim/oled_sim.py`); its scene files are sketch code you can `#include` here.
 - Planned work: a rear H-bridge, see [rear-h-bridge.md](../docs/subsystems/drivetrain/rear-h-bridge.md).
 
