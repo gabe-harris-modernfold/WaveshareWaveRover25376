@@ -12,7 +12,8 @@ ALLOW MOTION ticked.
 Wi-Fi. On the rover: all 16 polls answered with none failed, round trip 15 to 50 ms (65 to 110 ms now and then with
 P1 READS on), 14 to 17 commands a second at NORMAL, the board's loop at 3900 to 6400 passes a second meanwhile.
 P1 READS switched the four sensors' background reads on and put them back on exit; FIND found the rover at its new
-address. The rover stood parked: nothing was driven. Drills: 21 in `console/test_console.py`, 21 for the sensor
+address. The CLOUD page showed the live frame as points and read the board's rings (155 frames) on the parked rover.
+The rover stood parked: nothing was driven. Drills: 22 in `console/test_console.py`, 21 for the sensor
 fusion (`console/test_fusion.py`), 12 for finding the rover (`console/test_find.py`). Serial (`--serial`) is
 untested ⚠️.
 
@@ -41,6 +42,7 @@ console\.venv\Scripts\python.exe console\rover_console.py --demo
 | `--serial COM3` | USB serial at 115200; the port is opened without resetting the board |
 | `--demo` | a pretend rover ([`console/fake_rover.py`](../../console/fake_rover.py)); no hardware |
 | `--demo --shot out/console/shots` | the pretend rover, then saves a PNG of every page and quits (`--warm 30` gathers 30 s first) |
+| `--cloud out\tof_cloud\FILE.json` | opens on the CLOUD page with that saved cloud or recording (`.ply`, `.json`, `.jsonl`) |
 | `--find` | the PC's network: it searches it for the rover, prints what it found and quits ([Finding the rover](#finding-the-rover)) |
 
 CONNECT in the top bar changes the target while it runs; FIND searches for the rover when its address is not known.
@@ -117,6 +119,7 @@ neighbour-table formats are parsed from written-down samples, not from a run ⚠
 | OVERVIEW | HEALTH (15 checks, each OK / WARN / FAIL with what was found; SENSORS AGREE sums up the fusion page's cross-checks), SENSOR CHECK (the ten I²C devices with address, part and reading), newest event-log lines, twelve number tiles with a small trace, six graphs, attitude horizon and compass (the fused estimate, with its error), the eyes, thermal and ToF pictures, the plan |
 | GRAPHS | all 34 graphs in a grid: POWER, IMU, LINK, BOARD, SENSORS groups switch on and off, 2 to 8 across. A sixth group, FUSION, adds the 18 fusion graphs (off at the start: they have their own page) |
 | PERCEPTION | thermal and ToF frames with each cell's number, the top-down plan, the light spectrum, what the person tracker makes of it (CONTACT), the poller's state, ten sensor graphs |
+| CLOUD | the ToF's readings as points in space: a view that turns with the mouse and three flat ones (from above, from the right side, from behind). LIVE (the newest frame), STACK (the middle of 16 frames while parked), SPIN (GRAB SPIN reads the board's 30 s rings after a scan spin made from the Deck and builds the all-round cloud), LOAD and SAVE (`.ply`, `.pcd`), colour by height, range, kind, warmth or spread. A recording keeps the mounting it was made with. See [ToF point clouds](tof-point-clouds.md). A real spin has been shown on it from its saved recording (`--cloud FILE`); GRAB SPIN straight after a real spin has not been tried ⚠️ |
 | FUSION | what the sensors add up to when read together, and whether they agree ([below](#fusion-what-the-sensors-add-up-to)) |
 | DIAGNOSTICS | everything in the `T:160` reply as values, loop tasks (average, longest, share of the time), this console's own polls, I²C scan, chips switched on, poller rings, Wi-Fi, build and update state, clock, serial line, speech, wheel trim, eight board graphs |
 | EMOTES | the eyes now, the engine's state, all 22 emotes playing, and the history (below) |
@@ -247,6 +250,7 @@ Unasked, the console sends only these, one command at a time over one connection
 | `{"T":160}`, `{"T":154}` | 1 s | board health; the emote engine |
 | `{"T":405}`, `{"T":152}`, `{"T":161,"since":n}` | 2 s | Wi-Fi signal; the poller; new log lines |
 | `{"T":156}`, `{"T":158}` | 5 s | chips switched on; the 30 s rings (summary only) |
+| `{"T":158,"s":"tof"}`, `"imu"`, `"amg"` | when GRAB SPIN is pressed | the ToF, IMU and thermal rings whole, a page at a time (about 20 reads, 2 to 3 s; the other polls wait) |
 | `{"T":155}`, `{"T":157}`, `{"T":159}` | 10 s | clock; build; speech |
 | `{"T":163}`, `{"T":145,"q":1}`, `{"T":162}`, `{"T":139}` | 15 to 60 s | serial speed; quick I²C scan; crash list; wheel trim |
 
@@ -291,7 +295,7 @@ not measured ⚠️.
 | `widgets.py`, `theme.py` | hand-painted widgets (tiles, horizon, compass, pictures, plan, heat × range fan, track, eyes, timelines, bars) and colours |
 | `eyes.py` | plays emotes through `firmware/eyes_sim` |
 | `pc_wifi.py` | this PC's Wi-Fi signal (`netsh` on Windows, `/proc/net/wireless` on Linux) |
-| `page_*.py` | one file per page |
+| `page_*.py` | one file per page (`page_cloud.py`: the CLOUD page; the geometry is `core/wave_rover/tof_cloud.py`) |
 | `find_rover.py`, `find_dialog.py` | finding the rover on the network: neighbour table, then a sweep (no Qt); the FIND dialog |
 | `fake_rover.py` | the pretend rover: Rover Deck's demo transport plus made-up replies to the diagnostics commands. Every 48 s it turns right and back, drives 0.9 m and back, and is picked up; its IMU, compass, ToF room, board attitude and battery current all follow that one motion (gyro bias, a piece of steel by the compass for 3 s, a pack resistance of 0.18 Ω), so the fusion has something true to find |
 | `test_console.py`, `test_fusion.py`, `test_find.py` | the drills: what may be sent and kept; the fusion on made-up readings with known truth; the search on a made-up network |
@@ -326,6 +330,8 @@ console\.venv\Scripts\python.exe console\rover_console.py --demo --shot out\cons
 - The sensor fusion beyond a parked rover: see the limits under [Fusion](#fusion-what-the-sensors-add-up-to).
 - FIND by the sweep alone and by the remembered MAC: see [Finding the rover](#finding-the-rover).
 - The LOG, EMOTES and CONSOLE pages were drawn against the real rover but not worked by hand; no command was typed.
+- The CLOUD page's GRAB SPIN straight after a real spin (a real spin was shown from its saved recording only). Its mouse turning and LOAD were not
+  worked by hand.
 - `--serial`: written against `SerialTransport`, never run.
 - Linux and macOS: only Windows 11 was run. `pc_wifi.py` reads nothing on macOS.
 - Which eye is left and which is right in the eye pictures (as in the eyes simulator).

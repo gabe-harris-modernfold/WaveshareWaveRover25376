@@ -1,0 +1,13 @@
+# The front ToF sensor's mounting, for point clouds (core/wave_rover/tof_cloud.py ToFMount; local/tof_cloud.py and the
+# Rover Console's CLOUD page read this file). Leave a line out and the code's default is used.
+# The Deck keeps its own copy of the lean and height in its deck.json ("tof_pitch_deg", "tof_height_m").
+pitch_deg: 13.0     # how far above level the sensor looks. Measured 11.0 to 13.5 (walls and floor, 2026-12-23)
+height_m: 0.100     # the chip above the floor (floor row, 2026-12-23)
+x0_m: 0.0615        # the chip ahead of the chassis centre: the CAD's figure, not measured on the part
+y0_m: 0.0           # ... and to its left
+flip: hv            # the raw frame is turned so row 0 looks up and column 0 left (the board sits upside down)
+fov_deg: 60.0       # across the 8 zones
+offset_mm: 11.7     # reading = scale x distance + offset (three walls, 2026-12-23)
+scale: 0.9996
+own_m: 0.10         # a return nearer than this ahead of the sensor is the rover itself
+lag_s: 0.15         # how old a frame is when the board stamps it: a guess until a spin has fitted it

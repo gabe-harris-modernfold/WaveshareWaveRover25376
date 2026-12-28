@@ -30,6 +30,7 @@ from eyes import EyeSim
 from compass import MAG_CENTRE
 from feed import RATES, Feed
 from find_dialog import FindDialog
+from page_cloud import CloudPage
 from page_cmd import CmdPage
 from page_diag import DiagPage, hms
 from page_emote import EmotePage
@@ -49,7 +50,7 @@ DEFAULTS = {"host": "", "mac": "", "mag_centre": [], "temp_unit": "F", "graph_co
             "tof_pitch_deg": 13.0, "tof_height_m": 0.100}  # the leaned hood on the rover since 2026-12-23
 HTTP_TIMEOUT_S = 1.5
 NO_LINK_HINT_S = 6.0                                       # no answer for this long: say that FIND exists
-PAGES = (OverviewPage, GraphsPage, SensePage, FusionPage, DiagPage, EmotePage, LogPage, CmdPage)
+PAGES = (OverviewPage, GraphsPage, SensePage, CloudPage, FusionPage, DiagPage, EmotePage, LogPage, CmdPage)
 
 
 def load_config(path: Path) -> dict:
@@ -341,6 +342,16 @@ class Window(QMainWindow):
                 self.span_buttons[want].click()
             if page.name == "EMOTES":
                 page.span_buttons[0].click()              # the last two minutes: the warm-up is short
+            if page.name == "CLOUD" and self.cloud_file:
+                page.open(self.cloud_file)                # --cloud FILE: that cloud, not the rings'
+            elif page.name == "CLOUD":
+                page.grab_spin()                          # the pretend rover's rings hold a scan spin of a made-up room
+                for _ in range(60):
+                    if not page._waiting:
+                        break
+                    page.refresh(time.monotonic())
+                    app.processEvents()
+                    time.sleep(0.05)
             for _ in range(8 if page.name == "EMOTES" else 3):       # (the eyes' frames take a moment to work out)
                 page.refresh(time.monotonic())
                 app.processEvents()
@@ -381,6 +392,9 @@ def main() -> int:
     ap.add_argument("--find", nargs="?", const="", metavar="NETWORK",
                     help="search this PC's network for the rover (one status read per address), print it and quit; "
                          "NETWORK (192.168.4.0) names the one to search when the PC is on several")
+    ap.add_argument("--cloud", metavar="FILE", type=Path,
+                    help="open on the CLOUD page with this cloud or recording (.ply, .json, .jsonl), "
+                         "e.g. a spin saved by local/tof_spin.py in out/tof_cloud/")
     ap.add_argument("--shot", metavar="FOLDER", help="save a PNG of every page there and quit")
     ap.add_argument("--warm", type=float, default=12.0, help="with --shot: seconds of readings to gather first")
     ap.add_argument("--size", default="1600x900", help="with --shot: the window's size")
@@ -393,6 +407,12 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     app.setStyleSheet(QSS)
     win = Window(target, cfg, None if args.shot else CONFIG_PATH)
+    win.cloud_file = args.cloud.resolve() if args.cloud else None
+    if win.cloud_file and not args.shot:
+        for i, page in enumerate(win.pages):
+            if page.name == "CLOUD":
+                win.tabs.setCurrentIndex(i)
+                page.open(win.cloud_file)
     if args.shot:
         w, _, h = args.size.partition("x")
         win.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)

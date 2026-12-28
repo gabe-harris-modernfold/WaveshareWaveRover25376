@@ -85,6 +85,7 @@ class FakeRover(DemoTransport):
         self.cmds = 0
         self._rnd = random.Random(7)
         self._spun = 0.0                                      # degrees a typed wheel command has turned it (the demo's spin)
+        self._spin = None                                     # (made at, the rings' rows): the scan spin T:158 hands out
 
     # ---- the made-up motion
     def moves(self) -> dict:
@@ -293,7 +294,32 @@ class FakeRover(DemoTransport):
         return {"T": 1016, "ok": 1, "build": "0588385", "elf": "9f41c2d07ab3e615", "part": "app1", "state": "valid",
                 "key": 1, "sta": 1, "slot": 1966080, "size": 1289472, "last": "", "up": int(self.up())}
 
+    def _ring_rows(self, cmd: dict) -> dict:
+        """A page of ring rows. The pretend rings hold one scan spin of a made-up room (tof_cloud.DEMO_SCENE), ended a
+        few seconds ago, so the CLOUD page has an all-round cloud to build; the gyro counts 1.5 % too much and the
+        frames are 0.22 s old, for the loop closing and the age fit to find."""
+        from wave_rover import tof_cloud as tc
+        now = int(self.up() * 1000)
+        if self._spin is None or now - self._spin[0] > 25000:
+            mount = tc.ToFMount(pitch_deg=pc.TOF_PITCH_DEG, height_m=pc.TOF_HEIGHT_M)
+            tof, imu = tc.synth_spin(tc.DEMO_SCENE, mount, gyro_scale=1.015, lag_s=0.22, noise=0.008)
+            shift = now - 3000 - imu[-1][0]
+            amg = [[t + shift, 24.0, [22.0] * 64] for t, _ in tof]
+            self._spin = (now, {"tof": [[t + shift, f] for t, f in tof], "imu": [[r[0] + shift] + r[1:] for r in imu],
+                                "amg": amg})
+        rows = self._spin[1].get(cmd["s"])
+        if rows is None:
+            return {"T": 1017, "ok": 0, "err": "the demo keeps tof, imu and amg rows only"}
+        since = cmd.get("since")
+        rows = [r for r in rows if since is None or r[0] > since]
+        n = int(cmd.get("n") or len(rows))
+        return {"T": 1017, "s": cmd["s"], "now": now, "utc": round(time.time(), 3), "n": len(rows[:n]),
+                "more": int(len(rows) > n), "rows": rows[:n]}
+
     def _t158(self, cmd: dict) -> dict:
+        if "s" in cmd:
+            return self._ring_rows(cmd)
+
         def ring(key: str, cap: int) -> dict:
             iv = 100 if key == "imu" else self.stream["as7341" if key == "as" else key]
             n = min(cap, int(30000 / iv)) if iv else 0

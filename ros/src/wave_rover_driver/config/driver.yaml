@@ -13,3 +13,8 @@ wave_rover:
     deadband: 0.02
     accel_scale: 0.00980665     # mg -> m/s^2 (units verified 2026-12-17; az reads 22 mg low after boot, firmware F20)
     gyro_scale: 0.0174533       # deg/s -> rad/s (units and scale verified within 1 %, 2026-12-17)
+    tof_stream_ms: 0            # 200 = read the front ToF 5 times a second and publish tof/points (PointCloud2 in tof_link, up to 64 points); 0 = off. Not run under ROS yet
+    tof_frame: tof_link
+    tof_pitch_deg: 13.0         # the sensor's lean and height: only used to drop the zones that see the rover itself
+    tof_height_m: 0.100         # (the cloud's place on the rover comes from the URDF's tof_joint)
+    tof_flip: hv

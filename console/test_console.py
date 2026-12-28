@@ -129,6 +129,32 @@ def test_a_motion_command_needs_allow_motion_and_is_followed_by_a_stop_on_close(
     assert stops and stops[-1] > tr.log.index(go)
 
 
+def test_the_rings_are_read_whole_with_reads_only_and_the_summary_is_kept():
+    feed, tr = make()
+    run(feed, 60, all_due=True)
+    before = len(tr.log)
+    feed.pull_rings()
+    run(feed, 3)
+    assert feed.rings_n == 1 and feed.rings_err == ""
+    rings = feed.rings
+    assert len(rings["tof"]) >= 50 and len(rings["imu"]) >= 100 and len(rings["amg"]) == len(rings["tof"])
+    assert all(len(r[1]) == 64 for r in rings["tof"]) and rings["tof"] == sorted(rings["tof"], key=lambda r: r[0])
+    asked = [c for c in tr.log[before:] if c.get("T") == 158 and "s" in c]
+    assert len(asked) >= 8 and all(set(c) <= {"T", "s", "n", "since"} for c in asked)   # paged, a ring at a time
+    assert {c.get("T") for c in tr.log} <= READS
+    assert isinstance(feed.frame(1017)["s"], dict)          # a page of rows never takes the summary's place
+
+    class NoRings(FakeRover):
+        def _t158(self, cmd):
+            return {"T": 1017, "ok": 0, "err": "unknown sensor"} if "s" in cmd else super()._t158(cmd)
+
+    feed, tr = make(NoRings())
+    run(feed, 20, all_due=True)
+    feed.pull_rings()
+    run(feed, 3)
+    assert feed.rings_n == 1 and feed.rings is None and "unknown sensor" in feed.rings_err
+
+
 def test_p1_sensors_found_off_are_switched_on_and_put_back_on_close():
     feed, tr = make()
     run(feed, 60, all_due=True)
@@ -401,7 +427,58 @@ def test_every_page_draws_and_the_window_leaves_the_rover_as_it_found_it():
             seen = {img.pixel(x, y) for x in range(0, img.width(), 9) for y in range(0, img.height(), 9)}
             assert img.width() >= 1600 and len(seen) > 8, (page.name, len(seen))     # something was painted
         names = [p.name for p in win.pages]
-        assert names == ["OVERVIEW", "GRAPHS", "PERCEPTION", "FUSION", "DIAGNOSTICS", "EMOTES", "LOG", "CONSOLE"]
+        assert names == ["OVERVIEW", "GRAPHS", "PERCEPTION", "CLOUD", "FUSION", "DIAGNOSTICS", "EMOTES", "LOG", "CONSOLE"]
+        cloud = win.pages[names.index("CLOUD")]
+        win.tabs.setCurrentWidget(cloud)
+        end = time.monotonic() + 4.0
+        while time.monotonic() < end and not cloud.points:
+            win.tick()
+            app.processEvents()
+            time.sleep(0.02)
+        assert cloud.mode == "LIVE" and 20 <= len(cloud.points) <= 64          # the newest frame as points
+        cloud.set_mode("STACK")
+        end = time.monotonic() + 4.0
+        while time.monotonic() < end and not (cloud.stack and len(cloud.stack) >= 3):
+            win.tick()
+            app.processEvents()
+            time.sleep(0.02)
+        assert len(cloud.stack) >= 3 and cloud.points and all(q.n >= 1 for q in cloud.points)
+        cloud.grab_spin()                                   # the pretend rover's rings hold a scan spin of a made-up room
+        end = time.monotonic() + 6.0
+        while time.monotonic() < end and cloud._waiting:
+            win.tick()
+            app.processEvents()
+            time.sleep(0.02)
+        assert cloud.mode == "SPIN" and len(cloud.points) > 1500 and cloud.spin.close_deg is not None
+        assert abs(cloud.spin.turn_deg + cloud.spin.close_deg - 365.0) < 2.5 and abs(cloud.spin.lag_fit - 0.22) < 0.05
+        assert any(r[0] == "loop" and "closed" in r[1] for r in cloud.kv_spin.rows)
+        assert any(r[0] is None and "OPENINGS" in r[1] for r in cloud.kv_seen.rows)
+        import page_cloud
+        page_cloud.OUT_DIR = rc.OUT_DIR
+        cloud.save()
+        ply = next(rc.OUT_DIR.glob("*-spin.ply"))
+        assert len(page_cloud.tc.read_ply(ply)) == len(cloud.points) and next(rc.OUT_DIR.glob("*-spin.json")).stat().st_size > 0
+        cloud.open(ply)
+        assert cloud.mode == "SPIN" and cloud.spin is None and len(cloud.points) > 1500
+        kept = next(rc.OUT_DIR.glob("*-spin.json"))         # a saved recording carries the mounting it was made with
+        assert json.loads(kept.read_text())["mount"]["pitch_deg"] == win.feed.tof_pitch
+        n = len(cloud.spin.points) if cloud.spin else 0
+        cloud.open(kept)
+        assert cloud.mount().pitch_deg == win.feed.tof_pitch and len(cloud.points) > 1500
+        rec = json.loads(kept.read_text())
+        del rec["mount"]                                    # one without (the rover's own tools before 2026-12-28) ...
+        bare = rc.OUT_DIR / "bare.json"
+        bare.write_text(json.dumps(rec))
+        cloud.open(bare)                                    # ... is taken as the real rover's: local/config/tof.yaml,
+        assert cloud.mount().pitch_deg == 13.0              # not the pretend rover's level hood
+        cloud.open(rc.OUT_DIR / "nothing.json")             # a file that is not there leaves the page as it was
+        assert cloud.mode == "SPIN" and cloud.mount().pitch_deg == 13.0
+        cloud.set_mode("LIVE")
+        assert cloud.mount().pitch_deg == win.feed.tof_pitch    # live frames: the Console's own mounting again
+        for how in page_cloud.COLOURS:
+            cloud.colours.setCurrentText(how)
+            assert len(cloud.orbit.inks) == len(cloud.points)
+        cloud.set_mode("LIVE")
         graphs = win.pages[1]
         assert len(graphs.strips) == 52                     # 34, and the 18 fusion charts
         assert sum(s.isVisibleTo(graphs) for s in graphs.strips) == 34      # (those are on request: they have a page)

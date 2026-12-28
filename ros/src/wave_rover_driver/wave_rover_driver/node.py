@@ -2,7 +2,10 @@
 
 Subscribes /cmd_vel (geometry_msgs/Twist) and sends open-loop T:1 wheel commands through the shared
 `wave_rover` core library. Publishes IMU (T:1002 frames), battery voltage (T:1001 "v") and every raw
-feedback line.
+feedback line. With tof_stream_ms set it also switches the front ToF's background read on and publishes each
+frame as tof/points (sensor_msgs/PointCloud2 in tof_link, up to 64 points: docs/project/tof-point-cloud-spec.md).
+The cloud is only forwarded here; anything built from it (costmap layer, spin clouds) runs on the server.
+Not run under ROS yet ⚠️: the packing is checked on the PC (core/tests/test_tof_cloud.py), the node is not.
 
 Feedback formats come from the vendor firmware source (reference/vendor-code/WAVE_ROVER_V0.9_firmware):
   T:1001 {"T":1001,"L":pwmL,"R":pwmR,"r":roll_deg,"p":pitch_deg,"y":yaw_deg,"temp":C,"v":volts}
@@ -17,11 +20,12 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from sensor_msgs.msg import BatteryState, Imu
+from sensor_msgs.msg import BatteryState, Imu, PointCloud2, PointField
 from std_msgs.msg import String
 
 from wave_rover import DiffDriveConfig, Rover, SerialTransport
 from wave_rover import commands as c
+from wave_rover import tof_cloud
 
 
 def euler_to_quat(roll, pitch, yaw):
@@ -52,6 +56,12 @@ class WaveRoverNode(Node):
         # Project firmware from 2026-12-23 (docs/subsystems/communication/serial-link.md). Both off by default.
         self.fast_baud = int(p("fast_baud", 0).value)            # e.g. 921600; 0 = stay at baud
         self.imu_stream_ms = int(p("imu_stream_ms", 0).value)    # e.g. 10: the board pushes every IMU sample; 0 = poll
+        # Front ToF as a point cloud (project firmware's sensor poller, {"T":152}). 0 = off, the default; 200 = 5 Hz.
+        self.tof_stream_ms = int(p("tof_stream_ms", 0).value)
+        self.tof_frame = p("tof_frame", "tof_link").value
+        self.tof_mount = tof_cloud.ToFMount(                     # used to drop the zones that see the rover itself
+            pitch_deg=p("tof_pitch_deg", 13.0).value, height_m=p("tof_height_m", 0.100).value,
+            flip=p("tof_flip", "hv").value)
 
         self.link = SerialTransport(port, baud)
         self.rover = Rover(self.link, keepalive_hz=p("keepalive_hz", 5.0).value, kinematics=kin)
@@ -62,6 +72,7 @@ class WaveRoverNode(Node):
         self.pub_imu = self.create_publisher(Imu, "imu/data", 10)
         self.pub_bat = self.create_publisher(BatteryState, "battery_state", 10)
         self.pub_raw = self.create_publisher(String, "wave_rover/raw", 50)
+        self.pub_tof = self.create_publisher(PointCloud2, "tof/points", 5) if self.tof_stream_ms else None
         self.create_subscription(Twist, "cmd_vel", self._on_cmd_vel, 10)
         if not self.imu_stream_ms:
             self.create_timer(1.0 / imu_hz, lambda: self.rover.send(c.imu_request()))
@@ -79,6 +90,26 @@ class WaveRoverNode(Node):
         self.rover.send(c.feedback_continuous(True))
         if self.imu_stream_ms:
             self.rover.send(c.imu_stream(self.imu_stream_ms))
+        if self.tof_stream_ms:
+            self.rover.send(c.sensor_stream(tof=self.tof_stream_ms))
+
+    def _publish_tof(self, frame):
+        """One ToF frame (64 distances as the module sends them) as a cloud in the sensor's own frame. A frame is
+        about 0.15 s old when the board has it (a guess, open question 46a): the stamp is the time it reached here."""
+        pts = tof_cloud.sensor_points(frame, self.tof_mount)
+        m = PointCloud2()
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.header.frame_id = self.tof_frame
+        m.height, m.width = 1, len(pts)
+        m.fields = [PointField(name=name, offset=offset, count=1,
+                               datatype=PointField.FLOAT32 if kind == "f" else PointField.UINT8)
+                    for name, offset, kind in tof_cloud.POINT_FIELDS]
+        m.is_bigendian = False
+        m.point_step = tof_cloud.POINT_STEP
+        m.row_step = m.point_step * len(pts)
+        m.data = tof_cloud.pack_points(pts)
+        m.is_dense = True
+        self.pub_tof.publish(m)
 
     def _on_cmd_vel(self, msg: Twist):
         self._last_cmd = time.monotonic()
@@ -99,6 +130,10 @@ class WaveRoverNode(Node):
         t = msg.get("T")
         if t is not None:
             self._last_rx = time.monotonic()
+        if t == 1001 and self.pub_tof is not None:          # each new ToF reading rides once in a T:1001
+            tof = msg.get("tof")
+            if isinstance(tof, dict) and isinstance(tof.get("d"), list) and len(tof["d"]) == 64:
+                self._publish_tof(tof["d"])
         if t == 1001 and "v" in msg:
             b = BatteryState()
             b.header.stamp = self.get_clock().now().to_msg()
@@ -126,6 +161,8 @@ class WaveRoverNode(Node):
             self.pub_imu.publish(m)
 
     def destroy_node(self):
+        if self.tof_stream_ms:
+            self.rover.send(c.sensor_stream(tof=0))         # leave the poller as a freshly booted board has it
         self.rover.close()
         super().destroy_node()
 

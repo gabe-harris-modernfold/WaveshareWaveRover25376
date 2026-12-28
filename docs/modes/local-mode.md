@@ -21,6 +21,8 @@ pip install -e core            # installs wave_rover + pyserial
 | `local/cli.py` | Send one JSON command, or `--listen` to print all feedback |
 | `local/teleop_keyboard.py` | WASD driving with keep-alive; space = stop |
 | `local/teleop_gamepad.py` | Gamepad driving with a deadman button, for the Steam Deck: [guide](../guides/steam-deck-teleop.md) |
+| `local/tof_spin.py` | `--spin`: **turns the rover** once on the spot (gyro-held, 40 °/s) and builds the all-round cloud: [guide](../guides/tof-point-clouds.md#making-a-spin-cloud) |
+| `local/tof_cloud.py` | Point clouds from the front ToF (`frame`, `stack`, `grab` after a scan spin, `replay`); reads only: [guide](../guides/tof-point-clouds.md) |
 
 ```powershell
 python local/cli.py --serial COM5 '{"T":126}'

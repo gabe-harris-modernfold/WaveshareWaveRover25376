@@ -53,6 +53,15 @@
          IMU x points backwards, y to the right, z up, i.e. yaw pi from base_link. -->
     <parent link="base_link"/><child link="imu_link"/><origin xyz="0 0 0.01" rpy="0 0 ${pi}"/>
   </joint>
+  <link name="tof_link"/>
+  <joint name="tof_joint" type="fixed">
+    <!-- Front ToF (SEN0628, VL53L7CX): x out of the chip, y left, z up. 61.5 mm ahead of the chassis centre (CAD,
+         cad/wave_rover_cad/hood_sensors.py tof_frame; the model is from the drawing, not measured on the part),
+         100 mm above the floor and leaning 13 degrees up (floor and wall fits 2026-12-23; the lean measured 11.0 to
+         13.5). The same figures as local/config/tof.yaml. docs/project/tof-point-cloud-spec.md -->
+    <parent link="base_link"/><child link="tof_link"/>
+    <origin xyz="0.0615 0 ${0.100 - wheel_r}" rpy="0 ${-13.0 * pi / 180.0} 0"/>
+  </joint>
   <link name="laser"/>
   <joint name="laser_joint" type="fixed">
     <!-- D500 / STL-19P on the printed LiDAR deck above the DFR0969 on the expansion plate (cad/config/payload_stack.yaml,

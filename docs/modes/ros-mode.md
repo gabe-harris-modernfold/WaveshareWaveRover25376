@@ -6,8 +6,9 @@ Target: **ROS 2 Jazzy on the offload server** (project architecture). The robot'
  teleop / Nav2 ─/cmd_vel─► wave_rover_driver ─(core.Rover, serial JSON)─► ESP32 ─► motors
                               ├─► /imu/data          sensor_msgs/Imu          (T:1002, polled at imu_poll_hz)
                               ├─► /battery_state     sensor_msgs/BatteryState (T:1001 "v")
+                              ├─► /tof/points        sensor_msgs/PointCloud2  (front ToF, up to 64 points in tof_link; only with tof_stream_ms)
                               └─► /wave_rover/raw    std_msgs/String          (every feedback line)
- wave_rover_description ─► robot_state_publisher ─► TF (base_footprint, base_link, wheels, imu_link, laser)
+ wave_rover_description ─► robot_state_publisher ─► TF (base_footprint, base_link, wheels, imu_link, tof_link, laser)
  LD19 ─(LiDAR USB-C, 230400)─► ldlidar_stl_ros2 ─► /scan ─► rf2o_laser_odometry ─► /odom ─► slam_toolbox / Nav2
 ```
 
@@ -45,6 +46,8 @@ serial console disabled ([host-computer](../subsystems/host-computer/README.md))
 | `cmd_timeout_s` | 0.5 | Driver stops if `/cmd_vel` goes quiet |
 | `keepalive_hz` | 5 | Re-sends the last command (firmware heartbeat 3 s) |
 | `imu_poll_hz` | 20 | `T:126` polling rate |
+| `tof_stream_ms` | 0 (off) | 200 = the board reads the front ToF 5 times a second (`T:152`) and each frame is published as `tof/points`: x, y, z, range, zone in `tof_link`, the zones that see the rover itself left out. For a Nav2 obstacle or voxel layer on the server. Written 2026-12-28, **not run under ROS** ⚠️ ([spec](../project/tof-point-cloud-spec.md)) |
+| `tof_pitch_deg`, `tof_height_m`, `tof_flip` | 13.0, 0.100, `hv` | Only used to tell which zones see the rover; where the cloud sits comes from the URDF's `tof_joint` |
 | `accel_scale`, `gyro_scale` | mg→m/s², °/s→rad/s | **Unverified** units; check at rest |
 
 ## Design notes

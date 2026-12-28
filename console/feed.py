@@ -228,6 +228,10 @@ class Feed:
         self.amg: Optional[list] = None        # the newest thermal frame turned, deg C
         self.gz: Optional[float] = None
         self.gz_at = 0.0
+        self.rings: Optional[dict] = None      # the board's tof, imu and amg rings as last pulled whole (pull_rings)
+        self.rings_n = 0                       # ... how many pulls have finished, and what went wrong with the last
+        self.rings_err = ""
+        self._rings_want = False
         self.stream: dict = {}                 # the poller's intervals as last reported
         self._stream_ours: set = set()         # sensors this console switched on
         self.p1_reads = True                   # keep the P1 sensors read in the background
@@ -310,6 +314,12 @@ class Feed:
         """Queue one of the window's own read requests (a crash record in full, a full I2C scan)."""
         with self.lock:
             self._user.append(dict(cmd))
+        self._wake.set()
+
+    def pull_rings(self) -> None:
+        """Ask the worker to read the board's 30 s ToF, IMU and thermal rings whole (reads: {"T":158}, paged). The
+        result lands in .rings and .rings_n goes up; other polls wait the second or two it takes."""
+        self._rings_want = True
         self._wake.set()
 
     def traffic_since(self, n: int) -> list:
@@ -405,6 +415,15 @@ class Feed:
                 self._moved = True
                 self._note_wheels(cmd)
             return 0.0
+        if self._rings_want:
+            self._rings_want = False
+            try:
+                self._pull_rings()
+            except Exception as e:  # noqa: BLE001
+                self.rings_err = _short(e)
+                self.rings_n += 1
+                raise
+            return 0.0
         if self.paused:
             return 0.1
         auto = self._auto()
@@ -439,6 +458,38 @@ class Feed:
         else:
             p.quiet += 1
         return 0.0
+
+    RING_PAGE = {"tof": 25, "imu": 60, "amg": 25}      # rows a request: each reply stays small and quick
+
+    def _pull_rings(self) -> None:
+        """The tof, imu and amg rings, oldest first. The window slides while it is read and the oldest rows are the
+        ones about to go, so every ring gives up its oldest page before any gives its next (local/ir_tof_video.py)."""
+        out = {k: [] for k in self.RING_PAGE}
+        since, todo = {k: None for k in out}, set(out)
+        for _ in range(90):
+            for k in ("tof", "imu", "amg"):
+                if k not in todo:
+                    continue
+                cmd = {"T": 158, "s": k, "n": self.RING_PAGE[k]}
+                if since[k] is not None:
+                    cmd["since"] = since[k]
+                got, _ms = self._send(cmd, "rings", 1017)
+                reply = next((m for m in got if m.get("T") == 1017 and "rows" in m), None)
+                if reply is None:
+                    err = next((m.get("err") for m in got if m.get("T") == 1017 and m.get("ok") == 0), "no answer")
+                    raise RuntimeError(f"rings: {k}: {err}")
+                rows = reply.get("rows") or []
+                out[k] += rows
+                out["now"], out["utc"] = reply.get("now"), reply.get("utc")
+                if rows:
+                    since[k] = rows[-1][0]
+                if not rows or not reply.get("more"):
+                    todo.discard(k)
+            if not todo:
+                break
+        out["host"], out["recorded"] = self.where, time.strftime("%Y-%m-%dT%H:%M:%S")
+        self.rings, self.rings_err = out, ""
+        self.rings_n += 1
 
     def _auto(self) -> Optional[dict]:
         """The one thing sent unasked that is not a read: the P1 sensors' background intervals. Only sensors found
@@ -533,6 +584,8 @@ class Feed:
         self.rx_at = now
         if t == 1020 and "lines" not in msg:
             return                                         # serial: a live log line; the log poll brings it too
+        if t == 1017 and "rows" in msg:
+            return                                         # a page of ring rows (pull_rings): not the rings' summary
         with self.lock:
             self.frames[t] = (now, safe)
         fn = self._on.get(t)
